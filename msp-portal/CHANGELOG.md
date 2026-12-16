@@ -1,3 +1,16 @@
+## 0.20.0
+- Overvågning: under hver kunde (fanen Overvågning) kan du oprette checks, og menuen Overvågning samler problemer og prober på tværs af kunder.
+  - Checktyper: ping, TCP-port, HTTP(S) og API (statuskode, skal/må ikke indeholde, regex-webscrape med tal, JSON-sti, headere og body samt SSL-certifikatets udløb), DNS og SNMP v1, v2c og v3 (hent én værdi, gennemløb en tabel med sum, gennemsnit, min, maks eller antal, og procent af to OID'er).
+  - Skabeloner, der virker ud af boksen: ping, hjemmeside, API, webscrape, oppetid og CPU, porte på switche, printer-toner og sidetæller, UPS (UPS-MIB og APC), Synology (system, temperatur, diske og RAID) og QNAP (temperatur og diske). Egen OID kan også bruges.
+  - Grænser for advarsel og kritisk (over eller under), tilstandsværdier (fx 1 = ok, 2 = kritisk) og antal fejl i træk før alarm.
+  - Test et check, før det gemmes, og se forløbet over 24 timer, 7 dage eller 30 dage på checkets egen side.
+- Kritiske checks giver en alarm og en incident, ligesom UniFi-alarmer. Når checket er ok igen, løses alarmen, og der skrives på sagen. Udstyr i planlagt vedligehold (PME) giver ingen alarm.
+- Prober: et lille program hos kunden, som installeres med én Docker-kommando (fx på en Raspberry Pi).
+  - Proben henter sine checks fra portalen og sender resultaterne tilbage. Den laver kun udgående forbindelser og opdaterer sig selv ved genstart.
+  - Overlappende IP-net hos to kunder blandes aldrig sammen, fordi hvert check hører til én kunde og én probe.
+  - En probe, der ikke har meldt sig i 5 minutter, giver en alarm. Nøglen kan fornys.
+- Fanen med Protect-kameraer under kunden hedder nu Kameraer.
+
 ## 0.19.0
 - Statusbeskeder (menuen under Alarmer og PME): fortæl kunderne om driftsforstyrrelser, fx når en internetudbyder er nede. En besked kan gælde én, flere eller alle kunder, have en alvor (information, delvis forstyrrelse eller nedbrud) og følges op med opdateringer (undersøger, årsagen er fundet, overvåger, løst). Hver besked og opdatering kan sendes på mail til kunderne.
 - Statusside for kunderne under Status i portalen: samlet status, aktive beskeder, planlagt vedligehold, oppetid de seneste 90 dage, udstyr og tidligere hændelser. Aktive beskeder vises også øverst på kundens forside.

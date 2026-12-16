@@ -14,7 +14,8 @@
 
 <% const cams = protDevices.filter(d => ['camera','doorbell'].includes(d.type));
    const tabs = { overview: 'Overblik', devices: 'Netværk (' + netDevices.length + ')' };
-   if (protDevices.length) tabs.cctv = 'Overvågning (' + cams.length + ')';
+   if (protDevices.length) tabs.cctv = 'Kameraer (' + cams.length + ')';
+   if (can('director','support')) { const bad = monitors.filter(m => m.enabled && ['crit','warn'].includes(m.state)).length; tabs.checks = 'Overvågning' + (monitors.length ? ' (' + (bad ? bad + ' fejl' : monitors.length) + ')' : ''); }
    if (can('director','support')) tabs.net = 'Internet';
    const activeMaint = maint.filter(m => CASES.maintState(m)[1] !== 'afsluttet');
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
@@ -76,6 +77,8 @@
 <% } %>
 
 <% if (tab === 'net' && locals.net) { %><%- include('partials/mtr', { net, c }) %><% } %>
+
+<% if (tab === 'checks' && can('director','support')) { %><%- include('partials/checks', { c, monitors, probes, devices, newProbe, portalUrl, M: MON, CHK }) %><% } %>
 
 <% if (tab === 'cctv') { %>
 <div class="tbar"><span class="small muted">UniFi Protect<%= protect && protect.info && protect.info.applicationVersion ? ' ' + protect.info.applicationVersion : '' %><%= protect && protect.demo ? ' · demo-data' : '' %></span>

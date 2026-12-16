@@ -11,7 +11,7 @@
   <% } else { %>
     <% if (can('director','sales','support')) { %>
     <%- nav('/dashboard', 'Overblik') %>
-    <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><%- nav('/status-posts', 'Statusbeskeder', locals.openStatus || '') %><% } %>
+    <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><%- nav('/monitors', 'Overvågning', locals.monBad || '') %><%- nav('/status-posts', 'Statusbeskeder', locals.openStatus || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
     <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>

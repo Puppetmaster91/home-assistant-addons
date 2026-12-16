@@ -1,0 +1,115 @@
+<% const groups = {}; for (const [k, t] of Object.entries(M.TEMPLATES)) (groups[t.group] ||= []).push([k, t]);
+   const ST = M.STATE, ago = (s) => { if (!s) return 'aldrig'; const x = Math.round((Date.now() - Date.parse(s)) / 1000); return x < 90 ? x + ' sek. siden' : x < 5400 ? Math.round(x / 60) + ' min. siden' : x < 172800 ? Math.round(x / 3600) + ' t. siden' : fmtDate(s); }; %>
+<% const mform = (m, px) => { m = m || { type: 'ping', config: {}, interval_s: 60, timeout_ms: 5000, retries: 2 }; const cf = m.config || {}; const v = (k) => cf[k] ?? ''; %>
+<input type="hidden" name="monitor_id" value="<%= m.id || '' %>">
+<% if (!m.id) { %><label for="<%= px %>-tpl">Skabelon</label><select id="<%= px %>-tpl" name="template" data-tpl="<%= px %>"><option value="">Vælg skabelon, eller byg dit eget check</option>
+<% for (const [g, list] of Object.entries(groups)) { %><optgroup label="<%= g %>"><% list.forEach(([k, t]) => { %><option value="<%= k %>"><%= t.label %></option><% }) %></optgroup><% } %></select><% } else { %><input type="hidden" name="template" value="<%= m.template || '' %>"><% } %>
+<div class="row"><div><label for="<%= px %>-name">Navn</label><input id="<%= px %>-name" name="name" value="<%= m.name || '' %>" maxlength="120" placeholder="fx Synology diske"></div>
+<div class="shrink"><label for="<%= px %>-type">Type</label><select id="<%= px %>-type" name="type" data-type="<%= px %>"><% for (const [k, t] of Object.entries(CHK.TYPES)) { %><option value="<%= k %>" <%= m.type === k ? 'selected' : '' %>><%= t %></option><% } %></select></div></div>
+<div class="row"><div><label for="<%= px %>-target">Mål *</label><input id="<%= px %>-target" name="target" value="<%= m.target || '' %>" required maxlength="500" placeholder="IP, værtsnavn eller https://adresse"></div>
+<div class="shrink" data-show="<%= px %>:tcp,snmp"><label for="<%= px %>-port">Port</label><input id="<%= px %>-port" name="port" type="number" min="1" max="65535" value="<%= m.port ?? '' %>" style="width:7rem" placeholder="161"></div></div>
+<div class="row"><div><label for="<%= px %>-probe">Køres af</label><select id="<%= px %>-probe" name="probe_id"><option value="">Portalen</option><% probes.forEach(p => { %><option value="<%= p.id %>" <%= m.probe_id === p.id || (!m.id && probes.length === 1) ? 'selected' : '' %>>Proben <%= p.name %></option><% }) %></select></div>
+<div><label for="<%= px %>-dev">Enhed (valgfri)</label><select id="<%= px %>-dev" name="device_id" data-dev="<%= px %>"><option value="">Ingen</option><% devices.forEach(d => { %><option value="<%= d.id %>" data-ip="<%= d.ip || '' %>" <%= m.device_id === d.id ? 'selected' : '' %>><%= d.name %><%= d.ip ? ' (' + d.ip + ')' : '' %></option><% }) %></select></div></div>
+
+<div data-show="<%= px %>:http"><div class="row"><div class="shrink"><label>Metode</label><select name="c_method"><% ['GET', 'POST', 'HEAD'].forEach(x => { %><option <%= (cf.method || 'GET') === x ? 'selected' : '' %>><%= x %></option><% }) %></select></div>
+<div><label>Forventet statuskode</label><input name="c_expect_status" value="<%= v('expect_status') %>" placeholder="200-399"></div>
+<div><label>Skal indeholde</label><input name="c_keyword" value="<%= v('keyword') %>"></div><div><label>Må ikke indeholde</label><input name="c_not_keyword" value="<%= v('not_keyword') %>"></div></div>
+<div class="row"><div><label>Regex (gruppe 1 bliver værdien)</label><input name="c_regex" value="<%= v('regex') %>" placeholder="Temperatur:\s*([\d.]+)"></div><div><label>JSON-sti</label><input name="c_json_path" value="<%= v('json_path') %>" placeholder="data.status eller items[0].value"></div></div>
+<details class="small"><summary>Headere, body og certifikat</summary><label>Headere (én pr. linje)</label><textarea name="c_headers" style="min-height:50px" placeholder="Authorization: Bearer ..."><%= v('headers') %></textarea>
+<label>Body (ved POST)</label><textarea name="c_body" style="min-height:50px"><%= v('body') %></textarea>
+<div class="row"><div><label>Certifikat advarsel (dage)</label><input name="c_cert_warn" type="number" value="<%= v('cert_warn') %>" placeholder="21"></div><div><label>Certifikat kritisk (dage)</label><input name="c_cert_crit" type="number" value="<%= v('cert_crit') %>" placeholder="7"></div></div>
+<label><input type="checkbox" name="c_insecure" value="1" style="width:auto" <%= cf.insecure ? 'checked' : '' %>> Accepter selvsignerede certifikater (fx på en router eller NAS)</label></details></div>
+
+<div data-show="<%= px %>:snmp"><div class="row"><div class="shrink"><label>Version</label><select name="c_version" data-v3="<%= px %>"><% ['2c', '1', '3'].forEach(x => { %><option value="<%= x %>" <%= (cf.version || '2c') === x ? 'selected' : '' %>>v<%= x %></option><% }) %></select></div>
+<div data-hide3="<%= px %>"><label>Community</label><input name="c_community" value="<%= v('community') %>" placeholder="public" autocomplete="off"></div>
+<div class="shrink"><label>Handling</label><select name="c_op"><option value="get" <%= !cf.op || cf.op === 'get' ? 'selected' : '' %>>Hent én værdi</option><option value="walk" <%= cf.op === 'walk' ? 'selected' : '' %>>Gennemløb tabel (walk)</option><option value="ratio" <%= cf.op === 'ratio' ? 'selected' : '' %>>Procent (OID / OID 2)</option></select></div></div>
+<div class="row" data-only3="<%= px %>"><div><label>v3-bruger</label><input name="c_v3_user" value="<%= v('v3_user') %>" autocomplete="off"></div>
+<div class="shrink"><label>Niveau</label><select name="c_v3_level"><% ['authPriv', 'authNoPriv', 'noAuthNoPriv'].forEach(x => { %><option <%= (cf.v3_level || 'authPriv') === x ? 'selected' : '' %>><%= x %></option><% }) %></select></div>
+<div class="shrink"><label>Auth</label><select name="c_v3_auth"><% ['sha', 'sha256', 'sha512', 'md5'].forEach(x => { %><option <%= (cf.v3_auth || 'sha') === x ? 'selected' : '' %>><%= x %></option><% }) %></select></div><div><label>Auth-nøgle</label><input name="c_v3_auth_key" type="password" value="<%= v('v3_auth_key') %>" autocomplete="new-password"></div>
+<div class="shrink"><label>Kryptering</label><select name="c_v3_priv"><% ['aes', 'aes256', 'des'].forEach(x => { %><option <%= (cf.v3_priv || 'aes') === x ? 'selected' : '' %>><%= x %></option><% }) %></select></div><div><label>Krypteringsnøgle</label><input name="c_v3_priv_key" type="password" value="<%= v('v3_priv_key') %>" autocomplete="new-password"></div></div>
+<div class="row"><div><label>OID *</label><input name="c_oid" value="<%= v('oid') %>" placeholder="1.3.6.1.2.1.1.3.0"></div><div><label>OID 2 (ved procent)</label><input name="c_oid2" value="<%= v('oid2') %>"></div>
+<div class="shrink"><label>Ved walk</label><select name="c_agg"><% [['first', 'første'], ['avg', 'gennemsnit'], ['sum', 'sum'], ['min', 'mindste'], ['max', 'største'], ['count', 'antal'], ['count_eq', 'antal lig med'], ['count_ne', 'antal forskellig fra']].forEach(([k, l]) => { %><option value="<%= k %>" <%= cf.agg === k ? 'selected' : '' %>><%= l %></option><% }) %></select></div><div class="shrink"><label>Værdi</label><input name="c_agg_value" value="<%= v('agg_value') %>" style="width:6rem"></div></div>
+<div class="row"><div><label>Navn på værdien</label><input name="c_label" value="<%= v('label') %>" placeholder="fx Temperatur"></div><div class="shrink"><label>Enhed</label><input name="c_unit" value="<%= v('unit') %>" style="width:6rem" placeholder="°C"></div>
+<div class="shrink"><label>Gang med</label><input name="c_scale" value="<%= v('scale') %>" style="width:7rem"></div><div><label>Udtræk tal fra tekst (regex)</label><input name="c_extract" value="<%= v('extract') %>" placeholder="(\d+)"></div></div></div>
+
+<div data-show="<%= px %>:ping"><div class="row"><div class="shrink"><label>Antal ping</label><input name="c_count" type="number" min="1" max="10" value="<%= v('count') %>" placeholder="3" style="width:6rem"></div><div class="shrink"><label>Tab advarsel %</label><input name="c_loss_warn" type="number" value="<%= v('loss_warn') %>" placeholder="34" style="width:7rem"></div><div class="shrink"><label>Tab kritisk %</label><input name="c_loss_crit" type="number" value="<%= v('loss_crit') %>" placeholder="100" style="width:7rem"></div></div></div>
+<div data-show="<%= px %>:dns"><label>Forventet IP (valgfri)</label><input name="c_expect" value="<%= m.type === 'dns' ? v('expect') : '' %>" data-expect="<%= px %>"></div>
+
+<div class="row"><div class="shrink"><label>Grænse</label><select name="c_cmp"><option value=">" <%= cf.cmp !== '<' ? 'selected' : '' %>>dårlig over</option><option value="<" <%= cf.cmp === '<' ? 'selected' : '' %>>dårlig under</option></select></div>
+<div class="shrink"><label>Advarsel</label><input name="c_warn" value="<%= v('warn') %>" style="width:7rem"></div><div class="shrink"><label>Kritisk</label><input name="c_crit" value="<%= v('crit') %>" style="width:7rem"></div>
+<div data-hide="<%= px %>:dns,ping,tcp"><label>Tekstværdi skal matche (regex)</label><input name="c_expect" value="<%= m.type !== 'dns' ? v('expect') : '' %>" placeholder="fx ^(ok|GOOD)$"></div></div>
+<details class="small"><summary>Tilstandsværdier og interval</summary>
+<label>Værdi til tilstand (JSON)</label><input name="c_map" value="<%= cf.map ? JSON.stringify(cf.map) : '' %>" placeholder='{"1":"ok","2":"crit"}'>
+<div class="row"><div><label>Interval (sek.)</label><input name="interval_s" type="number" min="30" value="<%= m.interval_s %>"></div><div><label>Timeout (ms)</label><input name="timeout_ms" type="number" min="500" value="<%= m.timeout_ms %>"></div><div><label>Fejl i træk før alarm</label><input name="retries" type="number" min="1" max="10" value="<%= m.retries %>"></div></div></details>
+<% } %>
+
+<% if (newProbe) { const np = probes.find(p => p.id === newProbe.id); %>
+<div class="card access" id="probe-new"><h2>Installér proben <%= np ? np.name : '' %></h2>
+<p class="small"><strong>Nøglen vises kun nu.</strong> Kopiér kommandoen og kør den på en maskine med Docker på kundens net, fx en Raspberry Pi, en NAS eller en server. Proben laver kun udgående forbindelser til portalen og poller adresser på kundens eget net.</p>
+<label for="probe-cmd">Docker (Linux, Raspberry Pi, Synology, QNAP)</label>
+<textarea id="probe-cmd" readonly style="min-height:90px;font-family:monospace;font-size:.8rem" onclick="this.select()">docker run -d --name msp-probe --restart unless-stopped --network host \
+  -e PORTAL=<%= portalUrl %> -e TOKEN=<%= newProbe.token %> \
+  node:22-alpine sh -c 'wget -qO /tmp/i.sh "$PORTAL/probe/install.sh" && sh /tmp/i.sh'</textarea>
+<details class="small"><summary>Uden Docker (Linux med Node 22)</summary><textarea readonly style="min-height:60px;font-family:monospace;font-size:.8rem" onclick="this.select()">curl -fsSL <%= portalUrl %>/probe/install.sh | sudo PORTAL=<%= portalUrl %> TOKEN=<%= newProbe.token %> sh</textarea>
+<p>Kør det som en tjeneste med systemd, så proben starter igen efter genstart. Proben henter den nyeste version fra portalen, hver gang den starter.</p></details>
+<p class="small muted">Portalen skal kunne nås fra kunden på <%= portalUrl %>. Ret adressen under Indstillinger → Portalens offentlige adresse, hvis den er forkert.</p></div><% } %>
+
+<div class="tbar" id="probes"><h2>Prober</h2><div class="acts"><button class="btn sec" data-open="new-probe">+ Ny probe</button></div></div>
+<form class="card formcard" id="new-probe" hidden method="post" action="/customers/<%= c.id %>/probes"><%- include('csrf') %><h2>Ny probe</h2>
+<p class="small muted">En probe er et lille program hos kunden, der kører checks på kundens lokale net, fx SNMP mod en switch eller ping mod en printer. Hver probe hører kun til denne kunde, så det gør ikke noget, at to kunder bruger de samme IP-adresser.</p>
+<label for="pr-name">Navn</label><input id="pr-name" name="name" maxlength="60" placeholder="fx Raspberry Pi i serverrummet">
+<p><button class="btn">Opret og vis installation</button> <button type="button" class="btn sec" data-open="new-probe">Annullér</button></p></form>
+<div class="card"><% if (!probes.length) { %><p class="muted small">Ingen prober. Checks mod offentlige adresser kan køre fra portalen. Til udstyr på kundens lokale net skal der en probe til.</p><% } else { %>
+<table><tr><th>Probe</th><th>Status</th><th>Sidst set</th><th>Checks</th><th></th></tr>
+<% probes.forEach(p => { %><tr><td><strong><%= p.name %></strong><div class="small muted"><%= [p.hostname, p.version && 'v' + p.version, p.last_ip].filter(Boolean).join(' · ') %></div></td>
+<td><span class="pill <%= !p.last_seen ? '' : p.online ? 'ok' : 'bad' %>"><%= !p.last_seen ? 'Ikke installeret' : p.online ? 'Online' : 'Offline' %></span></td><td class="small"><%= ago(p.last_seen) %></td><td><%= p.n %></td>
+<td class="right nowrap"><form class="inline" method="post" action="/probes/<%= p.id %>/rotate" onsubmit="return confirm('Lav en ny nøgle? Proben skal installeres igen med den nye nøgle.')"><%- include('csrf') %><button class="btn sm sec">Ny nøgle</button></form>
+<form class="inline" method="post" action="/probes/<%= p.id %>/delete" onsubmit="return confirm('Slet proben <%= p.name.replace(/'/g, '') %>? Dens checks sættes på pause.')"><%- include('csrf') %><button class="btn sm sec">Slet</button></form></td></tr><% }) %></table><% } %></div>
+
+<div class="tbar" id="checks"><h2>Checks</h2><div class="acts"><button class="btn" data-open="new-mon">+ Nyt check</button></div></div>
+<form class="card formcard" id="new-mon" hidden method="post" action="/customers/<%= c.id %>/monitors"><%- include('csrf') %><h2>Nyt check</h2>
+<% mform(null, 'nm') %>
+<p><button class="btn">Gem og kør</button> <button type="button" class="btn sec" data-test>Test uden at gemme</button> <button type="button" class="btn sec" data-open="new-mon">Annullér</button></p><div class="small" data-testout></div></form>
+<div class="card"><% if (!monitors.length) { %><p class="muted small">Ingen checks endnu. Vælg en skabelon, fx Ping, Hjemmeside, Synology eller printer-toner, så virker det med det samme.</p><% } else { %>
+<table><tr><th>Status</th><th>Check</th><th>Mål</th><th>Køres af</th><th>Seneste</th><th></th></tr>
+<% monitors.forEach(m => { const s = ST[m.enabled ? m.state : 'paused'] || ST.unknown; %><tr id="mon-<%= m.id %>">
+<td><span class="pill <%= s[0] %>"><%= s[1] %></span><% if (m.fails && m.state !== 'crit') { %><div class="small muted"><%= m.fails %> fejl</div><% } %></td>
+<td><a href="/monitors/<%= m.id %>"><strong><%= m.name %></strong></a><div class="small muted"><%= CHK.TYPES[m.type] %><%= m.dname ? ' · ' + m.dname : '' %> · <%= m.interval_s === 60 ? 'hvert minut' : m.interval_s === 3600 ? 'hver time' : m.interval_s % 3600 === 0 ? 'hver ' + m.interval_s / 3600 + '. time' : m.interval_s % 60 === 0 ? 'hvert ' + m.interval_s / 60 + '. minut' : 'hvert ' + m.interval_s + '. sekund' %></div></td>
+<td class="small" style="word-break:break-all"><%= m.target %><%= m.port ? ':' + m.port : '' %></td><td class="small"><%= m.pname ? 'Probe ' + m.pname : 'Portalen' %></td>
+<td class="small"><%= m.last_msg || '' %><div class="muted"><%= ago(m.last_checked) %></div></td>
+<td class="right nowrap"><form class="inline" method="post" action="/monitors/<%= m.id %>/run"><%- include('csrf') %><button class="btn sm sec">Kør nu</button></form>
+<details style="display:inline-block;text-align:left"><summary class="small">Ret</summary><form method="post" action="/customers/<%= c.id %>/monitors" style="min-width:min(640px,80vw)"><%- include('csrf') %><% mform(m, 'm' + m.id) %>
+<p><button class="btn sm">Gem</button> <button type="button" class="btn sm sec" data-test>Test</button></p><div class="small" data-testout></div></form>
+<form class="inline" method="post" action="/monitors/<%= m.id %>/toggle"><%- include('csrf') %><button class="btn sm sec"><%= m.enabled ? 'Sæt på pause' : 'Genoptag' %></button></form>
+<form class="inline" method="post" action="/monitors/<%= m.id %>/delete" onsubmit="return confirm('Slet checket <%= m.name.replace(/'/g, '') %>?')"><%- include('csrf') %><button class="btn sm sec">Slet</button></form></details></td></tr><% }) %></table><% } %>
+<p class="small muted">Kritisk giver en alarm og en incident, når checket har fejlet det valgte antal gange i træk. Er enheden i planlagt vedligehold (PME), kommer der ingen alarm.</p></div>
+
+<script>
+(() => {
+  const TPL = <%- JSON.stringify(M.TEMPLATES).replace(/</g, '\\u003c') %>;
+  const sync = (px) => {
+    const t = document.querySelector(`[data-type="${px}"]`)?.value, v3 = document.querySelector(`[data-v3="${px}"]`)?.value === '3';
+    document.querySelectorAll(`[data-show^="${px}:"]`).forEach((el) => { el.hidden = !el.dataset.show.split(':')[1].split(',').includes(t); el.querySelectorAll('input,select,textarea').forEach((i) => i.disabled = el.hidden); });
+    document.querySelectorAll(`[data-hide^="${px}:"]`).forEach((el) => { el.hidden = el.dataset.hide.split(':')[1].split(',').includes(t); el.querySelectorAll('input').forEach((i) => i.disabled = el.hidden); });
+    document.querySelectorAll(`[data-only3="${px}"]`).forEach((el) => el.hidden = !v3);
+    document.querySelectorAll(`[data-hide3="${px}"]`).forEach((el) => el.hidden = v3);
+  };
+  document.querySelectorAll('[data-type]').forEach((s) => { const px = s.dataset.type; sync(px); s.addEventListener('change', () => sync(px)); });
+  document.querySelectorAll('[data-v3]').forEach((s) => s.addEventListener('change', () => sync(s.dataset.v3)));
+  document.querySelectorAll('[data-dev]').forEach((s) => s.addEventListener('change', () => { const t = s.form.elements.namedItem('target'), ip = s.selectedOptions[0]?.dataset.ip; if (ip && !t.value) t.value = ip; }));
+  document.querySelectorAll('[data-tpl]').forEach((s) => s.addEventListener('change', () => {
+    const t = TPL[s.value], f = s.form, px = s.dataset.tpl, E = (n) => f.elements.namedItem(n); if (!t) return;
+    E('type').value = t.type; E('name').value = t.label; E('port').value = t.port || (t.type === 'snmp' ? 161 : '');
+    E('interval_s').value = t.interval_s || 60;
+    f.querySelectorAll('[name^="c_"]').forEach((i) => { if (i.type === 'checkbox') i.checked = false; else if (i.tagName === 'SELECT') i.selectedIndex = 0; else i.value = ''; });
+    for (const [k, v] of Object.entries(t.config || {})) { const els = f.querySelectorAll(`[name="c_${k}"]`); els.forEach((el) => { el.value = k === 'map' ? JSON.stringify(v) : v; }); }
+    sync(px); E('target').focus();
+  }));
+  document.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', async () => {
+    const f = b.form, out = f.querySelector('[data-testout]'); out.textContent = 'Tester …';
+    const r = await fetch('/customers/<%= c.id %>/monitors/test', { method: 'POST', body: new URLSearchParams(new FormData(f)), headers: { 'x-csrf-token': '<%= csrf %>' } }).then((x) => x.json()).catch(() => ({ ok: false, msg: 'Testen fejlede' }));
+    out.innerHTML = ''; const p = document.createElement('span'); p.className = 'pill ' + ({ ok: 'ok', warn: 'warn', crit: 'bad' }[r.state] || ''); p.textContent = r.ok ? r.label : 'Fejl';
+    out.append(p, ' ', r.msg || '', r.ok && r.value != null ? ` (værdi: ${r.value})` : '');
+  }));
+})();
+</script>

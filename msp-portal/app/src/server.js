@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 require('./status');
+require('./monitors');
 const unifi = require('./unifi');
 const U = require('./users');
 const shop = require('./shop');
@@ -31,6 +32,8 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
 
 const sessDb = new Database(path.join(DATA_DIR, 'sessions.db'));
+// Probe-API og installation: ingen session, ingen CSRF (nøgle pr. probe)
+app.use(require('./routes/monitors').api);
 app.use(session({
   store: new SqliteStore({ client: sessDb, expired: { clear: true, intervalMs: 15 * 60e3 } }),
   secret: process.env.SESSION_SECRET || 'skift-mig-' + crypto.randomBytes(8).toString('hex'),
@@ -85,6 +88,7 @@ app.use((req, res, next) => {
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
+    res.locals.monBad = db.prepare("SELECT COUNT(*) n FROM monitors WHERE enabled=1 AND state='crit'").get().n;
     res.locals.openStatus = db.prepare('SELECT COUNT(*) n FROM status_posts WHERE resolved_at IS NULL').get().n;
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
     const c = hr.ctx();
@@ -110,6 +114,7 @@ app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
 app.use(require('./routes/status'));
+app.use(require('./routes/monitors').router);
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
@@ -143,6 +148,8 @@ async function tick() {
   try { await unifi.sync(); } catch (e) { console.error('Sync-fejl:', e.message); }
 }
 setInterval(tick, 60e3);
+// Overvågningens checks kører med deres eget interval (ned til 30 sekunder)
+setInterval(() => { try { require('./monitors').tick(); } catch (e) { console.error('Overvågnings-fejl:', e.message); } }, 10e3);
 setTimeout(tick, 5000);
 
 const PORT = process.env.PORT || 3000;

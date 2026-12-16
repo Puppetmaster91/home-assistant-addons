@@ -170,8 +170,11 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const tab = req.query.tab || 'overview';
+  const newProbe = req.session.newProbe || null; delete req.session.newProbe;
   const data = {
-    c, tab,
+    c, tab, newProbe, MON: require('../monitors'), CHK: require('../checks'),
+    monitors: require('../monitors').forCustomer(c.id), probes: require('../monitors').probesFor(c.id),
+    portalUrl: require('./monitors').baseUrl(req),
     st: lib.customerStatus(c.id), up: lib.uptime(c.id), up7: lib.uptime(c.id, 7), daily: lib.dailyUptime(c.id),
     devices: db.prepare('SELECT * FROM devices WHERE customer_id=? ORDER BY type, name').all(c.id).map((d) => ({ ...d, up: lib.deviceUptime(d.id) })),
     alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? ORDER BY created_at DESC LIMIT 20').all(c.id),

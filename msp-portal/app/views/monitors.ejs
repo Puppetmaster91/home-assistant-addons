@@ -1,0 +1,18 @@
+<%- include('partials/header', { navOn: '/monitors' }) %>
+<% const ago = (s) => { if (!s) return 'aldrig'; const x = Math.round((Date.now() - Date.parse(s)) / 1000); return x < 90 ? x + ' sek. siden' : x < 5400 ? Math.round(x / 60) + ' min. siden' : x < 172800 ? Math.round(x / 3600) + ' t. siden' : fmtDate(s); };
+   const list = onlyBad ? all.filter(m => m.enabled && m.state !== 'ok') : all; %>
+<div class="head"><div><h1>Overvågning</h1><div class="muted small">Checks og prober på tværs af kunder. Checks oprettes under kunden på fanen Overvågning.</div></div>
+<a class="btn sec" href="?alle=<%= onlyBad ? 1 : 0 %>"><%= onlyBad ? 'Vis alle checks' : 'Vis kun problemer' %></a></div>
+<div class="grid g4"><div class="card stat"><div class="n" style="color:var(--bad)"><%= counts.crit %></div><div class="l">kritiske</div></div>
+<div class="card stat"><div class="n" style="color:var(--warn)"><%= counts.warn %></div><div class="l">advarsler</div></div>
+<div class="card stat"><div class="n"><%= counts.ok %></div><div class="l">ok</div></div>
+<div class="card stat"><div class="n"><%= counts.unknown %></div><div class="l">ukendt eller venter<%= counts.off ? ' · ' + counts.off + ' på pause' : '' %></div></div></div>
+<div class="card"><h2><%= onlyBad ? 'Problemer' : 'Alle checks' %></h2><% if (!list.length) { %><p class="muted"><%= all.length ? 'Ingen problemer. Alt er ok.' : 'Ingen checks endnu. Åbn en kunde og vælg fanen Overvågning.' %></p><% } else { %>
+<table><tr><th>Status</th><th>Kunde</th><th>Check</th><th>Køres af</th><th>Seneste</th></tr>
+<% list.forEach(m => { const s = M.STATE[m.enabled ? m.state : 'paused'] || M.STATE.unknown; %><tr><td><span class="pill <%= s[0] %>"><%= s[1] %></span></td>
+<td><a href="/customers/<%= m.customer_id %>?tab=checks"><%= m.cname %></a> <span class="small muted"><%= m.ccode || '' %></span></td><td><a href="/monitors/<%= m.id %>"><%= m.name %></a><div class="small muted" style="word-break:break-all"><%= m.target %><%= m.port ? ':' + m.port : '' %></div></td>
+<td class="small"><%= m.pname ? 'Probe ' + m.pname : 'Portalen' %></td><td class="small"><%= m.last_msg || '' %><div class="muted"><%= ago(m.last_checked) %><%= m.last_change ? ' · ændret ' + ago(m.last_change) : '' %></div></td></tr><% }) %></table><% } %></div>
+<div class="card"><h2>Prober</h2><% if (!probes.length) { %><p class="muted small">Ingen prober endnu.</p><% } else { %><table><tr><th>Kunde</th><th>Probe</th><th>Status</th><th>Sidst set</th><th>Checks</th></tr>
+<% probes.forEach(p => { %><tr><td><a href="/customers/<%= p.customer_id %>?tab=checks#probes"><%= p.cname %></a></td><td><%= p.name %><div class="small muted"><%= [p.hostname, p.version && 'v' + p.version].filter(Boolean).join(' · ') %></div></td>
+<td><span class="pill <%= !p.last_seen ? '' : p.online ? 'ok' : 'bad' %>"><%= !p.last_seen ? 'Ikke installeret' : p.online ? 'Online' : 'Offline' %></span></td><td class="small"><%= ago(p.last_seen) %></td><td><%= p.n %></td></tr><% }) %></table><% } %></div>
+<%- include('partials/footer') %>

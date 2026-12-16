@@ -1,0 +1,26 @@
+<%- include('partials/header', { navOn: '/monitors' }) %>
+<% const s = M.STATE[m.enabled ? m.state : 'paused'] || M.STATE.unknown;
+   const vals = pts.filter(p => p.value !== null && !isNaN(Number(p.value))); const W = 900, Hh = 160;
+   const t0 = Date.now() - hours * 3600e3, x = (ts) => ((Date.parse(ts) - t0) / (hours * 3600e3)) * W;
+   const mx = Math.max(1, ...vals.map(p => Number(p.value))), mn = Math.min(0, ...vals.map(p => Number(p.value))), y = (v) => Hh - ((v - mn) / (mx - mn || 1)) * (Hh - 10) - 5; %>
+<div class="head"><div><h1><span class="pill <%= s[0] %>"><%= s[1] %></span> <%= m.name %></h1>
+<div class="muted small"><a href="/customers/<%= m.customer_id %>?tab=checks#mon-<%= m.id %>"><%= m.cname %></a> · <%= m.type %> · <%= m.target %><%= m.port ? ':' + m.port : '' %> · <%= m.pname ? 'probe ' + m.pname : 'portalen' %><%= m.dname ? ' · ' + m.dname : '' %></div></div>
+<div style="display:flex;gap:.5rem"><form method="post" action="/monitors/<%= m.id %>/run"><%- include('partials/csrf') %><input type="hidden" name="back" value="detail"><button class="btn">Kør nu</button></form>
+<% [[24, '24 t'], [168, '7 dage'], [720, '30 dage']].forEach(([h, l]) => { %><a class="btn <%= h === hours ? '' : 'sec' %>" href="?h=<%= h %>"><%= l %></a><% }) %></div></div>
+<div class="grid g4"><div class="card stat"><div class="n"><%= okPct == null ? '–' : String(okPct).replace('.', ',') + ' %' %></div><div class="l">ok i perioden</div></div>
+<div class="card stat"><div class="n"><%= m.last_value ?? '–' %><%= m.config.unit ? ' ' + m.config.unit : '' %></div><div class="l">seneste værdi</div></div>
+<div class="card stat"><div class="n"><%= pts.length %></div><div class="l">målinger</div></div>
+<div class="card stat"><div class="n"><%= m.config.warn ?? '–' %> / <%= m.config.crit ?? '–' %></div><div class="l">advarsel / kritisk (<%= m.config.cmp === '<' ? 'under' : 'over' %>)</div></div></div>
+<div class="card"><h2>Forløb</h2>
+<svg viewBox="0 0 <%= W %> <%= Hh + 14 %>" style="width:100%;height:auto" role="img" aria-label="Værdier over tid">
+<% pts.forEach(p => { if (p.state !== 'ok') { %><% const bw = Math.max(2, Math.min(8, W / Math.max(pts.length, 1))); %><rect x="<%= Math.min(W - bw, x(p.ts)).toFixed(1) %>" y="0" width="<%= bw.toFixed(1) %>" height="<%= Hh %>" fill="<%= p.state === 'crit' ? '#fecaca' : p.state === 'warn' ? '#fde68a' : '#e5e7eb' %>"/><% } }) %>
+<% if (vals.length > 1) { %><polyline fill="none" stroke="#2563eb" stroke-width="1.5" points="<%= vals.map(p => x(p.ts).toFixed(1) + ',' + y(Number(p.value)).toFixed(1)).join(' ') %>"/><% } %>
+<% if (m.config.warn != null && !isNaN(m.config.warn) && Number(m.config.warn) <= mx && Number(m.config.warn) >= mn) { %><line x1="0" x2="<%= W %>" y1="<%= y(Number(m.config.warn)) %>" y2="<%= y(Number(m.config.warn)) %>" stroke="#d97706" stroke-dasharray="4 4"/><% } %>
+<% if (m.config.crit != null && !isNaN(m.config.crit) && Number(m.config.crit) <= mx && Number(m.config.crit) >= mn) { %><line x1="0" x2="<%= W %>" y1="<%= y(Number(m.config.crit)) %>" y2="<%= y(Number(m.config.crit)) %>" stroke="#dc2626" stroke-dasharray="4 4"/><% } %>
+<text x="0" y="<%= Hh + 12 %>" font-size="10" fill="#6b7280"><%= hours === 24 ? '24 timer siden' : hours / 24 + ' dage siden' %></text><text x="<%= W %>" y="<%= Hh + 12 %>" font-size="10" fill="#6b7280" text-anchor="end">nu</text>
+<text x="2" y="12" font-size="10" fill="#6b7280"><%= vals.length ? mx : '' %></text></svg>
+<p class="small muted">Blå linje: værdien (fx svartid i ms). Rød baggrund: kritisk. Gul: advarsel. Stiplede linjer: grænserne.</p></div>
+<div class="card"><h2>Seneste målinger</h2><table class="small"><tr><th>Tid</th><th>Status</th><th>Værdi</th><th>Besked</th></tr>
+<% recent.forEach(r => { const rs = M.STATE[r.state] || M.STATE.unknown; %><tr><td class="nowrap"><%= fmtDate(r.ts) %></td><td><span class="pill <%= rs[0] %>"><%= rs[1] %></span></td><td><%= r.value ?? '' %></td><td><%= r.msg %></td></tr><% }) %>
+<% if (!recent.length) { %><tr><td colspan="4" class="muted">Ingen målinger endnu.</td></tr><% } %></table></div>
+<%- include('partials/footer') %>
