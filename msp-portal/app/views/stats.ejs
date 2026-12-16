@@ -1,0 +1,41 @@
+<%- include('partials/header', { navOn: '/stats' }) %>
+<div class="head"><div><h1>Statistik</h1><div class="muted small"><%= scoped ? 'Viser dig og de medarbejdere, der refererer til dig.' : 'Hele virksomheden.' %> Tendens: de seneste 3 måneder mod de 3 før.</div></div>
+<nav class="tabs" style="margin:0;border:0"><% for (const m of [6, 12, 24]) { %><a class="<%= months === m ? 'on' : '' %>" href="?tab=<%= tab %>&m=<%= m %>"><%= m %> mdr.</a><% } %></nav></div>
+<nav class="tabs"><% if (custAllowed) { %><a href="?tab=kunder&m=<%= months %>" class="<%= tab === 'kunder' ? 'on' : '' %>">Kunder</a><% } %><a href="?tab=medarbejdere&m=<%= months %>" class="<%= tab === 'medarbejdere' ? 'on' : '' %>">Medarbejdere</a></nav>
+
+<% if (tab === 'kunder') { const T = data.totals; %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= T.cases %></div><div class="l">sager oprettet <%- include('partials/trend', { t: T.tc }) %></div></div>
+<div class="card stat"><div class="n"><%= H.h1(T.hours) %> t</div><div class="l">brugt på kunder <%- include('partials/trend', { t: T.th }) %></div></div>
+<div class="card stat"><div class="n"><%= T.cases ? H.h1(T.hours / T.cases) : '–' %> t</div><div class="l">i gennemsnit pr. sag</div></div>
+<div class="card stat"><div class="n"><%= data.rows.filter(r => r.tc.dir === 'up').length %></div><div class="l">kunder med stigende antal sager</div></div>
+</div>
+<div class="card"><h2>Sager og timer pr. måned</h2><%- include('partials/monthchart', { keys: data.keys, cs: T.cs, hs: T.hs }) %></div>
+<div class="card"><table>
+<% const sl = (k, l) => `<a href="?tab=kunder&m=${months}&s=${k}" ${sort === k ? 'style="color:var(--ink)"' : ''}>${l}</a>`; %>
+<tr><th><%- sl('name', 'Kunde') %></th><th><%- sl('cases', 'Sager') %></th><th><%- sl('trend', 'Tendens') %></th><th>Pr. måned</th><th><%- sl('hours', 'Timer') %></th><th>Tendens</th><th>Timer pr. sag</th><th>Fakturerbar</th></tr>
+<% data.rows.forEach(r => { const mx = Math.max(1, ...r.cs); %><tr>
+<td><a href="/stats/customers/<%= r.id %>?m=<%= months %>"><strong><%= r.name %></strong></a><div class="small muted"><%= Object.entries(r.kinds).map(([k, n]) => n + ' ' + CASES.KINDS[k].label.toLowerCase()).join(', ') %></div></td>
+<td><%= r.cases %></td><td><%- include('partials/trend', { t: r.tc }) %></td>
+<td><div class="mini" title="Sager pr. måned"><% r.cs.forEach((v, i) => { %><span style="height:<%= Math.max(4, v / mx * 100) %>%" title="<%= H.monthLabel(data.keys[i]) %>: <%= v %>"></span><% }) %></div></td>
+<td><%= H.h1(r.hours) %></td><td><%- include('partials/trend', { t: r.th }) %></td><td><%= r.perCase != null ? H.h1(r.perCase) : '–' %></td><td><%= r.hours ? Math.round(r.bill / r.hours * 100) + ' %' : '–' %></td></tr><% }) %>
+<% if (!data.rows.length) { %><tr><td colspan="8" class="muted">Ingen sager eller tid i perioden.</td></tr><% } %></table></div>
+<% } else { %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= emp.length %></div><div class="l">medarbejdere</div></div>
+<div class="card stat"><div class="n"><%= emp.filter(e => e.prev.missing.length || e.prev.short.length).length %></div><div class="l">mangler timer i sidste uge</div></div>
+<div class="card stat"><div class="n"><%= emp.filter(e => e.away).length %></div><div class="l">har fri i dag</div></div>
+<div class="card stat"><div class="n"><%= H.h1(emp.reduce((a, e) => a + e.cust + e.intern, 0)) %> t</div><div class="l">registreret i perioden</div></div>
+</div>
+<div class="card"><table class="ts">
+<tr><th>Medarbejder</th><th>Denne uge</th><th>Sidste uge</th><th class="num">Timer i perioden</th><th>Tendens</th><th class="num">Fakturerbar</th><th class="num">Sager lukket</th><th class="num">Åbne sager</th></tr>
+<% emp.forEach(e => { const cl = Math.max(0, e.cur.normDue - e.cur.coverDue), pl = Math.max(0, e.prev.norm - (e.prev.total + e.prev.leaveMin)); %><tr>
+<td><a href="/timesheet?u=<%= e.u.id %>"><span class="ini"><%= e.u.initials || '' %></span> <strong><%= e.u.name %></strong></a><div class="small muted"><%= e.dept || 'Ingen afdeling' %><%= e.manager ? ' · leder ' + e.manager.name : '' %><%= e.away ? ' · ' + H.LEAVE[e.away.type].toLowerCase() + ' i dag' : '' %></div></td>
+<td class="small"><strong><%= H.hm(e.cur.total) %></strong> / <%= H.hm(e.cur.norm) %> t<% if (cl > 15) { %><div style="color:var(--bad)">mangler <%= [...e.cur.missing, ...e.cur.short].map(d => d.weekday).join(', ') || H.hm(cl) + ' t' %></div><% } %></td>
+<td class="small"><strong><%= H.hm(e.prev.total) %></strong> / <%= H.hm(e.prev.norm) %> t<% if (pl > 15) { %><div style="color:var(--bad)">mangler <%= [...e.prev.missing, ...e.prev.short].map(d => d.weekday).join(', ') || H.hm(pl) + ' t' %></div><% } else if (e.prev.norm) { %><div class="ok-text">✓ udfyldt</div><% } %></td>
+<td class="num"><%= H.h1(e.cust + e.intern) %><div class="small muted"><%= H.h1(e.cust) %> kunder</div></td><td><%- include('partials/trend', { t: e.th }) %></td>
+<td class="num"><%= e.billPct != null ? e.billPct + ' %' : '–' %></td><td class="num"><%= e.closed %></td><td class="num"><%= e.open %></td></tr><% }) %>
+<% if (!emp.length) { %><tr><td colspan="8" class="muted">Ingen medarbejdere.</td></tr><% } %></table>
+<p class="small muted">Fakturerbar er andelen af al registreret tid, der kan faktureres. Godkendt fravær og helligdage tæller som udfyldt.</p></div>
+<% } %>
+<%- include('partials/footer') %>

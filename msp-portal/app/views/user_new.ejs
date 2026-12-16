@@ -4,8 +4,9 @@
 <div class="row"><div><label for="u-name">Fulde navn</label><input id="u-name" name="name" required autocomplete="off"></div><% if (kind === 'staff') { %><div class="shrink"><%- include('partials/inifield', {}) %></div><% } %></div>
 <div class="row"><div><label for="u-email">E-mail (login)</label><input id="u-email" type="email" name="email" required autocomplete="off"></div><div><label for="u-phone">Telefon</label><input id="u-phone" type="tel" name="phone"></div></div>
 <% if (kind === 'staff') { %>
-<div class="row"><div><label for="u-title">Stilling</label><input id="u-title" name="title" placeholder="fx Netværkstekniker"></div><div><label for="u-role">Rolle i portalen</label><select id="u-role" name="role"><option value="support">Supporter</option><option value="sales">Sælger</option><option value="director">Direktør / admin</option></select></div></div>
+<div class="row"><div><label for="u-title">Stilling</label><input id="u-title" name="title" placeholder="fx Netværkstekniker"></div><div><label for="u-role">Rolle i portalen</label><select id="u-role" name="role"><option value="support">Supporter</option><option value="sales">Sælger</option><option value="hr">HR</option><% if (can('director')) { %><option value="director">Direktør / admin</option><% } %></select></div></div>
 <div class="row"><div><label for="u-start">Ansættelsesdato</label><input id="u-start" type="date" name="start_date" value="<%= U.today() %>" required></div><div><label for="u-end">Fratrædelsesdato (valgfri)</label><input id="u-end" type="date" name="end_date"></div></div>
+<%- include('partials/hrfields', { uu: {} }) %>
 <p class="small muted">Med en fratrædelsesdato lukkes login og alle adgange automatisk den dag. Bruger og dokumenter slettes automatisk 2 år efter.</p>
 <% } else { %>
 <div class="row"><div><label for="u-cid">Kunde</label><select id="u-cid" name="customer_id"><% customers.forEach(c => { %><option value="<%= c.id %>" <%= c.id === cid ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>

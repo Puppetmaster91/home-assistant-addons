@@ -1,0 +1,51 @@
+<%- include('partials/header', { navOn: '/leave' }) %>
+<div class="head"><div><h1>Fravær og ferie</h1><div class="muted small">Ferie godkendes af <%= approver ? approver.name + ' (nærmeste leder)' : 'ingen over dig, så den registreres direkte' %><%= approver && approver.role !== 'director' ? ' eller direktøren' : '' %>. Sygdom meldes og skal ikke godkendes.</div></div>
+<button class="btn" data-open="lv-form">+ Ny anmodning</button></div>
+
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= H.h1(vac.left) %></div><div class="l">feriedage tilbage i ferieåret <%= vac.hy.label %></div></div>
+<div class="card stat"><div class="n"><%= H.h1(vac.used) %></div><div class="l">afholdt af <%= H.h1(vac.total) %></div></div>
+<div class="card stat"><div class="n"><%= H.h1(vac.planned) %></div><div class="l">planlagt eller afventer</div></div>
+<div class="card stat"><div class="n"><%= pending.length %></div><div class="l">venter på din godkendelse</div></div>
+</div>
+
+<form class="card formcard" id="lv-form" method="post" action="/leave" <%= query.new ? '' : 'hidden' %>><%- include('partials/csrf') %>
+<h2>Ny anmodning eller fraværsmelding</h2>
+<div class="row"><div class="shrink"><label for="lv-type">Type</label><select id="lv-type" name="type"><% for (const [k, v] of Object.entries(H.LEAVE)) { %><option value="<%= k %>"><%= v %><%= H.AUTO_LEAVE.includes(k) ? ' (meldes)' : '' %></option><% } %></select></div>
+<div class="shrink"><label for="lv-from">Fra og med</label><input id="lv-from" type="date" name="from_date" value="<%= today %>" required onchange="const t=document.getElementById('lv-to');if(!t.value||t.value<this.value)t.value=this.value"></div>
+<div class="shrink"><label for="lv-to">Til og med</label><input id="lv-to" type="date" name="to_date" value="<%= today %>" required></div>
+<div class="shrink"><label class="small" style="margin-top:1.6rem"><input type="checkbox" name="half" style="width:auto"> Halv dag (kun én dag)</label></div></div>
+<label for="lv-note">Note (valgfri)</label><input id="lv-note" name="note" maxlength="500" placeholder="fx Sommerferie i Italien">
+<p><button class="btn">Send</button></p></form>
+
+<% if (pending.length) { %>
+<div class="card"><h2>Til godkendelse</h2><table>
+<tr><th>Medarbejder</th><th>Type</th><th>Periode</th><th>Arbejdsdage</th><th>Ferie tilbage</th><th></th></tr>
+<% pending.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
+<td><%= H.LEAVE[r.type] %></td><td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %><%= r.half ? ' (½)' : '' %></td><td><%= H.h1(r.days) %></td>
+<td><%= r.vac && r.type === 'ferie' ? H.h1(r.vac.left) + ' dage, når alt er afholdt' : '' %></td>
+<td class="right nowrap"><form class="inline" method="post" action="/leave/<%= r.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
+</table></div><% } %>
+
+<% if (oversee && people.length) { %>
+<div class="card"><h2>Hvem er væk de næste 4 uger</h2><div style="overflow-x:auto"><table class="cal">
+<tr><th></th><% days.forEach(d => { %><th class="<%= d === today ? 'now' : '' %>" title="<%= H.fmtDay(d) %>"><%= H.WD[H.dow(d)][0] %><br><%= Number(d.slice(8)) %></th><% }) %></tr>
+<% people.forEach(p => { %><tr><td class="n"><span class="ini"><%= p.initials || '' %></span> <%= p.name %></td>
+<% days.forEach(d => { const r = team.find(x => x.user_id === p.id && x.from_date <= d && x.to_date >= d); const we = [0, 6].includes(H.dow(d)); %><td class="d <%= we ? 'we' : '' %> <%= H.holiday(d) ? 'hol' : '' %> <%= r && !we ? 'l-' + r.status : '' %>" title="<%= H.fmtDay(d) %><%= r ? ': ' + H.LEAVE[r.type] + (r.status === 'pending' ? ' (afventer)' : '') : '' %><%= H.holiday(d) ? ': ' + H.holiday(d) : '' %>"></td><% }) %></tr><% }) %>
+</table></div><p class="small muted">Fyldt blå: godkendt. Stribet: afventer godkendelse. Grå: weekend og helligdage.</p></div>
+<% } %>
+
+<div class="card"><h2>Mine anmodninger</h2>
+<% if (!mine.length) { %><p class="muted">Ingen endnu.</p><% } else { %>
+<table><tr><th>Type</th><th>Periode</th><th>Dage</th><th>Status</th><th>Behandlet</th><th></th></tr>
+<% mine.forEach(r => { const st = H.LEAVE_STATUS[r.status]; %><tr id="l<%= r.id %>"><td><%= H.LEAVE[r.type] %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
+<td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %> <span class="small muted"><%= r.from_date.slice(0, 4) %></span></td><td><%= H.h1(r.days) %></td>
+<td><span class="pill <%= st[0] %>"><%= st[1] %></span></td><td class="small"><%= r.decider ? r.decider + ', ' + fmtDate(r.decided_at) : r.status === 'approved' ? 'Automatisk' : '' %><% if (r.decision_note) { %><div class="muted"><%= r.decision_note %></div><% } %></td>
+<td class="right"><% if (r.status === 'pending' || (r.status === 'approved' && (r.from_date > today || H.AUTO_LEAVE.includes(r.type)))) { %><form class="inline" method="post" action="/leave/<%= r.id %>/cancel" onsubmit="return confirm('Annullér?')"><%- include('partials/csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table><% } %></div>
+
+<% if (oversee && team.length) { %>
+<div class="card"><h2>Kommende fravær (60 dage)</h2><table><tr><th>Medarbejder</th><th>Type</th><th>Periode</th><th>Status</th><% if (can('director','hr')) { %><th></th><% } %></tr>
+<% team.forEach(r => { const st = H.LEAVE_STATUS[r.status]; %><tr><td><%= r.name %></td><td><%= H.LEAVE[r.type] %></td><td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %></td><td><span class="pill <%= st[0] %>"><%= st[1] %></span></td>
+<% if (can('director','hr')) { %><td class="right"><form class="inline" method="post" action="/leave/<%= r.id %>/cancel" onsubmit="return confirm('Annullér fraværet for <%= r.name.replace(/'/g, '') %>?')"><%- include('partials/csrf') %><button class="btn sm sec">Annullér</button></form></td><% } %></tr><% }) %></table></div>
+<% } %>
+<%- include('partials/footer') %>

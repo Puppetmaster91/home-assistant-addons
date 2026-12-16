@@ -37,7 +37,8 @@ const DOCCATS = ['Ansættelseskontrakt', 'Tillæg til kontrakt', 'Lønaftale', '
 const PERMS = {
   director: ['Alle kunder og netværk, altid', 'Medarbejdere og kundelogins', 'Fakturering og integrationer', 'Adgangslog og indstillinger'],
   sales: ['Kunder (læse og oprette)', 'Tilbud og henvendelser', 'Ingen adgang til netværk'],
-  support: ['Kunder (læse)', 'Sager (incident, change, projekt)', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
+  support: ['Kunder (læse)', 'Statistik for eget team, hvis man er leder', 'Sager (incident, change, projekt)', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
+  hr: ['Medarbejdere (ikke direktører): stamdata, dokumenter, afdeling og normtid', 'Afdelinger, organisationsdiagram og anmodninger', 'Alle ugesedler, fravær og vagtplaner', 'Ingen adgang til kunder, sager eller netværk'],
   customer: ['Eget netværk (status og oppetid)', 'Egne sager og rapporter', 'Dokumentation og garanti', 'AI-support'],
 };
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });

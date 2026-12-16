@@ -1,3 +1,14 @@
+## 0.9.0
+- Statistik for kunder: sager og timer pr. måned med graf og en tendens (de seneste 3 måneder mod de 3 før), sagstyper, timer pr. sag og fakturerbar andel. Klik på en kunde for at se, hvem der bruger tiden, og hvilke sager der tog mest tid.
+- Statistik for medarbejdere: timer denne og sidste uge mod normen, hvilke dage der mangler, timer i perioden med tendens, fakturerbar andel og lukkede og åbne sager.
+- Ugeseddel: normtid pr. medarbejder (standard 37 timer på 5 dage), dage der mangler eller har for lidt, helligdage og godkendt fravær tæller som udfyldt. Kundetid og intern tid (møder, kursus, administration osv.) registreres direkte fra ugesedlen. Ledere, HR og direktøren ser hele teamets ugesedler.
+- Fravær og ferie: ferie, feriefridage, afspadsering, kursus og fri søges og godkendes af nærmeste leder eller direktøren. Sygdom og barns 1. sygedag meldes uden godkendelse. Feriesaldo for ferieåret, kalender over hvem der er væk, og mail til leder og medarbejder, når mail er slået til.
+- Vagtplan for afdelinger med vagtordning: hvem er på vagt nu, kommende vagter og gentagne ugevagter. Lægges af afdelingens leder, HR eller direktøren.
+- Afdelinger med leder, arbejdsområde og underafdelinger. Oprettes af direktøren eller HR, eller man sender en anmodning til HR, som opretter afdelingen med ét klik.
+- Organisationsdiagram, der genereres ud fra afdelinger og ledere. Alle refererer opad, indtil de når direktøren. Man kan vælge en anden leder på medarbejderen.
+- Ny rolle HR: medarbejdere (ikke direktører), dokumenter, afdelinger, ugesedler, fravær og vagter. Ingen adgang til kunder, sager eller netværk.
+- Ledere (dem der leder en afdeling) ser statistik, ugesedler og fravær for deres egne medarbejdere.
+
 ## 0.8.0
 - E-mail via SMTP: kunden får mail, når I svarer i en sag, når status skifter (fx løst eller afventer kunde), og når en change skal godkendes. Interne noter sendes aldrig.
 - Svar på mails lander i den rigtige sag: portalen henter mails via IMAP og genkender sagen på mailens tråd eller på sagsnummeret i emnet, fx [INC-12]. Citeret tekst fjernes. En løst incident åbnes igen, når kunden svarer.

@@ -1,0 +1,17 @@
+<%- include('partials/header', { navOn: '/departments' }) %>
+<div class="head"><div><h1><%= d.name %></h1><div class="muted small"><%= path %> · leder: <%= manager ? manager.name : 'ingen' %><%= reportsTo ? ' · refererer til ' + reportsTo.name : '' %></div></div>
+<div style="display:flex;gap:.5rem"><a class="btn sec" href="/departments">Tilbage</a><% if (admin) { %><button class="btn" data-open="ed-form">Rediger</button><% } %></div></div>
+<% if (d.description) { %><p><%= d.description %></p><% } %>
+<% if (admin) { %>
+<form class="card formcard" id="ed-form" method="post" action="/departments/<%= d.id %>" hidden><%- include('partials/csrf') %><h2>Rediger afdeling</h2><%- include('partials/deptfields', { d, px: 'ed' }) %>
+<p style="display:flex;gap:.5rem"><button class="btn">Gem</button></p></form>
+<% } %>
+<div class="card"><div class="tbar"><h2>Medarbejdere (<%= members.length %>)</h2>
+<% if (admin) { %><form class="acts" method="post" action="/departments/<%= d.id %>/members"><%- include('partials/csrf') %><select name="user_id" class="sm" aria-label="Medarbejder"><% users.filter(u => u.department_id !== d.id).forEach(u => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %></select><button class="btn sm">Tilføj</button></form><% } %></div>
+<table><tr><th>Navn</th><th>Stilling</th><th>Refererer til</th><% if (admin) { %><th></th><% } %></tr>
+<% members.forEach(u => { %><tr><td><span class="ini"><%= u.initials || '' %></span> <a href="<%= can('director','hr') ? '/users/' + u.id : '/timesheet?u=' + u.id %>"><%= u.name %></a><%= u.id === d.manager_id ? ' ' : '' %><% if (u.id === d.manager_id) { %><span class="pill info">leder</span><% } %></td><td><%= u.title || '' %></td><td><%= u.mgr ? u.mgr.name : '–' %></td>
+<% if (admin) { %><td class="right"><form class="inline" method="post" action="/departments/<%= d.id %>/members"><%- include('partials/csrf') %><input type="hidden" name="user_id" value="<%= u.id %>"><input type="hidden" name="remove" value="1"><button class="btn sm sec">Fjern</button></form></td><% } %></tr><% }) %>
+<% if (!members.length) { %><tr><td colspan="4" class="muted">Ingen medarbejdere endnu.</td></tr><% } %></table></div>
+<% if (subs.length) { %><div class="card"><h2>Underafdelinger</h2><ul><% subs.forEach(s => { %><li><a href="/departments/<%= s.id %>"><%= s.name %></a><%= s.manager_id && c.byId.get(s.manager_id) ? ', leder ' + c.byId.get(s.manager_id).name : '' %></li><% }) %></ul></div><% } %>
+<% if (admin) { %><form class="card" method="post" action="/departments/<%= d.id %>/delete" onsubmit="return confirm('Slet afdelingen <%= d.name.replace(/'/g, '') %>?')"><%- include('partials/csrf') %><h2>Slet afdeling</h2><p class="small muted">Medarbejdere og underafdelinger flyttes <%= d.parent_id ? 'til overafdelingen' : 'ud af afdelingen og refererer derefter til direktøren' %>. Vagtplanen for afdelingen slettes.</p><button class="btn bad">Slet afdeling</button></form><% } %>
+<%- include('partials/footer') %>

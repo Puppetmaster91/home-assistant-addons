@@ -1,0 +1,21 @@
+<%- include('partials/header', { navOn: '/stats' }) %>
+<div class="head"><div><h1><%= cust.name %></h1><div class="muted small">Statistik for de seneste <%= months %> måneder<%= scoped ? ', for dig og dit team' : '' %></div></div>
+<div style="display:flex;gap:.5rem"><a class="btn sec" href="/customers/<%= cust.id %>">Kundekort</a><a class="btn sec" href="/stats?m=<%= months %>">Alle kunder</a></div></div>
+<% const tc = d.cs.reduce((a, b) => a + b, 0), th = d.hs.reduce((a, b) => a + b, 0); %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= tc %></div><div class="l">sager <%- include('partials/trend', { t: d.tc }) %></div></div>
+<div class="card stat"><div class="n"><%= H.h1(th) %> t</div><div class="l">brugt <%- include('partials/trend', { t: d.th }) %></div></div>
+<div class="card stat"><div class="n"><%= tc ? H.h1(th / tc) : '–' %> t</div><div class="l">pr. sag</div></div>
+<div class="card stat"><div class="n"><%= H.h1(d.tc.a) %></div><div class="l">sager de sidste 3 mdr. (før: <%= H.h1(d.tc.b) %>)</div></div>
+</div>
+<div class="card"><h2>Sager og timer pr. måned</h2><%- include('partials/monthchart', { keys: d.keys, cs: d.cs, hs: d.hs }) %></div>
+<div class="grid g2">
+<div class="card"><h2>Hvem bruger tiden</h2><table><tr><th>Medarbejder</th><th class="right">Timer</th><th class="right">Fakturerbar</th><th class="right">Sager</th></tr>
+<% d.people.forEach(p => { %><tr><td><span class="ini"><%= p.initials || '' %></span> <%= p.name || 'Ukendt' %></td><td class="right"><%= H.hm(p.mins) %></td><td class="right"><%= p.mins ? Math.round(p.bill / p.mins * 100) + ' %' : '–' %></td><td class="right"><%= p.tickets %></td></tr><% }) %>
+<% if (!d.people.length) { %><tr><td colspan="4" class="muted">Ingen tid registreret.</td></tr><% } %></table></div>
+<div class="card"><h2>Sager med mest tid</h2><table><tr><th>Sag</th><th>Oprettet</th><th class="right">Timer</th></tr>
+<% d.top.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>"><%= CASES.ref(t) %></a> <%= t.subject %></td><td class="small nowrap"><%= fmtDate(t.created_at.slice(0, 10)) %></td><td class="right"><%= H.hm(t.mins) %></td></tr><% }) %>
+<% if (!d.top.length) { %><tr><td colspan="3" class="muted">Ingen sager.</td></tr><% } %></table></div></div>
+<div class="card"><h2>Sagstyper pr. måned</h2><table><tr><th>Måned</th><% d.keys.forEach(k => { %><th class="right"><%= H.monthLabel(k) %></th><% }) %></tr>
+<% for (const k of ['incident', 'change', 'project']) { %><tr><td><span class="pill k-<%= k %>"><%= CASES.KINDS[k].label %></span></td><% d.byKind.forEach(m => { %><td class="right"><%= m[k] || '' %></td><% }) %></tr><% } %></table></div>
+<%- include('partials/footer') %>

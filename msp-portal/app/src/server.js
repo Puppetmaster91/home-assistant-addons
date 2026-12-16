@@ -10,6 +10,8 @@ const unifi = require('./unifi');
 const U = require('./users');
 const shop = require('./shop');
 const ai = require('./ai');
+const hr = require('./hr');
+hr.seedDemo();
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -71,6 +73,11 @@ app.use((req, res, next) => {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
+    const c = hr.ctx();
+    res.locals.isLeader = req.user.role === 'director' || req.user.role === 'hr' || c.below(req.user.id).length > 0;
+    res.locals.hasOncall = c.depts.some((d) => d.has_oncall);
+    res.locals.leaveToDecide = db.prepare("SELECT * FROM leave_requests WHERE status='pending'").all().filter((r) => hr.canDecide(req.user, r, c)).length;
+    res.locals.hrRequests = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
   }
   next();
 });
@@ -78,6 +85,7 @@ app.use((req, res, next) => {
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
+app.use(require('./routes/hr'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/admin'));

@@ -1,0 +1,25 @@
+<%- include('partials/header', { navOn: '/departments' }) %>
+<div class="head"><div><h1>Afdelinger</h1><div class="muted small">Hver afdeling har en leder. Medarbejdere refererer til deres afdelings leder, og lederen til lederen af afdelingen over, op til direktøren.</div></div>
+<div style="display:flex;gap:.5rem"><a class="btn sec" href="/org">Organisationsdiagram</a><% if (admin) { %><button class="btn" data-open="nd-form">+ Ny afdeling</button><% } else { %><button class="btn" data-open="rq-form">Anmod HR om ny afdeling</button><% } %></div></div>
+<% if (admin) { %><form class="card formcard" id="nd-form" method="post" action="/departments" hidden><%- include('partials/csrf') %><h2>Ny afdeling</h2><%- include('partials/deptfields', { d: null, px: 'nd' }) %><p><button class="btn">Opret</button></p></form><% } %>
+<form class="card formcard" id="rq-form" method="post" action="/hr-requests" hidden><%- include('partials/csrf') %><h2>Anmod om ny afdeling</h2><p class="small muted">Anmodningen går til HR, som opretter afdelingen eller svarer dig.</p>
+<div class="row"><div><label for="rq-name">Navn på afdelingen</label><input id="rq-name" name="name" required maxlength="80"></div>
+<div><label for="rq-mgr">Foreslået leder</label><select id="rq-mgr" name="manager_id"><option value="">Ved ikke</option><% users.forEach(u => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %></select></div>
+<div><label for="rq-par">Ligger under</label><select id="rq-par" name="parent_id"><option value="">Direkte under direktøren</option><% depts.forEach(x => { %><option value="<%= x.id %>"><%= x.name %></option><% }) %></select></div></div>
+<label for="rq-r">Begrundelse</label><textarea id="rq-r" name="reason" style="min-height:70px" maxlength="1000"></textarea><p><button class="btn">Send til HR</button></p></form>
+
+<% const pend = requests.filter(r => r.status === 'pending'); if (pend.length && admin) { %>
+<div class="card"><h2>Anmodninger til HR</h2><table><tr><th>Afdeling</th><th>Fra</th><th>Leder</th><th>Under</th><th></th></tr>
+<% pend.forEach(r => { %><tr><td><strong><%= r.name %></strong><% if (r.reason) { %><div class="small muted"><%= r.reason %></div><% } %></td><td class="small"><%= r.byname %><div class="muted"><%= fmtDate(r.created_at) %></div></td><td><%= r.mname || '–' %></td><td><%= r.pname || 'Direktøren' %></td>
+<td class="right nowrap"><form class="inline" method="post" action="/hr-requests/<%= r.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Opret afdeling</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %></table></div><% } %>
+
+<div class="card"><table>
+<tr><th>Afdeling</th><th>Leder</th><th>Medarbejdere</th><th>Vagtordning</th></tr>
+<% list.forEach(d => { %><tr><td style="padding-left:<%= .6 + d.lvl * 1.4 %>rem"><%= d.lvl ? '└ ' : '' %><a href="/departments/<%= d.id %>"><strong><%= d.name %></strong></a><% if (d.description) { %><div class="small muted"><%= d.description %></div><% } %></td>
+<td><%= d.manager ? d.manager.name : '' %><% if (!d.manager) { %><span class="pill warn">mangler leder</span><% } %></td><td><%= d.members.length %></td><td><%= d.has_oncall ? 'Ja' : '' %></td></tr><% }) %>
+<% if (!list.length) { %><tr><td colspan="4" class="muted">Ingen afdelinger endnu.</td></tr><% } %></table></div>
+<% if (without.length) { %><div class="card"><h2>Uden afdeling (<%= without.length %>)</h2><p class="small muted">De refererer direkte til direktøren, indtil de får en afdeling eller en leder på deres profil.</p><p><% without.forEach(u => { %><span class="pill"><%= u.name %></span> <% }) %></p></div><% } %>
+<% const mineReq = requests.filter(r => r.status !== 'pending'); if (mineReq.length) { %><div class="card"><h2>Behandlede anmodninger</h2><table><tr><th>Afdeling</th><th>Fra</th><th>Status</th><th>Behandlet</th></tr>
+<% mineReq.forEach(r => { %><tr><td><%= r.name %></td><td><%= r.byname %></td><td><span class="pill <%= r.status === 'approved' ? 'ok' : 'bad' %>"><%= r.status === 'approved' ? 'Oprettet' : 'Afvist' %></span></td><td class="small"><%= r.decider %>, <%= fmtDate(r.decided_at) %><% if (r.decision_note) { %><div class="muted"><%= r.decision_note %></div><% } %></td></tr><% }) %></table></div><% } %>
+<% if (!admin) { %><p class="small muted">Dine egne anmodninger vises her, når HR har behandlet dem.</p><% } %>
+<%- include('partials/footer') %>

@@ -4,7 +4,7 @@ require('./cases'); // sikrer kolonnen device_samples.maint
 
 const PACKAGES = { drift: 'Drift', tm: 'Time and material', pilot: 'Pilot / gratis' };
 const SIZES = { small: 'Lille (1–5 enheder)', medium: 'Mellem (6–20 enheder)', large: 'Stor (20+ enheder)' };
-const ROLES = { director: 'Direktør / admin', sales: 'Sælger', support: 'Supporter', customer: 'Kunde' };
+const ROLES = { director: 'Direktør / admin', sales: 'Sælger', support: 'Supporter', hr: 'HR', customer: 'Kunde' };
 const PRIORITIES = { low: 'Lav', normal: 'Normal', high: 'Høj', critical: 'Kritisk' };
 const TICKET_STATUS = { open: 'Åben', in_progress: 'I gang', waiting: 'Afventer kunde', resolved: 'Løst' };
 

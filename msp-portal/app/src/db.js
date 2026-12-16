@@ -199,6 +199,8 @@ function seed() {
   const support = insUser.run('support@demo.dk', 'Simon Support', pw('demo123'), 'support', null).lastInsertRowid;
 
   if (process.env.SEED_DEMO === 'false') return;
+  insUser.run('sara@demo.dk', 'Sara Support', pw('demo123'), 'support', null);
+  insUser.run('hr@demo.dk', 'Hanne HR', pw('demo123'), 'hr', null);
 
   const insCust = db.prepare(`INSERT INTO customers(name,cvr,contact_name,email,phone,address,package,network_size,distance_km,vendor,unifi_host_id,notes)
     VALUES (@name,@cvr,@contact_name,@email,@phone,@address,@package,@network_size,@distance_km,@vendor,@unifi_host_id,@notes)`);
@@ -210,7 +212,7 @@ function seed() {
   ];
   const ids = customers.map((c) => insCust.run(c).lastInsertRowid);
   insUser.run('lars@bagerhansen.dk', 'Lars Hansen', pw('demo123'), 'customer', ids[0]);
-  insUser.run('mette@tand-oe.dk', 'Mette Østergaard', pw('demo123'), 'customer', ids[1]);
+  const mette = insUser.run('mette@tand-oe.dk', 'Mette Østergaard', pw('demo123'), 'customer', ids[1]).lastInsertRowid;
 
   const insDev = db.prepare(`INSERT INTO devices(customer_id,external_id,name,model,type,mac,ip,firmware,update_available,status,last_seen,source)
     VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'),'mock')`);
@@ -266,7 +268,7 @@ function seed() {
     VALUES (?,?,?,?,?,?,datetime('now',?),datetime('now',?),datetime('now',?),?)`);
   const t1 = insT.run(ids[1], 'WiFi i personalestuen virker ikke', 'high', 'open', null, null, '-2 hours', `+${settings.sla_drift_response - 2} hours`, `+${settings.sla_drift_resolve - 2} hours`, null).lastInsertRowid;
   db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,created_at) VALUES (?,?,?,datetime(\'now\',\'-2 hours\'))')
-    .run(t1, 5, 'Hej, personalet siger at WiFi i personalestuen er helt væk siden i morges. Kan I kigge på det?');
+    .run(t1, mette, 'Hej, personalet siger at WiFi i personalestuen er helt væk siden i morges. Kan I kigge på det?');
   const t2 = insT.run(ids[2], 'Ny printer skal på netværket', 'normal', 'in_progress', null, support, '-1 days', '-16 hours', '+1 days', new Date(now - 20 * 3600e3).toISOString().replace('T', ' ').slice(0, 19)).lastInsertRowid;
   db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body) VALUES (?,?,?)').run(t2, support, 'Jeg kigger på det i morgen formiddag og opretter en fast IP til printeren.');
 

@@ -8,21 +8,30 @@
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
     <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
+    <% if (can('director','sales','support')) { %>
     <%- nav('/dashboard', 'Overblik') %>
     <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
     <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><% } %>
+    <% } %>
     <% if (can('director','sales')) { %>
       <div class="sec">Salg</div>
       <%- nav('/quotes', 'Tilbud') %>
       <%- nav('/contacts', 'Henvendelser', locals.newContacts || '') %>
       <% if (shopOn || can('director')) { %><%- nav('/webshop', 'Webshop', locals.newOrders || '') %><% } %>
     <% } %>
-    <% if (can('director','support')) { %>
+    <div class="sec">Personale</div>
+    <%- nav('/timesheet', 'Ugeseddel') %>
+    <%- nav('/leave', 'Fravær og ferie', locals.leaveToDecide || '') %>
+    <% if (locals.hasOncall) { %><%- nav('/oncall', 'Vagtplan') %><% } %>
+    <% if (locals.isLeader) { %><%- nav('/stats', 'Statistik') %><% } %>
+    <%- nav('/departments', 'Afdelinger', locals.hrRequests || '') %>
+    <%- nav('/org', 'Organisation') %>
+    <% if (can('director','support','hr')) { %>
       <div class="sec">Brugere</div>
-      <% if (can('director')) { %><%- nav('/staff', 'Medarbejdere') %><% } %>
-      <%- nav('/logins', 'Kundelogins') %>
+      <% if (can('director','hr')) { %><%- nav('/staff', 'Medarbejdere') %><% } %>
+      <% if (can('director','support')) { %><%- nav('/logins', 'Kundelogins') %><% } %>
     <% } %>
     <% if (can('director')) { %>
       <div class="sec">Admin</div>

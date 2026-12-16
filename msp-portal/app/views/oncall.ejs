@@ -1,0 +1,22 @@
+<%- include('partials/header', { navOn: '/oncall' }) %>
+<% const dt = (s) => H.fmtDay(s.slice(0, 10)) + ' kl. ' + s.slice(11, 16); %>
+<div class="head"><div><h1>Vagtplan</h1><div class="muted small">Afdelinger med vagtordning. Vagter lægges af afdelingens leder, HR eller direktøren.</div></div></div>
+<% if (mine.length) { %><div class="card"><h2>Dine næste vagter</h2><ul><% mine.forEach(s => { %><li><strong><%= s.dname %>:</strong> <%= dt(s.starts_at) %> til <%= dt(s.ends_at) %><%= s.starts_at <= now ? ' (nu)' : '' %></li><% }) %></ul></div><% } %>
+<% if (!depts.length) { %><div class="card"><p>Ingen afdelinger har vagtordning endnu. Slå den til på afdelingen under <a href="/departments">Afdelinger</a>.</p></div><% } %>
+<% depts.forEach(d => { %>
+<div class="card" id="d<%= d.id %>"><div class="tbar"><h2><%= d.name %></h2><div class="acts"><% if (d.canPlan) { %><button class="btn" data-open="oc-<%= d.id %>">+ Læg vagt</button><% } %></div></div>
+<p><strong>På vagt nu:</strong> <% if (d.now.length) { %><% d.now.forEach(s => { %><span class="pill ok"><%= s.name %></span> <%= s.phone ? s.phone : '' %> <span class="small muted">til <%= dt(s.ends_at) %></span> <% }) %><% } else { %><span class="pill bad">ingen</span><% } %></p>
+<% if (d.canPlan) { %>
+<form class="card formcard" id="oc-<%= d.id %>" method="post" action="/oncall" hidden><%- include('partials/csrf') %><input type="hidden" name="department_id" value="<%= d.id %>">
+<div class="row"><div><label for="oc-u-<%= d.id %>">Medarbejder</label><select id="oc-u-<%= d.id %>" name="user_id"><% (d.members.length ? d.members : users).forEach(u => { %><option value="<%= u.id %>"><%= u.name %></option><% }) %></select></div>
+<div class="shrink"><label for="oc-s-<%= d.id %>">Fra</label><input id="oc-s-<%= d.id %>" type="datetime-local" name="starts_at" value="<%= H.monday(now.slice(0, 10)) %>T16:00" required></div>
+<div class="shrink"><label for="oc-e-<%= d.id %>">Til</label><input id="oc-e-<%= d.id %>" type="datetime-local" name="ends_at" value="<%= H.addDays(H.monday(now.slice(0, 10)), 7) %>T08:00" required></div>
+<div class="shrink"><label for="oc-r-<%= d.id %>">Gentag</label><select id="oc-r-<%= d.id %>" name="repeat"><option value="1">Kun én gang</option><% [2, 3, 4, 6, 8, 12].forEach(n => { %><option value="<%= n %>"><%= n %> uger i træk</option><% }) %></select></div></div>
+<label for="oc-n-<%= d.id %>">Note (valgfri)</label><input id="oc-n-<%= d.id %>" name="note">
+<p><button class="btn">Gem vagt</button></p></form><% } %>
+<% if (!d.shifts.length) { %><p class="muted small">Ingen kommende vagter.</p><% } else { %>
+<table><tr><th>Medarbejder</th><th>Fra</th><th>Til</th><th>Note</th><th></th></tr>
+<% d.shifts.forEach(s => { %><tr><td><span class="ini"><%= s.initials || '' %></span> <%= s.name %><%= s.starts_at <= now ? ' ' : '' %><% if (s.starts_at <= now) { %><span class="pill ok">nu</span><% } %></td><td class="nowrap"><%= dt(s.starts_at) %></td><td class="nowrap"><%= dt(s.ends_at) %></td><td class="small"><%= s.note || '' %></td>
+<td class="right"><% if (d.canPlan) { %><form class="inline" method="post" action="/oncall/<%= s.id %>/delete" onsubmit="return confirm('Fjern vagten?')"><%- include('partials/csrf') %><button class="btn sm sec">Fjern</button></form><% } %></td></tr><% }) %></table><% } %>
+</div><% }) %>
+<%- include('partials/footer') %>

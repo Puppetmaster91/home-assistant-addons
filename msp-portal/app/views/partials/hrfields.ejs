@@ -1,0 +1,8 @@
+<% const uu = locals.uu || {}; const wd = String(uu.work_days ?? '12345'); %>
+<h3>Organisation og arbejdstid</h3>
+<div class="row"><div><label for="u-dept">Afdeling</label><select id="u-dept" name="department_id"><option value="">Ingen afdeling</option><% depts.forEach(d => { %><option value="<%= d.id %>" <%= uu.department_id === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+<div><label for="u-rep">Refererer til</label><select id="u-rep" name="reports_to"><option value="">Automatisk<%= locals.autoMgr ? ' (' + autoMgr.name + ')' : ' (afdelingens leder)' %></option><% people.forEach(p => { %><option value="<%= p.id %>" <%= uu.reports_to === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div></div>
+<div class="row"><div class="shrink"><label for="u-wh">Timer pr. uge</label><input id="u-wh" name="weekly_hours" inputmode="decimal" value="<%= H.h1(uu.weekly_hours ?? 37) %>" style="width:7rem"></div>
+<div><label>Arbejdsdage</label><div style="display:flex;gap:.6rem;flex-wrap:wrap;padding-top:.35rem"><% [[1,'Man'],[2,'Tir'],[3,'Ons'],[4,'Tor'],[5,'Fre'],[6,'Lør'],[0,'Søn']].forEach(([n, l]) => { %><label class="small" style="margin:0"><input type="checkbox" name="work_days" value="<%= n %>" style="width:auto" <%= wd.includes(String(n)) ? 'checked' : '' %>> <%= l %></label><% }) %></div></div>
+<div class="shrink"><label for="u-vac">Feriedage pr. år</label><input id="u-vac" name="vacation_days" inputmode="decimal" value="<%= H.h1(uu.vacation_days ?? 25) %>" style="width:7rem"></div></div>
+<p class="small muted">Timer pr. uge fordeles ligeligt på arbejdsdagene og bruges til ugesedlen. Sæt 0 for medarbejdere, der ikke registrerer tid. Lederen er automatisk afdelingens leder, medmindre du vælger en anden.</p>

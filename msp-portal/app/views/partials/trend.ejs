@@ -1,0 +1,1 @@
+<% const tt = locals.t; if (tt) { %><span class="trend <%= tt.dir %>" title="Sidste 3 måneder (<%= Math.round(tt.a * 10) / 10 %>) mod de 3 før (<%= Math.round(tt.b * 10) / 10 %>)"><%= tt.dir === 'up' ? '▲' : tt.dir === 'down' ? '▼' : '►' %> <%= tt.pct == null ? 'ny' : (tt.pct > 0 ? '+' : '') + tt.pct + ' %' %></span><% } %>

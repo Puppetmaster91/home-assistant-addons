@@ -1,0 +1,23 @@
+<%- include('partials/header', { navOn: '/timesheet' }) %>
+<% const prev = H.addDays(mon, -7), next = H.addDays(mon, 7); %>
+<div class="head"><div><h1>Ugesedler, uge <%= no %></h1><div class="muted small"><%= H.fmtDay(mon) %> til <%= H.fmtDay(H.addDays(mon, 6)) %> · <%= rows.length %> medarbejdere</div></div>
+<div style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn sec" href="?d=<%= prev %><%= dept ? '&dept=' + dept : '' %>">‹ Uge <%= H.weekNo(prev) %></a><% if (today < mon || today > H.addDays(mon, 6)) { %><a class="btn sec" href="?<%= dept ? 'dept=' + dept : '' %>">Denne uge</a><% } %><a class="btn sec" href="?d=<%= next %><%= dept ? '&dept=' + dept : '' %>">Uge <%= H.weekNo(next) %> ›</a><a class="btn sec" href="/timesheet">Min ugeseddel</a></div></div>
+<% if (depts.length > 1) { %><form class="filters" method="get" style="margin-bottom:1rem"><input type="hidden" name="d" value="<%= mon %>"><div><label for="dept">Afdeling</label><select id="dept" name="dept" onchange="this.form.submit()"><option value="">Alle</option><% depts.forEach(d => { %><option value="<%= d.id %>" <%= dept === d.id ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div></form><% } %>
+<% const miss = rows.filter(r => r.w.missing.length || r.w.short.length); %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= rows.length - miss.length %> / <%= rows.length %></div><div class="l">har udfyldt før i dag</div></div>
+<div class="card stat"><div class="n"><%= H.hm(rows.reduce((a, r) => a + r.w.total, 0)) %> t</div><div class="l">registreret i alt</div></div>
+<div class="card stat"><div class="n"><%= H.hm(rows.reduce((a, r) => a + Math.max(0, r.w.normDue - r.w.coverDue), 0)) %> t</div><div class="l">mangler før i dag</div></div>
+<div class="card stat"><div class="n"><%= rows.filter(r => r.away).length %></div><div class="l">har fri i dag</div></div>
+</div>
+<div class="card"><table class="ts">
+<tr><th>Medarbejder</th><th><div class="days"><% ['Man','Tir','Ons','Tor','Fre','Lør','Søn'].forEach(l => { %><span style="background:none"><%= l %></span><% }) %></div></th><th class="num">Registreret</th><th class="num">Norm</th><th class="num">Mangler</th><th>Mangler dage</th></tr>
+<% rows.forEach(r => { const left = Math.max(0, r.w.normDue - r.w.coverDue); %>
+<tr><td><a href="/timesheet?u=<%= r.u.id %>&d=<%= mon %>"><span class="ini"><%= r.u.initials || '' %></span> <strong><%= r.u.name %></strong></a><div class="small muted"><%= r.dept || 'Ingen afdeling' %><%= r.away ? ' · fri i dag' : '' %></div></td>
+<td><div class="days"><% r.w.days.forEach(d => { const cls = d.leave && d.leave.status === 'approved' ? 'leave' : d.st; %><span class="<%= cls %> <%= d.date === today ? 'today' : '' %>" title="<%= d.label %>: <%= H.hm(d.total) %> t<%= d.leave ? ', ' + H.LEAVE[d.leave.type] : '' %><%= d.hol ? ', ' + d.hol : '' %>"><%= d.total ? H.hm(d.total) : d.leave && d.leave.status === 'approved' ? 'F' : d.norm ? '·' : '' %></span><% }) %></div></td>
+<td class="num"><%= H.hm(r.w.total) %></td><td class="num muted"><%= H.hm(r.w.norm) %></td>
+<td class="num"><% if (left > 15) { %><strong style="color:var(--bad)"><%= H.hm(left) %></strong><% } else { %><span class="ok-text">✓</span><% } %></td>
+<td class="small"><%= [...r.w.missing, ...r.w.short].map(d => d.weekday).join(', ') || '' %></td></tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="6" class="muted">Ingen medarbejdere.</td></tr><% } %></table>
+<p class="small muted">Grøn: udfyldt. Gul: for lidt. Rød: intet registreret. Blå F: godkendt fravær. Tal er timer.</p></div>
+<%- include('partials/footer') %>

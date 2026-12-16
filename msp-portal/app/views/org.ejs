@@ -1,0 +1,9 @@
+<%- include('partials/header', { navOn: '/org' }) %>
+<div class="head"><div><h1>Organisation</h1><div class="muted small">Genereres ud fra afdelinger og ledere. Alle refererer opad, indtil de når direktøren.</div></div>
+<div style="display:flex;gap:.5rem"><button class="btn sec" onclick="window.print()">Udskriv</button><a class="btn sec" href="/departments">Afdelinger</a></div></div>
+<% const box = (n) => { const u = n.u, lead = n.leads.length, top = !c.managerOf(u.id); %>
+<li><div class="onode <%= top ? 'top' : lead ? 'lead' : '' %>"><% if (lead) { %><span class="dn"><%= n.leads.map(d => d.name).join(', ') %></span><% } %><span class="ini"><%= u.initials || '' %></span> <% if (can('director','hr')) { %><a href="/users/<%= u.id %>"><%= u.name %></a><% } else { %><strong><%= u.name %></strong><% } %><div class="t"><%= u.title || ROLES[u.role] %><%= !lead && n.dept ? ' · ' + n.dept.name : '' %></div></div>
+<% if (n.kids.length) { %><ul><% n.kids.forEach(k => box(k)) %></ul><% } %></li><% }; %>
+<div class="card org"><ul><% roots.forEach(r => box(r)) %></ul></div>
+<% if (loose.length) { %><p class="small muted">Uden afdeling: <%= loose.map(u => u.name).join(', ') %>. De refererer direkte til <%= c.top ? c.top.name : 'direktøren' %>, indtil de får en afdeling eller en leder.</p><% } %>
+<%- include('partials/footer') %>

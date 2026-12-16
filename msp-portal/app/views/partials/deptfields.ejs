@@ -1,0 +1,6 @@
+<% const dd = locals.d || {}; const px = locals.px || 'nd'; %>
+<div class="row"><div><label for="<%= px %>-name">Navn</label><input id="<%= px %>-name" name="name" value="<%= dd.name || '' %>" required maxlength="80"></div>
+<div><label for="<%= px %>-mgr">Leder</label><select id="<%= px %>-mgr" name="manager_id"><option value="">Ingen leder endnu</option><% users.forEach(u => { %><option value="<%= u.id %>" <%= dd.manager_id === u.id ? 'selected' : '' %>><%= u.name %><%= u.title ? ' (' + u.title + ')' : '' %></option><% }) %></select></div>
+<div><label for="<%= px %>-par">Ligger under</label><select id="<%= px %>-par" name="parent_id"><option value="">Direkte under direktøren</option><% depts.forEach(x => { %><option value="<%= x.id %>" <%= dd.parent_id === x.id ? 'selected' : '' %>><%= x.name %></option><% }) %></select></div></div>
+<label for="<%= px %>-desc">Arbejdsområde</label><input id="<%= px %>-desc" name="description" value="<%= dd.description || '' %>" maxlength="300" placeholder="fx Netværksdrift og sager">
+<label class="small"><input type="checkbox" name="has_oncall" style="width:auto" <%= dd.has_oncall ? 'checked' : '' %>> Afdelingen har vagtordning</label>

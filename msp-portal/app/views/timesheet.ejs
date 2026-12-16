@@ -1,0 +1,58 @@
+<%- include('partials/header', { navOn: '/timesheet' }) %>
+<% const prev = H.addDays(w.mon, -7), next = H.addDays(w.mon, 7), uq = self ? '' : '&u=' + u.id;
+   const left = Math.max(0, w.normDue - w.coverDue); %>
+<div class="head"><div><h1>Ugeseddel, uge <%= w.no %></h1>
+<div class="muted small"><%= self ? 'Din registrerede tid' : u.name %> · <%= H.fmtDay(w.mon) %> til <%= H.fmtDay(w.sun) %> · norm <%= H.h1(u.weekly_hours) %> t om ugen<%= manager ? ' · nærmeste leder: ' + manager.name : '' %></div></div>
+<div class="acts" style="display:flex;gap:.5rem;flex-wrap:wrap">
+<a class="btn sec" href="/timesheet?d=<%= prev %><%= uq %>">‹ Uge <%= H.weekNo(prev) %></a>
+<% if (today < w.mon || today > w.sun) { %><a class="btn sec" href="/timesheet?<%= uq.slice(1) %>">Denne uge</a><% } %>
+<a class="btn sec" href="/timesheet?d=<%= next %><%= uq %>">Uge <%= H.weekNo(next) %> ›</a>
+<% if (leader) { %><a class="btn sec" href="/timesheet/team?d=<%= w.mon %>">Hele teamet</a><% } %>
+<% if (self) { %><button class="btn" data-open="ts-form">+ Registrér tid</button><% } %></div></div>
+
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= H.hm(w.total) %> t</div><div class="l">registreret af <%= H.hm(w.norm) %> t i ugen</div></div>
+<div class="card stat"><div class="n" style="color:<%= left > 15 ? 'var(--bad)' : 'var(--ok)' %>"><%= left > 15 ? H.hm(left) + ' t' : '✓' %></div><div class="l"><%= left > 15 ? 'mangler før i dag' : 'alt registreret før i dag' %></div></div>
+<div class="card stat"><div class="n"><%= w.missing.length + w.short.length %></div><div class="l"><%= w.missing.length || w.short.length ? 'dage mangler: ' + [...w.missing, ...w.short].map(d => d.weekday).join(', ') : 'dage mangler' %></div></div>
+<div class="card stat"><div class="n"><%= H.hm(w.leaveMin) %> t</div><div class="l">fravær og ferie (tæller som norm)</div></div>
+</div>
+
+<form class="card formcard" id="ts-form" method="post" action="/timesheet/entry" <%= self && (w.missing.length || query.add) ? '' : 'hidden' %>><%- include('partials/csrf') %>
+<h2>Registrér tid</h2>
+<div class="row">
+<div class="shrink"><label for="ts-kind">Type</label><select id="ts-kind" name="kind" onchange="document.querySelectorAll('[data-k]').forEach(e=>e.hidden=e.dataset.k!==this.value)">
+<% if (customers.length) { %><option value="customer">Kundetid</option><% } %><option value="internal">Intern tid</option></select></div>
+<div class="shrink"><label for="ts-date">Dato</label><input id="ts-date" type="date" name="date" value="<%= (w.missing[0] || w.short[0])?.date || (today >= w.mon && today <= w.sun ? today : w.mon) %>" required></div>
+<div class="shrink"><label for="ts-h">Timer</label><input id="ts-h" name="hours" inputmode="decimal" placeholder="fx 1,5" style="width:7rem" required></div>
+<% if (customers.length) { %>
+<div data-k="customer"><label for="ts-c">Kunde</label><select id="ts-c" name="customer_id" onchange="const v=this.value;document.querySelectorAll('#ts-t option[data-c]').forEach(o=>o.hidden=o.dataset.c!==v);document.getElementById('ts-t').value=''"><option value="">Vælg kunde</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
+<div data-k="customer"><label for="ts-t">Sag (valgfri)</label><select id="ts-t" name="ticket_id"><option value="">Ingen sag</option><% tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div>
+<% } %>
+<div data-k="internal" <%= customers.length ? 'hidden' : '' %>><label for="ts-cat">Kategori</label><select id="ts-cat" name="category"><% H.ICATS.forEach(c => { %><option><%= c %></option><% }) %></select></div>
+</div>
+<label for="ts-d">Beskrivelse</label><input id="ts-d" name="description" placeholder="Hvad har du lavet?">
+<% if (customers.length) { %><label class="small" data-k="customer"><input type="checkbox" name="billable" checked style="width:auto"> Fakturerbar</label><% } %>
+<p><button class="btn">Gem</button></p></form>
+
+<div class="card"><table class="ts">
+<tr><th>Dag</th><th class="num">Kunder</th><th class="num">Internt</th><th>Fravær</th><th class="num">I alt</th><th class="num">Norm</th><th>Status</th></tr>
+<% w.days.forEach(d => { const st = H.ST[d.st]; %>
+<tr class="st-<%= d.st %>"><td class="nowrap"><strong><%= d.label %></strong><%= d.hol ? ' · ' + d.hol : '' %></td>
+<td class="num"><%= d.cust ? H.hm(d.cust) : '' %></td><td class="num"><%= d.intern ? H.hm(d.intern) : '' %></td>
+<td><% if (d.leave) { %><span class="pill <%= d.leave.status === 'approved' ? 'info' : 'warn' %>"><%= H.LEAVE[d.leave.type] %><%= d.leave.half ? ' (½)' : '' %><%= d.leave.status === 'pending' ? ', afventer' : '' %></span><% } %></td>
+<td class="num"><strong><%= d.total ? H.hm(d.total) : '' %></strong></td><td class="num muted"><%= d.norm ? H.hm(d.norm) : '–' %></td>
+<td><% if (st[1]) { %><span class="pill <%= st[0] %>"><%= st[1] %><%= d.st === 'short' ? ' (' + H.hm(d.norm - d.cover) + ' t)' : '' %></span><% } %></td></tr>
+<% }) %>
+<tr><td><strong>Uge <%= w.no %></strong></td><td class="num"><%= H.hm(w.cust) %></td><td class="num"><%= H.hm(w.intern) %></td><td><%= w.leaveMin ? H.hm(w.leaveMin) + ' t' : '' %></td><td class="num"><strong><%= H.hm(w.total) %></strong></td><td class="num"><%= H.hm(w.norm) %></td><td></td></tr>
+</table>
+<p class="small muted">Normtiden er <%= H.h1(u.weekly_hours) %> timer fordelt på arbejdsdagene. Helligdage og godkendt fravær tæller som udfyldt. En dag regnes som udfyldt, når der mangler mindre end et kvarter.</p></div>
+
+<div class="card"><h2>Registreringer i ugen</h2>
+<% if (!entries.length) { %><p class="muted">Ingen registreringer endnu.</p><% } else { %>
+<table><tr><th>Dato</th><th>Kunde eller kategori</th><th>Beskrivelse</th><th class="right">Timer</th><th></th></tr>
+<% entries.forEach(e => { %><tr><td class="nowrap"><%= H.fmtDay(e.date) %></td>
+<td><% if (e.kind === 'customer') { %><a href="/customers/<%= e.cid %>?tab=time"><%= e.cname %></a><%= e.ticket_id ? '' : '' %><% if (!e.billable) { %> <span class="pill">ikke fakt.</span><% } %><% } else { %><span class="pill">Internt</span> <%= e.category %><% } %></td>
+<td class="small"><%= e.description || '' %><% if (e.ticket_id) { %> <a href="/tickets/<%= e.ticket_id %>">sag #<%= e.ticket_id %></a><% } %></td><td class="right nowrap"><%= H.hm(e.minutes) %></td>
+<td class="right"><% if (e.kind === 'internal' && (self || can('director'))) { %><form class="inline" method="post" action="/timesheet/internal/<%= e.id %>/delete" onsubmit="return confirm('Slet registreringen?')"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form><% } else if (e.kind === 'customer' && can('director') && !e.invoice_id) { %><form class="inline" method="post" action="/time/<%= e.id %>/delete" onsubmit="return confirm('Slet tidsregistreringen?')"><%- include('partials/csrf') %><input type="hidden" name="back" value="/timesheet?d=<%= w.mon %><%= uq %>"><button class="btn sm sec">Slet</button></form><% } %></td></tr><% }) %></table><% } %>
+<p class="small muted">Kundetid kan også registreres fra kundens side og fra sager. Den tæller med her.</p></div>
+<%- include('partials/footer') %>

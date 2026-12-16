@@ -3,7 +3,7 @@ const { db, getSettings } = require('../db');
 const { driftPrice } = require('../lib');
 
 router.get('/', (req, res) => {
-  if (req.user) return res.redirect(req.user.role === 'customer' ? '/portal' : '/dashboard');
+  if (req.user) return res.redirect(req.user.role === 'customer' ? '/portal' : req.user.role === 'hr' ? '/staff' : '/dashboard');
   const s = getSettings();
   res.render('landing', { title: s.company_name, sent: req.query.sent });
 });
