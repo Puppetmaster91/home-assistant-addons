@@ -24,7 +24,7 @@ router.get('/sites/:src/:hostId', requireRole('director', 'support'), async (req
   let site = null, live = null, error = null;
   try { site = findRow((await unifi.listSites()).rows, src, hostId, siteId); } catch (e) { error = e.message; }
   if (!site && !error) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sitet findes ikke (længere) for nogen af nøglerne.' });
-  try { live = await unifi.hostDevices(src, hostId); } catch (e) { error = e.message; }
+  try { live = await unifi.hostDevices(src, hostId, { live: !!req.query.live }); } catch (e) { error = e.message; }
   const customers = db.prepare("SELECT id, name, unifi_host_id FROM customers WHERE vendor='unifi' ORDER BY name").all();
   res.render('site', { title: site ? site.name : 'Site', site: site || { src, hostId, siteId, name: hostId }, live, error, customers, consoleUrl: `https://unifi.ui.com/consoles/${encodeURIComponent(hostId)}/network/default/dashboard` });
 });

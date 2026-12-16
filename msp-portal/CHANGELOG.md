@@ -1,3 +1,10 @@
+## 0.6.0
+- Kundegrupper: opret, omdøb, flyt op/ned og slet grupper. Grupperne kan foldes sammen på kundelisten, og browseren husker, hvilke der er lukket. Kunder flyttes med en rullemenu i listen eller under Rediger.
+- Internetmåling (MTR) mod kundens gateway, som PingPlotter: graf over svartid og pakketab (6 timer, 24 timer, 7 dage) og en tabel pr. hop. Klik på et punkt i grafen for at se vejen på det tidspunkt. "Kør MTR nu"-knap.
+- Gatewayens offentlige IP hentes fra UniFi og kan rettes manuelt. Intervallet sættes under Indstillinger → UniFi (0 = fra). Målinger gemmes i 14 dage.
+- UniFi-sites åbner med det samme: data fra UniFi hentes i baggrunden ved hver synkronisering og gemmes. "Hent nu" og "Hent live" henter friske data.
+- Direktøren kan slette tidsregistreringer og materialer, så længe de ikke er faktureret. Sletningen logges.
+
 ## 0.5.0
 - UniFi Protect: kameraer, optagere (NVR) og andre Protect-enheder hentes med i synkroniseringen og holdes adskilt fra netværket. Et site kan have begge dele.
 - Ny fane "Overvågning" på kunden med kameraer, status, Protect-version og stillbilleder på klik. Stillbilleder kræver samme adgang som netværket og logges i kundens adgangslog.

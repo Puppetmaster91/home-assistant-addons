@@ -23,7 +23,7 @@
 </div>
 <% } %>
 
-<div class="card"><div class="tbar"><h2>Enheder på consolen</h2><span class="small muted"><%= live ? live.devices.length + ' enheder' + (live.updatedAt ? ' · opdateret ' + fmtDate(live.updatedAt) : '') : '' %></span></div>
+<div class="card"><div class="tbar"><h2>Enheder på consolen</h2><span class="small muted"><%= live ? live.devices.length + ' enheder' + (live.cached ? ' · data fra ' + fmtDate(live.cached) : ' · hentet live nu') : '' %> · <a href="?<%= site.siteId ? 'site=' + encodeURIComponent(site.siteId) + '&' : '' %>live=1">Hent live</a></span></div>
 <table><tr><th>Enhed</th><th>System</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th></tr>
 <% (live ? live.devices.slice().sort((a, b) => (a.line === 'protect') - (b.line === 'protect')) : []).forEach(d => { %><tr>
 <td><strong><%= d.name || d.model %></strong><%= d.isConsole ? ' ' : '' %><% if (d.isConsole) { %><span class="pill">console</span><% } %></td>

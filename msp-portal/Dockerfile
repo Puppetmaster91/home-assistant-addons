@@ -14,6 +14,8 @@ ARG WITH_LIBREOFFICE=true
 RUN if [ "$WITH_LIBREOFFICE" = "true" ]; then \
       apt-get update && apt-get install -y --no-install-recommends libreoffice-draw-nogui fonts-dejavu-core && rm -rf /var/lib/apt/lists/*; \
     fi
+# mtr og ping til internetmålingen mod kundernes gateways
+RUN apt-get update && apt-get install -y --no-install-recommends mtr-tiny iputils-ping && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY app/package.json ./
@@ -24,4 +26,4 @@ COPY ha-start.js ./
 ENV NODE_ENV=production DATA_DIR=/data PORT=8742 TZ=Europe/Copenhagen
 EXPOSE 8742
 CMD ["node", "ha-start.js"]
-LABEL io.hass.type="app" io.hass.version="0.5.0"
+LABEL io.hass.type="app" io.hass.version="0.6.0"

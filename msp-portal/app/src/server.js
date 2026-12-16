@@ -99,6 +99,7 @@ let lastSync = 0;
 async function tick() {
   lib.expireGrants();
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }
+  require('./mtr').tick().catch((e) => console.error('MTR-fejl:', e.message)); // kører for sig selv
   const every = Math.max(1, Number(cfg('sync_interval_minutes')) || 5) * 60e3;
   if (Date.now() - lastSync < every) return;
   lastSync = Date.now();

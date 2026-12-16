@@ -4,7 +4,8 @@
 <h2>Kunde</h2>
 <div class="row"><div><label>Navn *</label><input name="name" value="<%= c.name || '' %>" required></div><div><label>CVR</label><input name="cvr" value="<%= c.cvr || '' %>"></div></div>
 <div class="row"><div><label>Kontaktperson</label><input name="contact_name" value="<%= c.contact_name || '' %>"></div><div><label>E-mail</label><input type="email" name="email" value="<%= c.email || '' %>"></div><div><label>Telefon</label><input name="phone" value="<%= c.phone || '' %>"></div></div>
-<label>Adresse</label><input name="address" value="<%= c.address || '' %>">
+<div class="row"><div><label>Adresse</label><input name="address" value="<%= c.address || '' %>"></div>
+<div style="max-width:260px"><label>Gruppe</label><select name="group_id"><option value="">Uden gruppe</option><% groups.forEach(g => { %><option value="<%= g.id %>" <%= c.group_id === g.id ? 'selected' : '' %>><%= g.name %></option><% }) %></select></div></div>
 <h2 style="margin-top:1.5rem">Pakke og pris</h2>
 <div class="row">
   <div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>
@@ -32,6 +33,10 @@
 <% if (c.unifi_api_key) { %><label class="small"><input type="checkbox" name="unifi_api_key_clear" style="width:auto"> Fjern den gemte nøgle</label><% } %>
 <p class="small muted">Sites i en fabric under din MSP kan kun læses med en nøgle, der er lavet i selve fabricen (unifi.ui.com → fabricen → Settings → API). Ubiquiti har ingen samlet MSP-API endnu. Gem kunden med nøglen først, så kan consoles i fabricen vælges ovenfor.</p></div>
 <label>Direkte link til console/fabric (valgfrit, overstyrer standard-link til unifi.ui.com)</label><input name="console_url" value="<%= c.console_url || '' %>" placeholder="https://unifi.ui.com/consoles/…">
+<h2 style="margin-top:1.5rem">Internetmåling (MTR)</h2>
+<div class="row"><div><label>Gatewayens offentlige IP eller værtsnavn</label><input name="wan_ip" value="<%= c.wan_ip || '' %>" placeholder="<%= c.wan_ip_auto ? c.wan_ip_auto + ' (fra UniFi)' : 'Hentes fra UniFi, når kunden er knyttet til et site' %>" pattern="[A-Za-z0-9][A-Za-z0-9.:\-]*" title="IP-adresse eller værtsnavn"></div>
+<div class="shrink"><label><input type="checkbox" name="mtr_enabled" <%= c.mtr_enabled === 0 ? '' : 'checked' %> style="width:auto"> Mål løbende</label></div></div>
+<p class="small muted">Tom = brug IP'en fra UniFi. Gatewayen skal svare på ping fra internettet, ellers kan kun vejen derhen måles.</p>
 <% } else { %><input type="hidden" name="vendor" value="<%= c.vendor %>"><% } %>
 <label>Noter</label><textarea name="notes"><%= c.notes || '' %></textarea>
 <p><button class="btn">Gem</button> <a class="btn sec" href="<%= c.id ? '/customers/' + c.id : '/customers' %>">Annullér</a></p>

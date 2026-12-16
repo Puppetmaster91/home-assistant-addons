@@ -1,7 +1,8 @@
 <%- include('partials/header') %>
 <% const enc = encodeURIComponent; const href = (r) => `/sites/${r.src}/${enc(r.hostId)}${r.siteId ? '?site=' + enc(r.siteId) : ''}`; %>
 <div class="head"><div><h1>UniFi-sites</h1><div class="muted small">Alt hvad dine API-nøgler kan se. Opret en kunde direkte fra et site, eller knyt sitet til en eksisterende kunde, så enhederne vises i portalen.</div></div>
-<form method="post" action="/sites/refresh"><%- include('partials/csrf') %><button class="btn sec">↻ Hent igen</button></form></div>
+<div class="acts" style="display:flex;gap:.75rem;align-items:center"><% if (locals.at) { %><span class="small muted">Data fra <%= fmtDate(at) %><%= refreshing ? ' · henter nye i baggrunden' : '' %></span><% } %>
+<form method="post" action="/sites/refresh"><%- include('partials/csrf') %><button class="btn sec">↻ Hent nu</button></form></div></div>
 <% if (!sources.length) { %><div class="card"><p>Der er ingen UniFi API-nøgle endnu. <% if (can('director')) { %><a href="/settings?edit=unifi#integ-unifi">Tilføj den under Indstillinger → Integrationer</a>.<% } %></p></div><% } %>
 <% errors.forEach(e => { %><div class="flash error small"><%= e %></div><% }) %>
 <% if (sources.length) { %>

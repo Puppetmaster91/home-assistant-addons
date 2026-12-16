@@ -1,16 +1,51 @@
 <%- include('partials/header') %>
+<% const edit = can('director','sales'); const q = query.q || ''; %>
 <div class="head"><h1>Kunder</h1>
-  <form class="row" style="max-width:560px"><input name="q" placeholder="Søg…" value="<%= query.q || '' %>"><% if (can('director','sales')) { %><a class="btn sec shrink" href="/sites?f=free">Fra UniFi-site</a><a class="btn shrink" href="/customers/new">+ Ny kunde</a><% } %></form></div>
-<div class="card"><table>
-<tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><th></th><% } %></tr>
-<% customers.forEach(c => { %><tr>
+  <div class="acts" style="display:flex;gap:.5rem;flex-wrap:wrap">
+  <form method="get" style="display:flex;gap:.5rem"><input name="q" type="search" placeholder="Søg…" value="<%= q %>" style="min-width:220px"></form>
+  <% if (edit) { %><button class="btn sec" data-open="new-group">+ Ny gruppe</button><a class="btn sec" href="/sites?f=free">Fra UniFi-site</a><a class="btn" href="/customers/new">+ Ny kunde</a><% } %>
+  </div></div>
+<% if (edit) { %><form class="card formcard" id="new-group" hidden method="post" action="/groups" style="max-width:520px"><%- include('partials/csrf') %><h2>Ny gruppe</h2>
+<div class="row"><div><label>Navn</label><input name="name" required placeholder="fx Tandlæger, Roskilde, Pilotkunder"></div><div class="shrink"><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-group">Annullér</button></div></div></form><% } %>
+<p class="small muted" style="margin:.25rem 0 .75rem"><a href="#" id="g-all-open">Fold alle ud</a> · <a href="#" id="g-all-close">Fold alle sammen</a></p>
+<% sections.forEach((g, gi) => { const st = { ok: 0, bad: 0 }; g.customers.forEach(c => (c.st.state === 'ok' || c.st.state === 'unknown') ? st.ok++ : st.bad++); %>
+<details class="card grp" data-g="<%= g.id %>" open>
+<summary><span class="gname"><strong><%= g.name %></strong> <span class="muted small"><%= g.customers.length %> kunde<%= g.customers.length === 1 ? '' : 'r' %></span>
+<% if (st.bad) { %><span class="pill bad"><%= st.bad %> med fejl</span><% } else if (g.customers.length) { %><span class="pill ok">alt kører</span><% } %></span>
+<% if (edit && g.id) { %><span class="gtools"><button type="button" class="btn sm sec" data-open="gedit-<%= g.id %>">Ret</button></span><% } %></summary>
+<% if (edit && g.id) { %><div id="gedit-<%= g.id %>" hidden class="gedit">
+<form method="post" action="/groups/<%= g.id %>" class="row"><%- include('partials/csrf') %><div><input name="name" value="<%= g.name %>" aria-label="Gruppenavn" required></div>
+<div class="shrink"><button class="btn sm">Gem navn</button> <button class="btn sm sec" name="move" value="up" <%= gi === 0 ? 'disabled' : '' %>>↑ Op</button> <button class="btn sm sec" name="move" value="down" <%= !sections[gi + 1] || !sections[gi + 1].id ? 'disabled' : '' %>>↓ Ned</button>
+<button class="btn sm bad" formaction="/groups/<%= g.id %>/delete" onclick="return confirm('Slet gruppen? Kunderne bliver ikke slettet.')">Slet gruppe</button></div></form></div><% } %>
+<table>
+<tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><% } %><% if (edit && groups.length) { %><th>Gruppe</th><% } %><% if (can('director')) { %><th></th><% } %></tr>
+<% g.customers.forEach(c => { %><tr>
 <td><a href="/customers/<%= c.id %>"><strong><%= c.name %></strong></a><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
 <td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
 <td class="small"><%= c.vendor === 'omada' ? 'TP-Link Omada' : 'UniFi' %></td>
 <td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %></td>
 <td class="right"><%= c.up != null ? c.up.toFixed(2) + ' %' : '–' %></td>
-<% if (can('director')) { %><td class="right nowrap"><%= c.package === 'drift' ? kr(c.price) : c.package === 'tm' ? 'efter forbrug' : 'gratis' %></td>
-<td class="right"><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a></td><% } %>
+<% if (can('director')) { %><td class="right nowrap"><%= c.package === 'drift' ? kr(c.price) : c.package === 'tm' ? 'efter forbrug' : 'gratis' %></td><% } %>
+<% if (edit && groups.length) { %><td><form method="post" action="/customers/<%= c.id %>/group"><%- include('partials/csrf') %><input type="hidden" name="q" value="<%= q %>">
+<select name="group_id" onchange="this.form.submit()" aria-label="Flyt til gruppe" class="sm"><option value="">Uden gruppe</option><% groups.forEach(x => { %><option value="<%= x.id %>" <%= c.group_id === x.id ? 'selected' : '' %>><%= x.name %></option><% }) %></select></form></td><% } %>
+<% if (can('director')) { %><td class="right"><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a></td><% } %>
 </tr><% }) %>
-</table></div>
+<% if (!g.customers.length) { %><tr><td colspan="8" class="muted small"><%= q ? 'Ingen kunder matcher søgningen.' : 'Ingen kunder i gruppen endnu.' %><% if (edit && g.id && !q) { %> <a href="/customers/new?group=<%= g.id %>">Opret en kunde her</a> eller flyt en fra en anden gruppe.<% } %></td></tr><% } %>
+</table></details>
+<% }) %>
+<script>
+// Husk hvilke grupper der er foldet sammen (pr. browser). Ved søgning vises alt.
+(() => {
+  const KEY = 'msp.closedGroups', searching = <%- JSON.stringify(!!q) %>;
+  const closed = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+  const all = document.querySelectorAll('details.grp');
+  if (!searching) all.forEach((d) => { if (closed.has(d.dataset.g)) d.open = false; });
+  const save = () => { if (searching) return; localStorage.setItem(KEY, JSON.stringify([...all].filter((d) => !d.open).map((d) => d.dataset.g))); };
+  all.forEach((d) => d.addEventListener('toggle', save));
+  document.getElementById('g-all-open').onclick = (e) => { e.preventDefault(); all.forEach((d) => { d.open = true; }); save(); };
+  document.getElementById('g-all-close').onclick = (e) => { e.preventDefault(); all.forEach((d) => { d.open = false; }); save(); };
+  // "Ret"-knappen i overskriften må ikke folde gruppen
+  document.querySelectorAll('.gtools button').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); const d = b.closest('details'); d.open = true; }, true));
+})();
+</script>
 <%- include('partials/footer') %>

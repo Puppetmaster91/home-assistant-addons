@@ -4,7 +4,7 @@ const { db } = require('./db');
 
 const INTEG = {
   unifi: { name: 'UniFi Site Manager API', help: 'Hentes på unifi.ui.com under Settings → API. Nøglen gælder for alle sites uden for en fabric. Kunder i en fabric får deres egen nøgle under kunden.',
-    fields: [['unifi_api_key', 'API-nøgle', 'secret', 'UNIFI_API_KEY'], ['sync_interval_minutes', 'Synkronisering hvert (minutter)', 'number', 'SYNC_INTERVAL_MINUTES', '5']] },
+    fields: [['unifi_api_key', 'API-nøgle', 'secret', 'UNIFI_API_KEY'], ['sync_interval_minutes', 'Synkronisering hvert (minutter)', 'number', 'SYNC_INTERVAL_MINUTES', '5'], ['mtr_interval_minutes', 'Internetmåling (MTR) mod gateways hvert (minutter, 0 = fra)', 'number', 'MTR_INTERVAL_MINUTES', '5']] },
   ai: { name: 'AI-support (Claude)', help: 'Nøglen hentes på platform.claude.com. Uden nøgle svarer AI-supporten med simple demo-svar. Slås AI fra, forsvinder chatten for kunderne.',
     fields: [['ai_enabled', 'AI-support slået til', 'bool', null, '1'], ['anthropic_api_key', 'Claude API-nøgle', 'secret', 'ANTHROPIC_API_KEY'], ['ai_model', 'Model', 'text', 'AI_MODEL', 'claude-opus-5-5']] },
   dinero: { name: 'Dinero', help: 'Dineros gratis plan har ikke API-adgang. Så eksporterer portalen fakturaer som CSV, som du importerer i Dinero. Med API-adgang udfyldes felterne her.',

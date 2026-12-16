@@ -12,7 +12,7 @@ const isLive = () => !!cfg('unifi_api_key');
   const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name);
   const dc = db.prepare('PRAGMA table_info(devices)').all().map((c) => c.name);
   if (!dc.includes('product_line')) db.exec("ALTER TABLE devices ADD COLUMN product_line TEXT DEFAULT 'network'");
-  for (const [n, d] of [['unifi_site_id', 'TEXT'], ['ukey_mode', "TEXT DEFAULT 'global'"], ['fabric_name', 'TEXT'], ['unifi_api_key', 'TEXT']]) if (!cc.includes(n)) db.exec(`ALTER TABLE customers ADD COLUMN ${n} ${d}`);
+  for (const [n, d] of [['wan_ip', 'TEXT'], ['wan_ip_auto', 'TEXT'], ['mtr_enabled', 'INTEGER DEFAULT 1'], ['group_id', 'INTEGER'], ['unifi_site_id', 'TEXT'], ['ukey_mode', "TEXT DEFAULT 'global'"], ['fabric_name', 'TEXT'], ['unifi_api_key', 'TEXT']]) if (!cc.includes(n)) db.exec(`ALTER TABLE customers ADD COLUMN ${n} ${d}`);
 }
 
 async function api(path, key = cfg('unifi_api_key')) {
@@ -111,11 +111,19 @@ async function sync() {
   // Én forespørgsel pr. nøgle: den fælles nøgle og hver fabric-nøgle for sig
   const byKey = new Map();
   for (const c of customers) { const k = keyFor(c); if (k) { if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(c); } }
+  // Én hentning pr. nøgle til både synk, site-listen og WAN-IP
+  const snap = keySources().length ? await refreshSites() : null;
+  const srcByKey = new Map(keySources().map((k) => [k.key, k.src]));
   for (const [key, list] of byKey) {
-    let groups;
-    try { groups = await paged('/v1/devices?pageSize=100', key); }
-    catch (e) { console.error(`UniFi-synk fejlede for ${list.map((c) => c.name).join(', ')}:`, e.message); continue; }
+    const sx = snap?.sources.find((x) => x.src === srcByKey.get(key));
+    let groups = sx?.groups;
+    if (!groups) { // fx en fabric-nøgle, der deles af flere kunder, eller fejl ved hentning
+      try { groups = await paged('/v1/devices?pageSize=100', key); }
+      catch (e) { console.error(`UniFi-synk fejlede for ${list.map((c) => c.name).join(', ')}:`, e.message); continue; }
+    }
     for (const c of list) {
+      const h = (sx?.hosts || []).find((x) => x.id === c.unifi_host_id);
+      if (h && hostIp(h) && hostIp(h) !== c.wan_ip_auto) db.prepare('UPDATE customers SET wan_ip_auto=? WHERE id=?').run(hostIp(h), c.id);
       const g = groups.find((x) => x.hostId === c.unifi_host_id);
       if (!g) continue;
       for (const d of g.devices || []) {
@@ -200,42 +208,64 @@ const hostName = (h) => h?.reportedState?.name || h?.reportedState?.hostname || 
 const hostIp = (h) => h?.ipAddress || h?.reportedState?.ip || '';
 const hostModel = (h) => h?.reportedState?.hardware?.shortname || h?.reportedState?.hardware?.name || h?.hardware?.shortname || h?.type || '';
 
-let siteCache = { at: 0, data: null };
-// Henter consoles, sites og enheder for alle nøgler. Felterne i /v1/sites læses defensivt,
-// og fejler endpointet, vises én række pr. console i stedet.
-async function listSites({ fresh = false } = {}) {
-  if (!fresh && siteCache.data && Date.now() - siteCache.at < 60000) return siteCache.data;
-  const rows = [], errors = [];
+// Rådata fra UniFi gemmes i databasen og hentes i baggrunden (ved hver synkronisering),
+// så siderne kan vises med det samme uden at vente på api.ui.com.
+const SNAP_KEY = 'cache.unifi_snapshot';
+let snapMem = null, refreshing = null;
+function readSnap() {
+  if (snapMem) return snapMem;
+  try { snapMem = JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(SNAP_KEY)?.value || 'null'); } catch { snapMem = null; }
+  return snapMem;
+}
+async function doRefresh() {
+  const out = { at: new Date().toISOString(), sources: [] };
   for (const k of keySources()) {
-    let hosts = [], sites = null, groups = [];
-    try { hosts = await paged('/v1/hosts?pageSize=100', k.key); } catch (e) { errors.push(`${k.label}: ${e.message}`); continue; }
-    try { sites = await paged('/v1/sites?pageSize=100', k.key); } catch (e) { sites = null; }
-    try { groups = await paged('/v1/devices?pageSize=100', k.key); } catch (e) { errors.push(`${k.label} (enheder): ${e.message}`); }
+    const src = { src: k.src, label: k.label, hosts: [], sites: null, groups: [], errors: [] };
+    try { src.hosts = await paged('/v1/hosts?pageSize=100', k.key); } catch (e) { src.errors.push(e.message); out.sources.push(src); continue; }
+    try { src.sites = await paged('/v1/sites?pageSize=100', k.key); } catch { src.sites = null; }
+    try { src.groups = await paged('/v1/devices?pageSize=100', k.key); } catch (e) { src.errors.push('enheder: ' + e.message); src.groups = null; }
+    out.sources.push(src);
+  }
+  snapMem = out;
+  db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(SNAP_KEY, JSON.stringify(out));
+  return out;
+}
+// Kun én hentning ad gangen; samtidige kald venter på den samme
+function refreshSites() {
+  if (!refreshing) refreshing = doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+const isRefreshing = () => !!refreshing;
+
+function buildRows(snap) {
+  const rows = [], errors = [];
+  for (const sx of snap?.sources || []) {
+    for (const e of sx.errors || []) errors.push(`${sx.label}: ${e}`);
+    const hosts = sx.hosts || [], sites = sx.sites, groups = sx.groups || [];
     const hostById = new Map(hosts.map((h) => [h.id, h]));
     const devByHost = new Map(groups.map((g) => [g.hostId, g.devices || []]));
     const add = (hostId, siteId, name, counts) => {
       const h = hostById.get(hostId) || {};
       const devs = devByHost.get(hostId) || [];
+      const isCam = (d) => lineOf(d) === 'protect' && ['camera', 'doorbell'].includes(typeFromProductLine(d));
       rows.push({
-        src: k.src, srcLabel: k.label, hostId, siteId: siteId || null, name: name || hostName(h) || hostId,
+        src: sx.src, srcLabel: sx.label, hostId, siteId: siteId || null, name: name || hostName(h) || hostId,
         hostName: hostName(h) || hostId, ip: hostIp(h), model: hostModel(h),
         total: counts?.total ?? devs.length,
         offline: counts?.offline ?? devs.filter((d) => d.status !== 'online').length,
-        cams: devs.filter((d) => lineOf(d) === 'protect' && ['camera', 'doorbell'].includes(typeFromProductLine(d))).length,
-        camsOff: devs.filter((d) => lineOf(d) === 'protect' && ['camera', 'doorbell'].includes(typeFromProductLine(d)) && d.status !== 'online').length,
-        lines: [...new Set(devs.map(lineOf))],
         clients: counts?.clients ?? null,
+        cams: devs.filter(isCam).length, camsOff: devs.filter((d) => isCam(d) && d.status !== 'online').length,
+        lines: [...new Set(devs.map(lineOf))],
       });
     };
     if (Array.isArray(sites) && sites.length) {
       for (const st of sites) {
         const hostId = st.hostId || st.host_id;
         const c = st.statistics?.counts || {};
-        const total = c.totalDevice ?? null, offline = c.offlineDevice ?? null;
         const clients = (c.wifiClient ?? 0) + (c.wiredClient ?? 0) + (c.guestClient ?? 0);
         const name = st.meta?.desc || st.meta?.name || st.name || st.desc;
         add(hostId, st.siteId || st.id, name === 'Default' && hosts.length > 1 ? hostName(hostById.get(hostId)) : name,
-          { total: total ?? undefined, offline: offline ?? undefined, clients: (c.wifiClient != null || c.wiredClient != null) ? clients : null });
+          { total: c.totalDevice ?? undefined, offline: c.offlineDevice ?? undefined, clients: (c.wifiClient != null || c.wiredClient != null) ? clients : null });
       }
       // Consoles uden sites (fx UniFi Protect-only) med enheder vises også
       const withSite = new Set(sites.map((x) => x.hostId || x.host_id));
@@ -244,20 +274,35 @@ async function listSites({ fresh = false } = {}) {
       for (const h of hosts) add(h.id, null, hostName(h));
     }
   }
-  // Hvilken kunde er knyttet til hvert site?
-  const customers = db.prepare("SELECT id, name, unifi_host_id, unifi_site_id FROM customers WHERE unifi_host_id IS NOT NULL").all();
+  // Hvilken kunde er knyttet til hvert site? (læses frisk hver gang)
+  const customers = db.prepare('SELECT id, name, unifi_host_id, unifi_site_id FROM customers WHERE unifi_host_id IS NOT NULL').all();
   for (const r of rows) {
     r.customer = customers.find((c) => c.unifi_host_id === r.hostId && (!c.unifi_site_id || !r.siteId || c.unifi_site_id === r.siteId)) || null;
     r.sitesOnHost = rows.filter((x) => x.hostId === r.hostId && x.src === r.src).length;
   }
   rows.sort((a, b) => (!!a.customer - !!b.customer) || a.name.localeCompare(b.name, 'da'));
-  siteCache = { at: Date.now(), data: { rows, errors, sources: keySources().map(({ src, label }) => ({ src, label })) } };
-  return siteCache.data;
+  return { rows, errors };
 }
-const clearSiteCache = () => { siteCache = { at: 0, data: null }; };
+
+// Viser de gemte data med det samme. Er de ældre end 10 minutter, hentes nye i baggrunden.
+// Kun første gang (ingen data endnu) ventes der på UniFi.
+async function listSites({ fresh = false } = {}) {
+  let snap = readSnap();
+  if (fresh || !snap) snap = await refreshSites();
+  else if (Date.now() - Date.parse(snap.at) > 10 * 60e3) refreshSites().catch((e) => console.error('UniFi-hentning:', e.message));
+  return { ...buildRows(snap), at: snap.at, refreshing: isRefreshing(), sources: keySources().map(({ src, label }) => ({ src, label })) };
+}
+const clearSiteCache = () => {};
 
 // Live enheder på én console (alle sites på consolen deler enhedslisten i Site Manager API)
-async function hostDevices(src, hostId) {
+async function hostDevices(src, hostId, { live = false } = {}) {
+  const snap = readSnap();
+  if (!live && snap) {
+    for (const sx of snap.sources) {
+      const g = (sx.groups || []).find((x) => x.hostId === hostId);
+      if (g && (sx.src === src || !snap.sources.some((y) => y.src === src))) return { cached: snap.at, hostName: g.hostName, updatedAt: g.updatedAt, devices: (g.devices || []).map((d) => ({ ...d, type: typeFromProductLine(d), line: lineOf(d) })) };
+    }
+  }
   const k = sourceBySrc(src); if (!k) throw new Error('Ukendt nøgle.');
   const groups = await paged(`/v1/devices?pageSize=100&hostIds[]=${encodeURIComponent(hostId)}`, k.key);
   const g = groups.find((x) => x.hostId === hostId) || { devices: [] };
@@ -304,4 +349,4 @@ async function protectSnapshot(c, camId, hq) {
 
 try { seedDemoProtect(); } catch (e) { console.error('Demo-Protect:', e.message); }
 
-module.exports = { lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+module.exports = { refreshSites, isRefreshing, lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };

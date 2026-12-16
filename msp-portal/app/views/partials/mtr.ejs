@@ -1,0 +1,51 @@
+<%
+const H = net.hist, ok = H.filter(r => !r.error);
+const W = 900, HT = 220, PL = 44, PR = 12, PT = 12, PB = 26;
+const t0 = Date.now() - net.hours * 3600e3, t1 = Date.now();
+const x = (ts) => PL + (Date.parse(ts) - t0) / (t1 - t0) * (W - PL - PR);
+const maxMs = Math.max(20, ...ok.map(r => r.worst || r.avg || 0));
+const yMax = Math.ceil(maxMs / 10) * 10;
+const y = (ms) => PT + (1 - Math.min(ms, yMax) / yMax) * (HT - PT - PB);
+const line = ok.filter(r => r.avg != null).map((r, i) => (i ? 'L' : 'M') + x(r.ts).toFixed(1) + ',' + y(r.avg).toFixed(1)).join('');
+const band = (() => { const p = ok.filter(r => r.best != null && r.worst != null); if (p.length < 2) return ''; return 'M' + p.map(r => x(r.ts).toFixed(1) + ',' + y(r.worst).toFixed(1)).join('L') + 'L' + p.slice().reverse().map(r => x(r.ts).toFixed(1) + ',' + y(r.best).toFixed(1)).join('L') + 'Z'; })();
+const lossy = ok.filter(r => r.loss > 0);
+const avgAll = ok.filter(r => r.avg != null); const mean = avgAll.length ? avgAll.reduce((a, r) => a + r.avg, 0) / avgAll.length : null;
+const lossAll = ok.length ? ok.reduce((a, r) => a + (r.loss || 0), 0) / ok.length : null;
+const ticks = [0, .25, .5, .75, 1].map(f => t0 + f * (t1 - t0));
+const fmtT = (ms) => new Date(ms).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen', ...(net.hours > 24 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }) });
+const ms = (v) => v == null ? '–' : (+v).toFixed(1);
+const sev = (l) => l == null ? '' : l >= 20 ? 'bad' : l > 0 ? 'warn' : 'ok';
+%>
+<div class="tbar"><div><strong>Mål:</strong> <span class="mono"><%= net.target || 'ingen IP' %></span> <span class="small muted"><%= c.wan_ip ? '(sat manuelt)' : c.wan_ip_auto ? '(fra UniFi)' : '' %> · <%= net.every ? 'måles hvert ' + net.every + '. minut' : 'løbende måling er slået fra' %><%= c.mtr_enabled === 0 ? ' · slået fra for kunden' : '' %></span></div>
+<div class="acts"><nav class="tabs" style="margin:0;border:0"><% for (const [h, l] of [['6','6 timer'],['24','24 timer'],['168','7 dage']]) { %><a class="<%= net.hours == h ? 'on' : '' %>" href="?tab=net&h=<%= h %>"><%= l %></a><% } %></nav>
+<% if (net.target) { %><form method="post" action="/customers/<%= c.id %>/mtr" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Måler… (ca. 15 sek.)'"><%- include('csrf') %><button class="btn">Kør MTR nu</button></form><% } %></div></div>
+<% if (!net.target) { %><div class="card"><p>Kunden har ingen offentlig IP endnu. Den hentes automatisk, når kunden er knyttet til et UniFi-site, eller du kan skrive den under <a href="/customers/<%= c.id %>/edit">Rediger</a>.</p></div><% } %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= mean != null ? mean.toFixed(1) + ' ms' : '–' %></div><div class="l">Gns. svartid til gatewayen</div></div>
+<div class="card stat"><div class="n"><span class="dot <%= lossAll == null ? 'unknown' : lossAll >= 5 ? 'down' : lossAll > 0 ? 'degraded' : 'ok' %>"></span><%= lossAll != null ? lossAll.toFixed(1) + ' %' : '–' %></div><div class="l">Gns. pakketab</div></div>
+<div class="card stat"><div class="n"><%= lossy.length %></div><div class="l">målinger med tab</div></div>
+<div class="card stat"><div class="n"><%= H.length %></div><div class="l">målinger i perioden<%= H.length - ok.length ? ' · ' + (H.length - ok.length) + ' fejlede' : '' %></div></div>
+</div>
+<div class="card"><h2>Svartid og tab over tid</h2>
+<% if (!ok.length) { %><p class="muted small">Ingen målinger i perioden endnu.</p><% } else { %>
+<svg viewBox="0 0 <%= W %> <%= HT %>" class="mtrchart" role="img" aria-label="Svartid og pakketab over tid">
+<% [0, .5, 1].forEach(f => { const v = yMax * f; %><line x1="<%= PL %>" x2="<%= W - PR %>" y1="<%= y(v) %>" y2="<%= y(v) %>" class="grid"/><text x="<%= PL - 6 %>" y="<%= y(v) + 4 %>" text-anchor="end"><%= v.toFixed(0) %> ms</text><% }) %>
+<% ticks.forEach(t => { %><text x="<%= PL + (t - t0) / (t1 - t0) * (W - PL - PR) %>" y="<%= HT - 6 %>" text-anchor="middle"><%= fmtT(t) %></text><% }) %>
+<% lossy.forEach(r => { %><rect x="<%= (x(r.ts) - 2).toFixed(1) %>" y="<%= PT %>" width="4" height="<%= ((HT - PT - PB) * Math.min(r.loss, 100) / 100).toFixed(1) %>" class="loss"><title><%= fmtDate(r.ts) %>: <%= r.loss %> % tab</title></rect><% }) %>
+<% if (band) { %><path d="<%= band %>" class="band"/><% } %>
+<path d="<%= line %>" class="avg"/>
+<% ok.forEach(r => { if (r.avg == null) return; %><a href="?tab=net&h=<%= net.hours %>&run=<%= r.id %>"><circle cx="<%= x(r.ts).toFixed(1) %>" cy="<%= y(r.avg).toFixed(1) %>" r="<%= net.run && net.run.id === r.id ? 5 : 3 %>" class="<%= net.run && net.run.id === r.id ? 'sel' : '' %> <%= sev(r.loss) %>"><title><%= fmtDate(r.ts) %>: <%= r.avg %> ms, <%= r.loss %> % tab. Klik for hop.</title></circle></a><% }) %>
+</svg>
+<p class="small muted">Linjen er gennemsnitlig svartid til gatewayen, skyggen er bedste til værste. Røde søjler er pakketab (fuld højde = 100 %). Klik på et punkt for at se vejen på det tidspunkt.</p>
+<% } %></div>
+<% const r = net.run; if (r) { const maxHop = Math.max(10, ...r.hops.map(h => h.worst || h.avg || 0)); %>
+<div class="card"><div class="tbar"><h2>Vejen til gatewayen</h2><span class="small muted"><%= fmtDate(r.ts) %> · <%= r.tool === 'ping' ? 'kun ping (mtr mangler på serveren)' : 'mtr, ' + (r.hops[0] && r.hops[0].sent || '') + ' pakker pr. hop' %></span></div>
+<table class="hops"><tr><th>#</th><th>Hop</th><th class="right">Tab</th><th class="right">Sendt</th><th class="right">Sidste</th><th class="right">Gns.</th><th class="right">Bedst</th><th class="right">Værst</th><th style="width:25%;min-width:140px">Svartid (ms)</th></tr>
+<% r.hops.forEach((h, i) => { const last = i === r.hops.length - 1; %><tr class="<%= last ? 'target' : '' %>">
+<td><%= h.n %></td><td class="mono"><%= h.host %><%= last && h.host !== '???' ? ' (gateway)' : '' %></td>
+<td class="right"><span class="pill <%= sev(h.loss) %>"><%= h.loss != null ? h.loss + ' %' : '–' %></span></td><td class="right"><%= h.sent ?? '–' %></td>
+<td class="right"><%= ms(h.last) %></td><td class="right"><strong><%= ms(h.avg) %></strong></td><td class="right"><%= ms(h.best) %></td><td class="right"><%= ms(h.worst) %></td>
+<td><% if (h.avg != null) { %><div class="hopbar"><span class="rng" style="left:<%= (h.best / maxHop * 100).toFixed(1) %>%;width:<%= Math.max(1, (h.worst - h.best) / maxHop * 100).toFixed(1) %>%"></span><span class="pt" style="left:<%= (h.avg / maxHop * 100).toFixed(1) %>%"></span></div><% } %></td></tr><% }) %>
+</table>
+<p class="small muted">Tab på et hop midt på vejen er ofte bare en router, der ikke prioriterer at svare. Det er kun et problem, hvis tabet fortsætter på alle hop derefter og helt ind til gatewayen.<% if (r.hops.length && r.hops[r.hops.length - 1].host === '???') { %> Gatewayen svarede ikke. Den blokerer måske ping fra internettet.<% } %></p></div>
+<% } %>

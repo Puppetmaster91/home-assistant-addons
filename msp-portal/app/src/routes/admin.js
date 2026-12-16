@@ -20,6 +20,9 @@ const upload = multer({
 });
 
 const getCustomer = (id) => db.prepare('SELECT * FROM customers WHERE id=?').get(id);
+require('../unifi'); // sikrer kolonnen customers.group_id
+db.exec('CREATE TABLE IF NOT EXISTS customer_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)');
+const groupsAll = () => db.prepare('SELECT * FROM customer_groups ORDER BY sort, name').all();
 
 // ---------- Dashboard ----------
 router.get('/dashboard', requireRole(...STAFF), (req, res) => {
@@ -44,18 +47,54 @@ router.get('/customers', requireRole(...STAFF), (req, res) => {
   const q = `%${req.query.q || ''}%`;
   const customers = db.prepare('SELECT * FROM customers WHERE name LIKE ? OR contact_name LIKE ? ORDER BY name').all(q, q)
     .map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id), price: lib.driftPrice(c) }));
-  res.render('customers', { title: 'Kunder', customers });
+  const groups = groupsAll();
+  const ids = new Set(groups.map((g) => g.id));
+  const sections = [...groups.map((g) => ({ ...g, customers: customers.filter((c) => c.group_id === g.id) })),
+    { id: 0, name: 'Uden gruppe', customers: customers.filter((c) => !ids.has(c.group_id)) }]
+    .filter((g) => g.id || g.customers.length || !groups.length);
+  res.render('customers', { title: 'Kunder', customers, groups, sections });
+});
+
+// ---------- Kundegrupper ----------
+router.post('/groups', requireRole('director', 'sales'), (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 80);
+  if (name) {
+    const max = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM customer_groups').get().m;
+    db.prepare('INSERT INTO customer_groups(name, sort) VALUES (?,?)').run(name, max + 1);
+    flash(req, 'ok', `Gruppen "${name}" er oprettet.`);
+  }
+  res.redirect('/customers');
+});
+router.post('/groups/:id', requireRole('director', 'sales'), (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 80);
+  if (name) db.prepare('UPDATE customer_groups SET name=? WHERE id=?').run(name, req.params.id);
+  if (req.body.move) { // flyt op/ned
+    const gs = groupsAll(); const i = gs.findIndex((g) => g.id === Number(req.params.id)); const j = i + (req.body.move === 'up' ? -1 : 1);
+    if (i >= 0 && gs[j]) { [gs[i], gs[j]] = [gs[j], gs[i]]; gs.forEach((g, k) => db.prepare('UPDATE customer_groups SET sort=? WHERE id=?').run(k + 1, g.id)); }
+  }
+  res.redirect('/customers');
+});
+router.post('/groups/:id/delete', requireRole('director', 'sales'), (req, res) => {
+  db.prepare('UPDATE customers SET group_id=NULL WHERE group_id=?').run(req.params.id);
+  db.prepare('DELETE FROM customer_groups WHERE id=?').run(req.params.id);
+  flash(req, 'ok', 'Gruppen er slettet. Kunderne ligger nu under "Uden gruppe".');
+  res.redirect('/customers');
+});
+router.post('/customers/:id/group', requireRole('director', 'sales'), (req, res) => {
+  const g = Number(req.body.group_id) || null;
+  db.prepare('UPDATE customers SET group_id=? WHERE id=?').run(g && db.prepare('SELECT 1 FROM customer_groups WHERE id=?').get(g) ? g : null, req.params.id);
+  res.redirect('/customers' + (req.body.q ? '?q=' + encodeURIComponent(req.body.q) : ''));
 });
 
 router.get('/customers/new', requireRole('director', 'sales'), async (req, res) => {
   const hosts = await unifi.listHosts().catch(() => []);
-  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0 }, hosts });
+  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll() });
 });
 router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const hosts = await unifi.listHosts(c).catch(() => []);
-  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts });
+  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts, groups: groupsAll() });
 });
 
 function customerFields(b, user) {
@@ -68,11 +107,15 @@ function customerFields(b, user) {
   };
   // Sitet følger med, så længe consolen ikke skiftes
   f.unifi_site_id = b.unifi_host_id && b.unifi_host_id === b.orig_host ? b.unifi_site_id || null : null;
+  f.group_id = Number(b.group_id) || null;
+  f.wan_ip = String(b.wan_ip || '').trim() || null;
+  if (f.wan_ip && !require('../mtr').validTarget(f.wan_ip)) f.wan_ip = null; // kun IP/værtsnavn
+  f.mtr_enabled = b.mtr_enabled ? 1 : 0;
   f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
   f.fabric_name = b.fabric_name || null;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
+  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
@@ -123,6 +166,11 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   data.netDevices = data.devices.filter((d) => (d.product_line || 'network') !== 'protect');
   data.protDevices = data.devices.filter((d) => d.product_line === 'protect');
   data.protect = null; data.protectError = null;
+  if (tab === 'net') {
+    const mtr = require('../mtr');
+    const hours = { '6': 6, '24': 24, '168': 168 }[req.query.h] || 24;
+    data.net = { target: mtr.target(c), hours, hist: mtr.history(c.id, hours), run: mtr.get(c.id, Number(req.query.run) || null), every: Number(require('../config').cfg('mtr_interval_minutes')) || 0 };
+  }
   if (tab === 'cctv') {
     try { data.protect = await unifi.protectCameras(c); } catch (e) { data.protectError = e.message; }
   }
@@ -140,6 +188,19 @@ router.get('/customers/:id/open', requireRole('director', 'support'), (req, res)
   const app = req.query.app === 'protect' ? 'protect' : 'network';
   audit(req.user.id, app === 'protect' ? 'protect.opened' : 'network.opened', c.id, unifi.consoleUrl(c, app), req.ip);
   res.redirect(unifi.consoleUrl(c, app));
+});
+
+// Kør en MTR-måling mod kundens gateway nu
+router.post('/customers/:id/mtr', requireRole('director', 'support'), async (req, res) => {
+  const c = getCustomer(req.params.id);
+  if (!c) return res.status(404).end();
+  try {
+    const r = await require('../mtr').runFor(c, 10);
+    audit(req.user.id, 'mtr.run', c.id, r.target, req.ip);
+    flash(req, 'ok', `Måling færdig: ${r.hops.length} hop, ${r.loss ?? '–'} % tab og ${r.avg ?? '–'} ms til gatewayen.`);
+    return res.redirect(`/customers/${c.id}?tab=net&run=${r.id}`);
+  } catch (e) { flash(req, 'error', 'Målingen fejlede: ' + e.message); }
+  res.redirect(`/customers/${c.id}?tab=net`);
 });
 
 // Stillbillede fra et Protect-kamera. Kræver samme adgang som netværket (eller at det er kundens egen bruger). Logges.
@@ -288,6 +349,21 @@ router.post('/customers/:id/materials', requireRole('director', 'support'), (req
     .run(req.params.id, b.date || new Date().toISOString().slice(0, 10), b.description, Number(b.qty || 1), Number(b.unit_price || 0));
   res.redirect(`/customers/${req.params.id}?tab=time`);
 });
+
+// Sletning af tid og materialer: kun direktøren/admin. Faktureret kan ikke slettes.
+for (const [kind, table, label] of [['time', 'time_entries', 'Tidsregistreringen'], ['materials', 'materials', 'Materialet']]) {
+  router.post(`/${kind}/:id/delete`, requireRole('director'), (req, res) => {
+    const row = db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(req.params.id);
+    if (!row) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Registreringen findes ikke.' });
+    if (row.invoice_id) flash(req, 'error', `${label} er faktureret og kan ikke slettes. Slet først fakturakladden under Fakturering.`);
+    else {
+      db.prepare(`DELETE FROM ${table} WHERE id=?`).run(row.id);
+      audit(req.user.id, `${kind}.deleted`, row.customer_id, kind === 'time' ? `${(row.minutes / 60).toFixed(2)} t, ${row.date}: ${row.description || ''}` : `${row.qty} × ${row.description}`, req.ip);
+      flash(req, 'ok', `${label} er slettet.`);
+    }
+    res.redirect(req.body.back || `/customers/${row.customer_id}?tab=time`);
+  });
+}
 
 // ---------- Månedsrapport ----------
 router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res) => {
