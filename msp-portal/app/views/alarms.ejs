@@ -9,7 +9,7 @@
 </div>
 
 <div class="card"><h2>Aktive alarmer</h2><table><tr><th>Tidspunkt</th><th>Kunde</th><th>Alarm</th><th>Status</th><th></th></tr>
-<% alerts.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.created_at) %></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a></td><td><%= a.message %></td>
+<% alerts.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.created_at) %></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a></td><td><%= a.message %><% if (a.ticket_id) { %> <a class="pill k-incident" href="/tickets/<%= a.ticket_id %>">INC-<%= a.ticket_id %></a><% } %></td>
 <td><% if (a.acknowledged_by) { %><span class="pill">kvitteret af <%= a.ackname %></span><% } else { %><span class="pill bad">ny</span><% } %></td>
 <td class="right nowrap"><% if (!a.acknowledged_by) { %><form class="inline" method="post" action="/alerts/<%= a.id %>/ack"><%- include('partials/csrf') %><button class="btn sm sec">Kvittér</button></form><% } %>
 <% if (a.device_id) { %><a class="btn sm sec" href="/customers/<%= a.customer_id %>/pme?d=<%= a.device_id %>">Sæt i PME</a><% } %></td></tr><% }) %>
@@ -36,6 +36,6 @@
 <% changes.forEach(t => { %><tr><td class="small nowrap"><%= fmtDate(t.planned_start) %></td><td><span class="pill k-change"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %> · <%= K.statusLabel(t) %></div></td></tr><% }) %>
 <% if (!changes.length) { %><tr><td class="muted">Ingen planlagte changes.</td></tr><% } %></table></div>
 </div>
-<div class="card"><h2>Senest løste alarmer</h2><table><% recent.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.resolved_at) %></td><td><%= a.cname %></td><td class="small"><%= a.message %><%= a.maint ? ' · under PME' : '' %></td></tr><% }) %>
+<div class="card"><h2>Senest løste alarmer</h2><table><% recent.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.resolved_at) %></td><td><%= a.cname %></td><td class="small"><%= a.message %><%= a.maint ? ' · under PME' : '' %><% if (a.ticket_id) { %> · <a href="/tickets/<%= a.ticket_id %>">INC-<%= a.ticket_id %></a><% } %></td></tr><% }) %>
 <% if (!recent.length) { %><tr><td class="muted">Ingen.</td></tr><% } %></table></div>
 <%- include('partials/footer') %>

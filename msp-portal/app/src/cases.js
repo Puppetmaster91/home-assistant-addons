@@ -107,6 +107,7 @@ function saveMaintenance({ id, customerId, ticketId, title, startsLocal, endsLoc
   if (id) db.prepare('UPDATE maintenance SET title=?, starts_at=?, ends_at=?, device_ids=? WHERE id=?').run(title, s, e, dev, id);
   else id = db.prepare('INSERT INTO maintenance(customer_id,ticket_id,title,starts_at,ends_at,device_ids,created_by) VALUES (?,?,?,?,?,?,?)').run(customerId, ticketId || null, title, s, e, dev, userId).lastInsertRowid;
   rebuildMaintenance(customerId);
+  try { require('./alarms').sweep(); } catch (e) { console.error('PME-alarm:', e.message); }
   return id;
 }
 function deleteMaintenance(id) {

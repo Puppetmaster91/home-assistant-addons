@@ -21,7 +21,7 @@
 <div>
 <div class="card"><h2>Alarmer</h2>
 <% if (!alerts.length) { %><p class="muted">Ingen aktive alarmer. 👍</p><% } %>
-<table><% alerts.forEach(a => { %><tr><td><span class="pill bad">offline</span></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a><div class="small"><%= a.message %></div><div class="small muted">siden <%= fmtDate(a.created_at) %></div></td>
+<table><% alerts.forEach(a => { %><tr><td><span class="pill bad">offline</span></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a><div class="small"><%= a.message %><% if (a.ticket_id) { %> · <a href="/tickets/<%= a.ticket_id %>">INC-<%= a.ticket_id %></a><% } %></div><div class="small muted">siden <%= fmtDate(a.created_at) %></div></td>
 <td class="right"><% if (!a.acknowledged_by && can('director','support')) { %><form method="post" action="/alerts/<%= a.id %>/ack"><%- include('partials/csrf') %><button class="btn sm sec">Kvittér</button></form><% } else if (a.acknowledged_by) { %><span class="small muted">kvitteret</span><% } %></td></tr><% }) %></table></div>
 
 <% if (grants.length) { %><div class="card access"><h2>Aktive adgangsvinduer</h2><table>

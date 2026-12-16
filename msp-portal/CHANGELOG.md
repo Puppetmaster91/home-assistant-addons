@@ -1,3 +1,10 @@
+## 0.10.1
+- Aktive alarmer opretter automatisk en incident med høj prioritet (kritisk for gateway, NVR og controller). Kommer der en ny alarm på samme enhed, mens sagen er åben, lægges den på samme sag. Eksisterende åbne alarmer får også en sag.
+- Sættes udstyret i PME, lukkes alarmen og incidenten automatisk, og sagen tæller ikke i SLA. Det gælder både PME fra kunden, fra udstyrslisten og fra sagen.
+- Ny knap på alarm-sager: "Sæt i PME og luk sagen", som vælger enheden og et vindue fra nu.
+- Når enheden kommer online igen, skrives det på sagen. Sagen lukkes ikke af sig selv, så I kan nå at finde årsagen.
+- Alarmer viser deres sag på Alarmer og PME og på Overblik.
+
 ## 0.10.0
 - Min kalender: en personlig månedskalender med ferie, feriefri, afspadsering, sygdom, overarbejde, vagter og helligdage. Herfra søger man ferie og fri, registrerer overarbejde og beder om udbetaling. Kun medarbejderen selv og den nærmeste leder kan se kalenderen.
 - Overarbejde registreres med dato og tidsrum og godkendes af nærmeste leder. De første 3 timers overarbejde på en dag giver +50 %, resten +100 %. Til afspadsering tæller en time med +50 % som 1,5 time og en time med +100 % som 2 timer.

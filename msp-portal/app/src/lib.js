@@ -69,7 +69,7 @@ function slaFor(pkg, s = getSettings()) {
   return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };
 }
 function slaState(t) {
-  if (t.kind && t.kind !== 'incident') return 'none';
+  if ((t.kind && t.kind !== 'incident') || t.sla_excluded) return 'none';
   const now = sqlNow();
   if (t.status === 'resolved') return t.resolved_at && t.resolve_due && t.resolved_at > t.resolve_due ? 'breached' : 'met';
   if (t.resolve_due && now > t.resolve_due) return 'breached';

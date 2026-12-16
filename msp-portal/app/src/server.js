@@ -112,6 +112,7 @@ const { cfg } = require('./config');
 let lastSync = 0;
 async function tick() {
   lib.expireGrants();
+  try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }
   require('./mtr').tick().catch((e) => console.error('MTR-fejl:', e.message)); // kører for sig selv
   require('./mail').poll().catch((e) => console.error('Mail-fejl:', e.message));

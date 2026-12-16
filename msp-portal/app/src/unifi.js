@@ -166,8 +166,10 @@ function recordState(c, d, before, after) {
   if ((before === 'online' && after === 'offline') || lateAlarm) {
     db.prepare('INSERT INTO alerts(customer_id,device_id,type,message) VALUES (?,?,?,?)').run(c.id, d.id, 'offline', `${d.name} (${d.model || ''}) er gået offline`);
     notify(`Enhed offline: ${d.name}`, c.id);
+    try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-sag:', e.message); }
   } else if (before === 'offline' && after === 'online') {
     db.prepare("UPDATE alerts SET resolved_at=datetime('now') WHERE device_id=? AND resolved_at IS NULL").run(d.id);
+    try { require('./alarms').recovered(d.id); } catch (e) { console.error('Alarm-sag:', e.message); }
   }
 }
 
