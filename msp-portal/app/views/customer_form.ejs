@@ -27,6 +27,7 @@
   <div><label>Netværksstørrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>" <%= c.network_size===k?'selected':'' %>><%= v %></option><% } %></select></div>
   <div><label>Afstand (km)</label><input type="number" step="0.1" name="distance_km" value="<%= c.distance_km %>"></div>
 </div>
+<label><input type="checkbox" name="report_mail" value="1" style="width:auto" <%= c.report_mail ? 'checked' : '' %>> Send månedsrapporten som PDF til kundens e-mail den 1. i hver måned</label>
 <% if (can('director')) { %>
 <label><input type="checkbox" name="no_sla" value="1" style="width:auto" <%= c.no_sla ? 'checked' : '' %>> Ingen SLA: ingen svar- og løsningstider på sager og ingen garanti for oppetid</label>
 <p class="small muted" style="margin-top:0">Til kunder, der ikke betaler for drift. Sager oprettes og alarmer kommer stadig, men uden frister. Ændringen gælder også kundens åbne sager.</p>

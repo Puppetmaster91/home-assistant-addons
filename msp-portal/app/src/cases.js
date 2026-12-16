@@ -56,7 +56,7 @@ const statusPill = (s) => (CLOSED.has(s) ? (['failed', 'rejected'].includes(s) ?
 
 const kindOf = (t) => (KINDS[t?.kind] ? t.kind : 'incident');
 const ref = (t) => `${KINDS[kindOf(t)].prefix}-${t.id}`;
-const statusLabel = (t) => STATUS[kindOf(t)][t.status] || t.status;
+const statusLabel = (t) => STATUS[kindOf(t)][t.status] || Object.values(STATUS).find((m) => m[t.status])?.[t.status] || t.status;
 const isClosed = (t) => CLOSED.has(t.status);
 const closedSql = `(${[...CLOSED].map((s) => `'${s}'`).join(',')})`;
 

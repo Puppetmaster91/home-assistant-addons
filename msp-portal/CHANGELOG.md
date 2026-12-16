@@ -1,3 +1,9 @@
+## 0.17.0
+- Månedsrapporten kan hentes som en rigtig PDF (knappen Hent PDF), både af jer og af kunden i portalen. PDF'en viser oppetid samlet og pr. enhed, hændelser, sager med SLA og det, der snart udløber (garanti, licenser og aftaler).
+- Send rapporten til kunden med ét klik fra rapporten.
+- Automatisk udsendelse: slå "Send månedsrapporten som PDF" til på kunden og "Send månedsrapporter automatisk" under Indstillinger. Så får kunden sidste måneds rapport den 1. kl. 8.
+- Rettet: status på gamle projektsager blev vist på engelsk.
+
 ## 0.16.0
 - Ubrugte feriefridage lægges automatisk i lønkørslen, når perioden slutter (31/8 eller 31/12 efter indstillingen) eller når en medarbejder fratræder. Det gælder kun medarbejdere med månedsløn, og månedslønnen kan kun ses og rettes af roller med lønrettighed (HR og direktør).
 - En feriefridag er værd månedslønnen divideret med 21,67 (dagslønnen). Tallet kan ændres under Indstillinger, så det passer til overenskomsten.

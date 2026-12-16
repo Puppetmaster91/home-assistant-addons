@@ -43,13 +43,13 @@ function smtp() {
   return transport;
 }
 
-async function send({ to, subject, text, ticketId = null, inReplyTo = null, references = [] }) {
+async function send({ to, subject, text, ticketId = null, inReplyTo = null, references = [], attachments }) {
   const list = [...new Set([].concat(to).filter(Boolean).map((x) => String(x).trim().toLowerCase()))];
   if (!on() || !list.length) return null;
   const messageId = `<${ticketId ? 't' + ticketId + '.' : ''}${crypto.randomBytes(8).toString('hex')}@${domain()}>`;
   try {
     await smtp().sendMail({
-      from: cfg('mail_from') || cfg('smtp_user'), to: list.join(', '), subject, text, messageId,
+      from: cfg('mail_from') || cfg('smtp_user'), to: list.join(', '), subject, text, messageId, attachments,
       inReplyTo: inReplyTo || undefined, references: references.length ? references : undefined,
       headers: { 'Auto-Submitted': 'auto-generated', 'X-MSP-Ticket': ticketId ? String(ticketId) : undefined },
     });

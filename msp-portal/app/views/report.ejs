@@ -1,6 +1,8 @@
 <%- include('partials/head') %>
 <body style="background:#fff"><div style="max-width:820px;margin:2rem auto;padding:0 1rem">
-<div class="head noprint"><form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form><button class="btn" onclick="print()">Udskriv / gem som PDF</button></div>
+<div class="head noprint"><form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form><div style="display:flex;gap:.5rem"><a class="btn" href="/customers/<%= c.id %>/report.pdf?month=<%= month %>&dl=1">Hent PDF</a><button class="btn sec" onclick="print()">Udskriv</button>
+<% if (can('director','support','sales')) { %><form method="post" action="/customers/<%= c.id %>/report/send" onsubmit="return confirm('Send rapporten til <%= c.email || 'kunden' %>?')"><%- include('partials/csrf') %><input type="hidden" name="month" value="<%= month %>"><button class="btn sec" <%= c.email && mailOn ? '' : 'disabled title="Kunden har ingen e-mail, eller mail er ikke slået til"' %>>Send til kunden</button></form><% } %></div></div>
+<% if (locals.flash) { %><div class="flash <%= flash.type %> noprint"><%= flash.msg %></div><% } %>
 <h1>Driftsrapport <%= month %></h1>
 <p><strong><%= c.name %></strong><br><span class="muted"><%= settings.company_name %> · <%= PACKAGES[c.package] %><%= c.no_sla ? ' · uden SLA og oppetidsgaranti' : '' %></span></p>
 <div class="grid g4">

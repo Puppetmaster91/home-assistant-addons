@@ -46,6 +46,11 @@
 <p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
 <div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
 <% const BK = locals.backups || [], bl = locals.backupLast; const mb = (n) => (n / 1048576).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' MB'; %>
+<form class="card" id="reports" method="post" action="/settings/reports"><%- include('partials/csrf') %><h2>Månedsrapporter</h2>
+<p class="small muted">Den 1. i hver måned kl. 8 sendes sidste måneds driftsrapport som PDF til de kunder, der har det slået til under Rediger kunde. Rapporten viser oppetid, hændelser, sager og det, der snart udløber.</p>
+<label><input type="checkbox" name="report_mail_enabled" value="1" style="width:auto" <%= settings.report_mail_enabled === '1' ? 'checked' : '' %>> Send månedsrapporter automatisk</label>
+<% let rl = null; try { rl = JSON.parse(settings.report_last || 'null'); } catch (e) {} %><% if (rl) { %><p class="small">Seneste udsendelse <%= fmtDate(rl.at) %> (<%= rl.month %>): <%= rl.sent %> sendt<%= rl.failed ? ', ' + rl.failed + ' fejlede' : '' %>.</p><% } %>
+<p><button class="btn">Gem</button></p></form>
 <form class="card" id="renewals" method="post" action="/settings/renewals"><%- include('partials/csrf') %><h2>Udløbsadvarsler</h2>
 <p class="small muted">Hver morgen kl. 7 sendes én samlet mail om licenser, aftaler, garanti og service, der når advarselsgrænsen, 30 dage, 7 dage eller udløb. Hver ting nævnes kun én gang pr. trin.</p>
 <label><input type="checkbox" name="renew_mail_enabled" value="1" style="width:auto" <%= settings.renew_mail_enabled !== '0' ? 'checked' : '' %>> Send udløbsmails</label>

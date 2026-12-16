@@ -113,6 +113,7 @@ function customerFields(b, user) {
   f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
   f.fabric_name = b.fabric_name || null;
   f.no_sla = b.no_sla ? 1 : 0;
+  f.report_mail = b.report_mail ? 1 : 0;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
   if (!is(user, 'director')) { for (const k of ['no_sla', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
@@ -431,19 +432,37 @@ for (const [kind, table, label] of [['time', 'time_entries', 'Tidsregistreringen
 }
 
 // ---------- Månedsrapport ----------
-router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res) => {
-  if (req.user.role === 'customer' && req.user.customer_id !== Number(req.params.id)) return res.status(403).end();
+const RP = require('../report');
+const reportAccess = (req, res) => {
   const c = getCustomer(req.params.id);
-  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : new Date().toISOString().slice(0, 7);
-  const [y, m] = month.split('-').map(Number);
-  const from = new Date(Date.UTC(y, m - 1, 1)).toISOString(), to = new Date(Date.UTC(y, m, 1)).toISOString();
-  const up = db.prepare('SELECT AVG(s.online)*100 pct FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts>=? AND s.ts<?').get(c.id, from, to).pct;
-  const perDevice = db.prepare('SELECT d.name, d.model, AVG(s.online)*100 pct FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts>=? AND s.ts<? GROUP BY d.id ORDER BY pct').all(c.id, from, to);
-  const fs_ = from.replace('T', ' ').slice(0, 19), ts_ = to.replace('T', ' ').slice(0, 19);
-  const alerts = db.prepare('SELECT * FROM alerts WHERE customer_id=? AND created_at>=? AND created_at<? ORDER BY created_at').all(c.id, fs_, ts_);
-  const tickets = db.prepare('SELECT * FROM tickets WHERE customer_id=? AND created_at>=? AND created_at<?').all(c.id, fs_, ts_).map((t) => ({ ...t, sla: lib.slaState(t) }));
-  const products = db.prepare('SELECT * FROM products WHERE customer_id=?').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state !== 'ok');
-  res.render('report', { title: `Rapport ${month}`, c, month, up, perDevice, alerts, tickets, products, layout: false });
+  if (!c || (req.user.role === 'customer' && req.user.customer_id !== c.id)) { res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' }); return null; }
+  return c;
+};
+const reportMonth = (q) => (/^\d{4}-\d{2}$/.test(q || '') ? q : new Date().toISOString().slice(0, 7));
+router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res) => {
+  const c = reportAccess(req, res); if (!c) return;
+  const d = RP.data(c, reportMonth(req.query.month));
+  res.render('report', { title: `Rapport ${d.month}`, ...d, layout: false });
+});
+router.get('/customers/:id/report.pdf', requireRole(...STAFF, 'customer'), async (req, res) => {
+  const c = reportAccess(req, res); if (!c) return;
+  const month = reportMonth(req.query.month);
+  const buf = await RP.pdf(RP.data(c, month));
+  res.set('Content-Type', 'application/pdf').set('Content-Disposition', `${req.query.dl ? 'attachment' : 'inline'}; filename="${RP.fileName(c, month)}"`).send(buf);
+});
+router.post('/customers/:id/report/send', requireRole('director', 'support', 'sales'), async (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.redirect('/customers');
+  const month = reportMonth(req.body.month);
+  const r = await RP.sendFor(c, month);
+  audit(req.user.id, 'report.sent', c.id, month, req.ip);
+  flash(req, r.ok ? 'ok' : 'error', r.ok ? `Rapporten for ${RP.monthLabel(month)} er sendt til ${c.email}.` : r.why);
+  res.redirect(`/customers/${c.id}/report?month=${month}`);
+});
+router.post('/settings/reports', requirePerm('settings'), async (req, res) => {
+  setSetting('report_mail_enabled', req.body.report_mail_enabled ? '1' : '0');
+  audit(req.user.id, 'settings.reports', null, req.body.report_mail_enabled ? 'til' : 'fra', req.ip);
+  flash(req, 'ok', 'Gemt.');
+  res.redirect('/settings#reports');
 });
 
 // ---------- Brugere, indstillinger, log, henvendelser ----------
