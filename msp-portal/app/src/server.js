@@ -61,7 +61,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => req.user && roles.includes(req.user.role),
-    aiFeature: ai.on(), shopOn: shop.on(),
+    aiFeature: ai.on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF,
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -76,7 +76,7 @@ app.use((req, res, next) => {
     const c = hr.ctx();
     res.locals.isLeader = req.user.role === 'director' || req.user.role === 'hr' || c.below(req.user.id).length > 0;
     res.locals.hasOncall = c.depts.some((d) => d.has_oncall);
-    res.locals.leaveToDecide = db.prepare("SELECT * FROM leave_requests WHERE status='pending'").all().filter((r) => hr.canDecide(req.user, r, c)).length;
+    res.locals.leaveToDecide = [...db.prepare("SELECT user_id FROM leave_requests WHERE status='pending'").all(), ...db.prepare("SELECT user_id FROM vacation_transfers WHERE status='pending'").all()].filter((r) => hr.canDecide(req.user, r, c)).length;
     res.locals.hrRequests = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
   }
   next();

@@ -45,6 +45,11 @@
 <% mailLog.forEach(m => { %><tr><td class="nowrap"><%= fmtDate(m.ts) %></td><td><%= m.direction === 'out' ? '→' : '←' %> <%= m.addr %><div class="muted"><%= m.subject %></div></td><td><span class="pill <%= ['sent','added','created'].includes(m.status) ? 'ok' : ['failed','rejected'].includes(m.status) ? 'bad' : '' %>"><%= {sent:'sendt',failed:'fejlede',added:'lagt i sag',created:'ny sag',contact:'henvendelse',ignored:'ignoreret',rejected:'afvist'}[m.status] || m.status %></span><% if (m.error) { %><div class="muted"><%= m.error %></div><% } %><% if (m.ticket_id) { %> <a href="/tickets/<%= m.ticket_id %>">sag</a><% } %></td></tr><% }) %></table></details><% } %>
 <p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
 <div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
+<% const offOn = (settings.days_off || '').split(','); %>
+<form class="card" method="post" action="/settings/daysoff"><%- include('partials/csrf') %><h2>Fridage ud over helligdagene</h2>
+<p class="small muted">Danske helligdage er altid fri. Vælg firmaets ekstra fridage. De trækker ikke feriedage og tæller som udfyldt på ugesedlen.</p>
+<p><% for (const [k, [md, n]] of Object.entries(DAYS_OFF)) { %><label class="small" style="margin-right:1rem"><input type="checkbox" name="off" value="<%= k %>" style="width:auto" <%= offOn.includes(k) ? 'checked' : '' %>> <%= n %> (<%= Number(md.slice(3)) %>/<%= Number(md.slice(0, 2)) %>)</label><% } %></p>
+<button class="btn sec">Gem fridage</button></form>
 <div class="card"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>
 </div>
 </div></div>

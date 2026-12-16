@@ -100,3 +100,6 @@ tr.st-missing td{background:#fff5f5}tr.st-short td{background:#fffaf0}tr.st-off 
 .onode{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.45rem .7rem;min-width:150px;max-width:210px;text-align:center;font-size:.85rem;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .onode.lead{border-top:3px solid var(--brand)}.onode.top{border-top:3px solid var(--side)}.onode .dn{display:block;font-size:.75rem;color:#1f5fd1;font-weight:600}.onode .t{color:var(--muted);font-size:.78rem}
 .onode a{color:var(--ink);font-weight:600}
+.vbox .vbig{margin:.6rem 0 .4rem}.vbox .vbig .n{font-size:1.9rem;font-weight:700}.vbox .vbig .l{color:var(--muted)}
+.vbox.closing{border-top:3px solid var(--warn)}.vbox.earning{border-top:3px solid var(--brand)}.vbox.future{border-top:3px solid var(--line)}
+.vbox .progress{margin-bottom:.5rem}.vbox table.kv th{width:9rem}

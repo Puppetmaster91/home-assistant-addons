@@ -40,7 +40,7 @@ function loadTarget(req, res, next) {
 const staffRoles = (me) => (me.role === 'director' ? ['director', 'sales', 'support', 'hr'] : ['sales', 'support', 'hr']);
 // Afdeling, leder og normtid (sættes af direktøren og HR)
 function saveHrFields(id, b) {
-  const c = H.ctx(), before = db.prepare('SELECT department_id, reports_to, weekly_hours, work_days, vacation_days FROM users WHERE id=?').get(id);
+  const c = H.ctx(), before = db.prepare('SELECT department_id, reports_to, weekly_hours, work_days, vacation_days, extra_days FROM users WHERE id=?').get(id);
   const dept = c.dById.has(Number(b.department_id)) ? Number(b.department_id) : null;
   let rep = Number(b.reports_to) || null;
   if (rep === id || (rep && !c.byId.has(rep))) rep = null;
@@ -48,11 +48,14 @@ function saveHrFields(id, b) {
   const hrs = Math.min(60, Math.max(0, Number(String(b.weekly_hours ?? before.weekly_hours).replace(',', '.')) || 0));
   const days = [].concat(b.work_days || []).map(String).filter((x) => /^[0-6]$/.test(x)).sort().join('') || (b.work_days_sent ? '' : before.work_days);
   const vac = Math.min(60, Math.max(0, Number(String(b.vacation_days ?? before.vacation_days).replace(',', '.')) || 0));
-  db.prepare('UPDATE users SET department_id=?, reports_to=?, weekly_hours=?, work_days=?, vacation_days=? WHERE id=?').run(dept, rep, hrs, days || '12345', vac, id);
+  const xd = Math.min(30, Math.max(0, Number(String(b.extra_days ?? before.extra_days).replace(',', '.')) || 0));
+  db.prepare('UPDATE users SET department_id=?, reports_to=?, weekly_hours=?, work_days=?, vacation_days=?, extra_days=? WHERE id=?').run(dept, rep, hrs, days || '12345', vac, xd, id);
   const ch = [];
   if (dept !== before.department_id) ch.push('afdeling ' + (c.dById.get(dept)?.name || 'ingen'));
   if (rep !== before.reports_to) ch.push('refererer til ' + (c.byId.get(rep)?.name || 'automatisk'));
   if (hrs !== before.weekly_hours) ch.push(`${hrs} t/uge`);
+  if (vac !== before.vacation_days) ch.push(`${vac} feriedage`);
+  if (xd !== before.extra_days) ch.push(`${xd} feriefridage`);
   return ch.join(', ');
 }
 const back = (u, tab) => `/users/${u.id}${tab ? '?tab=' + tab : ''}`;

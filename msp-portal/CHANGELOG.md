@@ -1,3 +1,10 @@
+## 0.9.1
+- Ferieregnskab efter ferieloven: ferien optjenes med 2,08 dag pr. måned (1/12 af medarbejderens feriedage) og kan bruges fra måneden efter. Hvert ferieår optjenes 1/9–31/8 og kan holdes til og med 31/12 året efter.
+- To bokse på Fravær og ferie: det gamle ferieår, der skal bruges inden 31. december, og det nye. Hver boks viser optjent, afholdt, planlagt, afventer, overført og hvad der er tilbage, og advarer om dage der bortfalder. Ferie trækkes fra det ældste ferieår først. Forskud vises.
+- Anmod om at flytte op til 5 feriedage til næste ferieår. Nærmeste leder eller direktøren godkender.
+- Feriefridage pr. medarbejder ud over feriedagene. De sættes på medarbejderens profil og bruges med typen Feriefridag.
+- Danske helligdage og firmaets fridage (grundlovsdag, juleaftensdag og nytårsaftensdag, kan slås fra under Indstillinger) trækker ikke feriedage. Formularen viser med det samme, hvor mange dage en periode trækker, og hvilke helligdage der ligger i den. Liste over kommende helligdage.
+
 ## 0.9.0
 - Statistik for kunder: sager og timer pr. måned med graf og en tendens (de seneste 3 måneder mod de 3 før), sagstyper, timer pr. sag og fakturerbar andel. Klik på en kunde for at se, hvem der bruger tiden, og hvilke sager der tog mest tid.
 - Statistik for medarbejdere: timer denne og sidste uge mod normen, hvilke dage der mangler, timer i perioden med tendens, fakturerbar andel og lukkede og åbne sager.

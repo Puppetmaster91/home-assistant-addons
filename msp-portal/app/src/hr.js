@@ -7,7 +7,7 @@ const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 const addU = (n, d) => { if (!ucols.includes(n)) db.exec(`ALTER TABLE users ADD COLUMN ${n} ${d}`); };
 addU('department_id', 'INTEGER'); addU('reports_to', 'INTEGER');
 addU('weekly_hours', 'REAL NOT NULL DEFAULT 37'); addU('work_days', "TEXT NOT NULL DEFAULT '12345'");
-addU('vacation_days', 'REAL NOT NULL DEFAULT 25');
+addU('vacation_days', 'REAL NOT NULL DEFAULT 25'); addU('extra_days', 'REAL NOT NULL DEFAULT 0');
 db.exec(`
 CREATE TABLE IF NOT EXISTS departments (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS leave_requests (
   decision_note TEXT, created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_leave_user ON leave_requests(user_id, from_date);
+CREATE TABLE IF NOT EXISTS vacation_transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_year INTEGER NOT NULL, days REAL NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'pending',
+  approver_id INTEGER, decided_by INTEGER, decided_at TEXT, decision_note TEXT, created_at TEXT DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS oncall_shifts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL,
@@ -64,8 +69,17 @@ const monthLabel = (k) => MONTHS[Number(k.slice(5, 7)) - 1] + (k.slice(5, 7) ===
 const fmtDay = (s) => `${WD[dow(s)]} ${Number(s.slice(8, 10))}/${Number(s.slice(5, 7))}`;
 
 // Danske helligdage (Store Bededag er afskaffet fra 2024)
-const holidayCache = {};
+// Firmaets ekstra fridage (ikke officielle helligdage), slås til og fra under Indstillinger
+const DAYS_OFF = { grundlovsdag: ['06-05', 'Grundlovsdag'], juleaften: ['12-24', 'Juleaftensdag'], nytaarsaften: ['12-31', 'Nytårsaftensdag'] };
+db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('days_off','grundlovsdag,juleaften,nytaarsaften')").run();
+let holidayCache = {}, offRead = 0, offVal = null;
+function daysOff() {
+  if (Date.now() - offRead > 30e3) { const v = db.prepare("SELECT value FROM settings WHERE key='days_off'").get()?.value || ''; if (v !== offVal) { offVal = v; holidayCache = {}; } offRead = Date.now(); }
+  return offVal.split(',').filter((k) => DAYS_OFF[k]);
+}
+const resetHolidays = () => { offRead = 0; };
 function holidays(y) {
+  const off = daysOff();
   if (holidayCache[y]) return holidayCache[y];
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
   const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
@@ -74,13 +88,14 @@ function holidays(y) {
   const r = { [`${y}-01-01`]: 'Nytårsdag', [addDays(easter, -3)]: 'Skærtorsdag', [addDays(easter, -2)]: 'Langfredag', [easter]: 'Påskedag', [addDays(easter, 1)]: '2. påskedag',
     [addDays(easter, 39)]: 'Kr. himmelfart', [addDays(easter, 49)]: 'Pinsedag', [addDays(easter, 50)]: '2. pinsedag', [`${y}-12-25`]: 'Juledag', [`${y}-12-26`]: '2. juledag' };
   if (y < 2024) r[addDays(easter, 26)] = 'Store bededag';
+  for (const k of off) r[`${y}-${DAYS_OFF[k][0]}`] = DAYS_OFF[k][1] + ' (fridag)';
   return (holidayCache[y] = r);
 }
 const holiday = (s) => holidays(Number(s.slice(0, 4)))[s] || null;
 
 // ---------- Organisation ----------
 function ctx() {
-  const users = db.prepare(`SELECT id,name,initials,email,role,title,department_id,reports_to,weekly_hours,work_days,vacation_days,start_date,end_date,active,locked,deleted_at
+  const users = db.prepare(`SELECT id,name,initials,email,role,title,department_id,reports_to,weekly_hours,work_days,vacation_days,extra_days,start_date,end_date,active,locked,deleted_at
     FROM users WHERE role!='customer' AND deleted_at IS NULL ORDER BY name`).all().filter((u) => U.status(u) !== 'ended');
   const depts = db.prepare('SELECT * FROM departments ORDER BY name').all();
   const byId = new Map(users.map((u) => [u.id, u])), dById = new Map(depts.map((d) => [d.id, d]));
@@ -138,14 +153,81 @@ function leaveOn(uid, from, to) {
   return db.prepare("SELECT * FROM leave_requests WHERE user_id=? AND status IN ('approved','pending') AND from_date<=? AND to_date>=? ORDER BY from_date").all(uid, to, from);
 }
 // Ferieåret løber 1. september – 31. august
-function holidayYear(s = U.today()) { const y = Number(s.slice(0, 4)), start = s.slice(5) >= '09-01' ? y : y - 1; return { from: `${start}-09-01`, to: `${start + 1}-08-31`, label: `${start}/${String(start + 1).slice(2)}` }; }
-function vacationUsed(u, hy = holidayYear()) {
-  let used = 0, planned = 0;
-  for (const r of db.prepare("SELECT * FROM leave_requests WHERE user_id=? AND type='ferie' AND status IN ('approved','pending') AND to_date>=? AND from_date<=?").all(u.id, hy.from, hy.to)) {
-    const n = leaveDays(u, r.from_date < hy.from ? hy.from : r.from_date, r.to_date > hy.to ? hy.to : r.to_date, r.half);
-    if (r.status === 'approved' && r.to_date < U.today()) used += n; else planned += n;
+// ---------- Ferieregnskab (ferieloven, samtidighedsferie) ----------
+// Ferieår Y: optjenes 1/9 Y – 31/8 Y+1 med 2,08 dag pr. måned og kan holdes 1/9 Y – 31/12 Y+1.
+// Ferie optjent i en måned kan holdes fra den 1. i måneden efter. Højst 5 dage kan flyttes til næste ferieår.
+const MAX_TRANSFER = 5;
+const fyOf = (s) => { const y = Number(s.slice(0, 4)); return s.slice(5) >= '09-01' ? y : y - 1; };
+const fy = (Y) => ({ Y, from: `${Y}-09-01`, earnTo: `${Y + 1}-08-31`, useTo: `${Y + 1}-12-31`, label: `${Y}/${String(Y + 1).slice(2)}` });
+const monthEnd = (Y, i) => { const d = new Date(Date.UTC(Y, 8 + i + 1, 0)); return iso(d); };
+const monthStart = (Y, i) => iso(new Date(Date.UTC(Y, 8 + i, 1)));
+const r2 = (x) => Math.round(x * 100) / 100;
+// Optjente feriedage i ferieår Y, som kan bruges på dato s (null = hele året)
+function earned(u, Y, s) {
+  const per = (Number(u.vacation_days) || 0) / 12; let n = 0;
+  for (let i = 0; i < 12; i++) {
+    const ms = monthStart(Y, i), me = monthEnd(Y, i);
+    if (s && me >= s) break; // måneden er ikke slut endnu
+    if (u.start_date && u.start_date > me) continue;
+    if (u.end_date && u.end_date <= ms) continue;
+    n++;
   }
-  return { used, planned, total: Number(u.vacation_days) || 0, left: (Number(u.vacation_days) || 0) - used - planned, hy };
+  return r2(n * per);
+}
+function extraFor(u, Y) { // feriefridage: hele antallet fra ferieårets start, hvis man er ansat i året
+  if (u.start_date && u.start_date > fy(Y).earnTo) return 0;
+  if (u.end_date && u.end_date <= fy(Y).from) return 0;
+  return Number(u.extra_days) || 0;
+}
+function vacation(u, today = U.today()) {
+  const cur = fyOf(today), years = [cur - 1, cur, cur + 1];
+  const T = db.prepare("SELECT * FROM vacation_transfers WHERE user_id=? AND status IN ('approved','pending')").all(u.id);
+  const B = Object.fromEntries(years.map((Y) => [Y, {
+    ...fy(Y), earnedNow: earned(u, Y, today), earnedFull: earned(u, Y, null), extra: extraFor(u, Y),
+    tin: T.filter((t) => t.status === 'approved' && t.from_year === Y - 1).reduce((a, t) => a + t.days, 0),
+    tout: T.filter((t) => t.status === 'approved' && t.from_year === Y).reduce((a, t) => a + t.days, 0),
+    tpend: T.filter((t) => t.status === 'pending' && t.from_year === Y).reduce((a, t) => a + t.days, 0),
+    used: 0, planned: 0, pending: 0, xused: 0, xplanned: 0, xpending: 0, alloc: 0, xalloc: 0, forskud: 0,
+  }]));
+  // Fordel hver feriedag på det ældste ferieår, der har dage nok på den dato
+  const reqs = db.prepare("SELECT * FROM leave_requests WHERE user_id=? AND type IN ('ferie','feriefri') AND status IN ('approved','pending') AND to_date>=? ORDER BY from_date").all(u.id, fy(cur - 1).from);
+  for (const r of reqs) {
+    for (let d = r.from_date; d <= r.to_date; d = addDays(d, 1)) {
+      if (!normMinutes(u, d)) continue;
+      const amt = r.half && r.from_date === r.to_date ? 0.5 : 1, x = r.type === 'feriefri';
+      const elig = [fyOf(d) - 1, fyOf(d)].filter((Y) => B[Y] && d >= B[Y].from && d <= B[Y].useTo);
+      if (!elig.length) continue;
+      const cap = (b) => (x ? b.extra - b.xalloc : earned(u, b.Y, d) + b.tin - b.tout - b.alloc);
+      let b = elig.map((Y) => B[Y]).find((b) => cap(b) >= amt - 1e-9);
+      if (!b) { b = B[elig[elig.length - 1]]; if (!x) b.forskud += amt; }
+      if (x) b.xalloc += amt; else b.alloc += amt;
+      const k = r.status === 'pending' ? 'pending' : d < today ? 'used' : 'planned';
+      b[(x ? 'x' : '') + k] += amt;
+    }
+  }
+  for (const b of Object.values(B)) {
+    b.total = r2(b.earnedFull + b.tin - b.tout);
+    b.left = r2(b.total - b.alloc);
+    b.leftNow = r2(b.earnedNow + b.tin - b.tout - b.alloc);
+    b.xleft = r2(b.extra - b.xalloc);
+    b.canTransfer = Math.max(0, Math.min(MAX_TRANSFER - b.tout - b.tpend, b.left - b.tpend));
+    b.state = today < b.from ? 'future' : today > b.useTo ? 'expired' : today <= b.earnTo ? 'earning' : 'closing';
+    b.daysToDeadline = Math.round((D(b.useTo) - D(today)) / 864e5);
+  }
+  // To bokse: sep–dec det gamle og det nye ferieår, jan–aug det nuværende og det kommende
+  const boxes = today <= `${cur}-12-31` ? [B[cur - 1], B[cur]] : [B[cur], B[cur + 1]];
+  return { B, boxes, cur, perMonth: r2((Number(u.vacation_days) || 0) / 12) };
+}
+// Hvad trækker en periode? (til formularen)
+function leaveCalc(u, from, to, half) {
+  const hol = [], we = [];
+  let n = 0;
+  for (let s = from; s <= to && s <= addDays(from, 400); s = addDays(s, 1)) {
+    if (holiday(s)) hol.push({ date: s, name: holiday(s) });
+    else if (!workDays(u).includes(dow(s))) we.push(s);
+    else if (normMinutes(u, s)) n++;
+  }
+  return { days: half && from === to ? n / 2 : n, holidays: hol, weekend: we.length };
 }
 function approverFor(uid, c = ctx()) { return c.managerOf(uid); }
 function canDecide(me, r, c = ctx()) {
@@ -326,6 +408,6 @@ const ST = { ok: ['ok', 'Udfyldt'], missing: ['bad', 'Mangler'], short: ['warn',
 
 module.exports = {
   hm, h1, ST, LEAVE, AUTO_LEAVE, LEAVE_STATUS, ICATS, INTERNAL, WD, holiday, holidays, addDays, monday, dow, weekNo, validDate, fmtDay, monthLabel, lastMonths, nowLocal,
-  ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, holidayYear, vacationUsed, approverFor, canDecide,
+  ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, approverFor, canDecide,
   week, weekEntries, onCallNow, trend, customerStats, customerDetail, employeeStats, notify, seedDemo,
 };
