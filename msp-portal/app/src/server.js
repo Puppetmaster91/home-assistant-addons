@@ -127,6 +127,7 @@ async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   require('./backup').tick();
   require('./renewals').tick();
+  require('./xpay').tick();
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }

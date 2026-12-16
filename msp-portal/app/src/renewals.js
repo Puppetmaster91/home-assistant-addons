@@ -71,7 +71,7 @@ function recipients() {
   const list = String(s.renew_mail_to || '').split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x));
   if (list.length) return list;
   const rbac = require('./rbac');
-  return db.prepare("SELECT * FROM users WHERE role!='customer' AND deleted_at IS NULL").all().filter((u) => require('./users').canLogin(u) && rbac.resolve(u).areas.includes('director')).map((u) => u.email);
+  return db.prepare("SELECT * FROM users WHERE role!='customer' AND deleted_at IS NULL").all().filter((u) => require('./users').canLogin(u) && rbac.resolve(u).areas.has('director')).map((u) => u.email);
 }
 
 async function run({ force = false } = {}) {

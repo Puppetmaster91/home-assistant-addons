@@ -150,8 +150,8 @@ router.post('/payouts/:id/cancel', ANY, (req, res) => {
 router.get('/payroll', requirePerm('payroll'), (req, res) => {
   const rows = db.prepare(`SELECT p.*, u.name, u.initials, u.hourly_wage, u.monthly_salary, x.name decider, y.name payer FROM payouts p JOIN users u ON u.id=p.user_id
     LEFT JOIN users x ON x.id=p.decided_by LEFT JOIN users y ON y.id=p.paid_by WHERE p.status IN ('approved','paid') ORDER BY p.status='approved' DESC, p.decided_at DESC LIMIT 100`).all();
-  for (const r of rows) if (r.status === 'approved' && r.amount == null) { const rate = OT.rateOf(r); if (rate) { r.rate = rate; r.amount = Math.round(r.hours * rate * 100) / 100; } }
-  res.render('payroll', { title: 'Lønudbetaling', rows, kr, H });
+  for (const r of rows) if (r.status === 'approved' && r.amount == null && r.kind !== 'feriefri') { const rate = OT.rateOf(r); if (rate) { r.rate = rate; r.amount = Math.round(r.hours * rate * 100) / 100; } }
+  res.render('payroll', { title: 'Lønudbetaling', rows, kr, H, divisor: require('../xpay').divisor() });
 });
 router.post('/payouts/:id/paid', requirePerm('payroll'), (req, res) => {
   const p = db.prepare("SELECT p.*, u.hourly_wage, u.monthly_salary FROM payouts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.status='approved'").get(req.params.id);

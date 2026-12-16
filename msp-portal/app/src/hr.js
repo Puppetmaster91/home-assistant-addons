@@ -429,6 +429,6 @@ const ST = { ok: ['ok', 'Udfyldt'], missing: ['bad', 'Mangler'], short: ['warn',
 
 module.exports = {
   hm, h1, ST, LEAVE, AUTO_LEAVE, LEAVE_STATUS, ICATS, INTERNAL, WD, holiday, holidays, addDays, monday, dow, weekNo, validDate, fmtDay, monthLabel, lastMonths, nowLocal,
-  dayNorm, ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
+  dayNorm, ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, extraFor, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
   week, weekEntries, onCallNow, trend, customerStats, customerDetail, employeeStats, notify, seedDemo,
 };

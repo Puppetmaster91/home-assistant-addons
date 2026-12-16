@@ -1,3 +1,10 @@
+## 0.16.0
+- Ubrugte feriefridage lægges automatisk i lønkørslen, når perioden slutter (31/8 eller 31/12 efter indstillingen) eller når en medarbejder fratræder. Det gælder kun medarbejdere med månedsløn, og månedslønnen kan kun ses og rettes af roller med lønrettighed (HR og direktør).
+- En feriefridag er værd månedslønnen divideret med 21,67 (dagslønnen). Tallet kan ændres under Indstillinger, så det passer til overenskomsten.
+- Starter eller fratræder man midt i perioden, udbetales dagene forholdsmæssigt, afrundet til halve dage.
+- Lønudbetaling viser nu både overarbejde og feriefridage, og dem med lønrettighed får en mail, når der er feriefridage til udbetaling. Medarbejderen kan se udbetalingen under Min kalender.
+- Kun perioder, der slutter efter opdateringen, udbetales, så tidligere år ikke kommer med igen.
+
 ## 0.15.0
 - Ingen SLA: Direktøren kan markere en kunde som "Ingen SLA" under Rediger kunde. Det er til kunder, der ikke betaler for drift. Deres sager får ingen svar- eller løsningstider, og der er ingen oppetidsgaranti. Alarmer og sager kommer stadig. Ændringen gælder også kundens åbne sager. Kunden kan se "Uden SLA" i portalen.
 - Licenser, abonnementer, domæner, certifikater og aftaler kan registreres under kunden (fanen Garanti og licenser) med udløbsdato, fornyelsesperiode, antal, kost- og salgspris.
