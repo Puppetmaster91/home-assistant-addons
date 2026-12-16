@@ -1,3 +1,8 @@
+## 0.19.0
+- Statusbeskeder (menuen under Alarmer og PME): fortæl kunderne om driftsforstyrrelser, fx når en internetudbyder er nede. En besked kan gælde én, flere eller alle kunder, have en alvor (information, delvis forstyrrelse eller nedbrud) og følges op med opdateringer (undersøger, årsagen er fundet, overvåger, løst). Hver besked og opdatering kan sendes på mail til kunderne.
+- Statusside for kunderne under Status i portalen: samlet status, aktive beskeder, planlagt vedligehold, oppetid de seneste 90 dage, udstyr og tidligere hændelser. Aktive beskeder vises også øverst på kundens forside.
+- Delt link: under kunden kan I lave et hemmeligt link til statussiden, som kunden kan dele med sine medarbejdere uden login. Linket kan fornys eller slås fra.
+
 ## 0.18.0
 - Teamets fravær viser nu en liste over alle de medarbejdere, du godkender for, med deres ferieønsker, afdeling og resterende feriedage. Medarbejdere uden ønsker står nederst med deres godkendte ferie.
 - Godkend eller afvis ønsker ét ad gangen, eller vælg flere og klik Godkend valgte.

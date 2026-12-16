@@ -1,0 +1,30 @@
+<%- include('partials/header', { navOn: '/status-posts' }) %>
+<div class="head"><div><h1>Statusbeskeder</h1><div class="muted small">Fortæl kunderne om driftsforstyrrelser, fx når en internetudbyder er nede. Beskederne vises i kundeportalen og på kundens statusside og kan sendes på mail.</div></div>
+<button class="btn" data-open="new-post">+ Ny statusbesked</button></div>
+<form class="card formcard" id="new-post" hidden method="post" action="/status-posts"><%- include('partials/csrf') %><h2>Ny statusbesked</h2>
+<div class="row"><div><label for="sp-t">Overskrift *</label><input id="sp-t" name="title" required maxlength="150" placeholder="fx Udfald hos internetudbyderen i Roskilde"></div>
+<div class="shrink"><label for="sp-l">Alvor</label><select id="sp-l" name="level"><% for (const [k, v] of Object.entries(S.LEVELS)) { %><option value="<%= k %>" <%= k === 'minor' ? 'selected' : '' %>><%= v[1] %></option><% } %></select></div>
+<div class="shrink"><label for="sp-s">Status</label><select id="sp-s" name="state"><% for (const [k, v] of Object.entries(S.STATES)) if (k !== 'resolved') { %><option value="<%= k %>"><%= v %></option><% } %></select></div></div>
+<label for="sp-b">Besked til kunderne</label><textarea id="sp-b" name="body" maxlength="4000" placeholder="Hvad sker der, hvad mærker kunderne, og hvornår hører de fra os igen?"></textarea>
+<label>Hvem gælder det?</label><label><input type="checkbox" name="all_customers" value="1" style="width:auto" onchange="document.getElementById('sp-c').hidden = this.checked"> Alle kunder</label>
+<div id="sp-c"><input type="search" placeholder="Søg kunde" oninput="const q = this.value.toLowerCase(); document.querySelectorAll('#sp-c label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(q))" style="max-width:20rem">
+<div class="devpick"><% customers.forEach(c => { %><label><input type="checkbox" name="customers" value="<%= c.id %>" style="width:auto"> <%= c.name %> <span class="muted"><%= c.code || '' %></span></label><% }) %></div></div>
+<label><input type="checkbox" name="mail" value="1" style="width:auto" <%= mailOn ? '' : 'disabled' %>> Send også beskeden på mail til kundernes kontakt-e-mail<%= mailOn ? '' : ' (mail er ikke slået til)' %></label>
+<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-post">Annullér</button></p></form>
+
+<% const card = (p) => { const L = S.LEVELS[p.level]; %>
+<div class="card" id="sp-<%= p.id %>"><div class="tbar"><h2><span class="pill <%= p.resolved_at ? 'ok' : L[0] %>"><%= p.resolved_at ? 'Løst' : L[1] %></span> <%= p.title %></h2>
+<span class="small muted"><%= p.all_customers ? 'Alle kunder' : p.customers.map(c => c.name).join(', ') %></span></div>
+<% p.updates.forEach(u => { %><div style="border-left:2px solid #e5e7eb;padding:.1rem 0 .5rem .8rem;margin-left:.2rem"><div class="small"><strong><%= S.STATES[u.state] %></strong> <span class="muted"><%= fmtDate(u.created_at) %> · <%= u.uname || '' %><%= u.mailed ? ' · sendt på mail' : '' %></span></div><% if (u.body) { %><div class="small" style="white-space:pre-line"><%= u.body %></div><% } %></div><% }) %>
+<details><summary class="small">Tilføj opdatering</summary><form method="post" action="/status-posts/<%= p.id %>/update"><%- include('partials/csrf') %>
+<div class="row"><div class="shrink"><label>Status</label><select name="state"><% for (const [k, v] of Object.entries(S.STATES)) { %><option value="<%= k %>" <%= k === (p.resolved_at ? 'update' : 'resolved') ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div class="shrink"><label>Alvor</label><select name="level"><% for (const [k, v] of Object.entries(S.LEVELS)) { %><option value="<%= k %>" <%= k === p.level ? 'selected' : '' %>><%= v[1] %></option><% } %></select></div></div>
+<label>Besked</label><textarea name="body" maxlength="4000" style="min-height:60px"></textarea>
+<label><input type="checkbox" name="mail" value="1" style="width:auto" <%= mailOn ? '' : 'disabled' %>> Send på mail til kunderne</label>
+<p><button class="btn sm">Gem opdatering</button></p></form>
+<% if (can('director')) { %><form method="post" action="/status-posts/<%= p.id %>/delete" onsubmit="return confirm('Slet statusbeskeden helt?')"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form><% } %></details></div>
+<% } %>
+<% if (!open.length) { %><div class="card"><p class="muted">Ingen aktive statusbeskeder. Alt kører.</p></div><% } %>
+<% open.forEach(card) %>
+<% if (closed.length) { %><h2 style="margin-top:1.5rem">Løste</h2><% closed.forEach(card) %><% } %>
+<%- include('partials/footer') %>

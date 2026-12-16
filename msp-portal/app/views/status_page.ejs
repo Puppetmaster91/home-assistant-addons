@@ -1,0 +1,24 @@
+<% if (pub) { %><%- include('partials/head') %><body style="background:var(--bg,#f6f7f9)"><div style="max-width:860px;margin:0 auto;padding:1.5rem 1rem">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem"><strong><%= settings.company_name %></strong><span class="small muted">Statusside</span></div>
+<% } else { %><%- include('partials/header', { navOn: '/portal/status' }) %><% } %>
+<% const LV = { ok: ['ok', 'Alt kører normalt'], minor: ['warn', 'Delvis forstyrrelse'], major: ['bad', 'Nedbrud'] }[level]; %>
+<div class="head"><div><h1><%= c.name %></h1><div class="muted small">Status for jeres netværk. Siden opdateres, når du genindlæser den.</div></div></div>
+<div class="card" style="border-left:6px solid var(--<%= LV[0] %>)"><h2 style="margin:0"><span class="dot <%= level === 'ok' ? 'ok' : level === 'minor' ? 'degraded' : 'down' %>"></span><%= LV[1] %></h2>
+<p class="small muted" style="margin:.4rem 0 0"><%= st.online %> af <%= st.total %> enheder er online.<%= up30 != null ? ' Oppetid de seneste 30 dage: ' + up30.toFixed(2).replace('.', ',') + ' %.' : '' %></p></div>
+
+<% open.forEach(p => { const L = S.LEVELS[p.level]; %><div class="card"><h2><span class="pill <%= L[0] %>"><%= L[1] %></span> <%= p.title %></h2>
+<% p.updates.forEach(u => { %><div style="border-left:2px solid #e5e7eb;padding:.1rem 0 .6rem .8rem;margin-left:.2rem"><div class="small"><strong><%= S.STATES[u.state] %></strong> <span class="muted"><%= fmtDate(u.created_at) %></span></div><% if (u.body) { %><div style="white-space:pre-line"><%= u.body %></div><% } %></div><% }) %></div><% }) %>
+
+<% if (maint.length) { %><div class="card"><h2>Planlagt vedligehold</h2><% maint.forEach(m => { const ms = CASES.maintState(m); %><div class="small" style="margin:.25rem 0"><span class="pill <%= ms[0] %>"><%= ms[1] %></span> <%= fmtDate(m.starts_at) %> til <%= fmtDate(m.ends_at) %> · <%= m.title %></div><% }) %>
+<p class="small muted">Udstyr kan være kortvarigt utilgængeligt i vinduet. Det tæller ikke i oppetiden.</p></div><% } %>
+
+<div class="card"><div class="tbar"><h2>Oppetid, seneste 90 dage</h2><span class="small muted"><%= up90 != null ? up90.toFixed(2).replace('.', ',') + ' %' : '' %></span></div>
+<div style="display:flex;gap:2px;height:36px;align-items:stretch"><% bars.forEach(b => { %><span title="<%= b.day.split('-').reverse().join('.') %>: <%= b.pct == null ? 'ingen målinger' : b.pct.toFixed(2).replace('.', ',') + ' %' %>" style="flex:1;border-radius:2px;background:<%= b.pct == null ? '#e5e7eb' : b.pct >= 99.5 ? 'var(--ok)' : b.pct >= 97 ? 'var(--warn)' : 'var(--bad)' %>"></span><% }) %></div>
+<div class="small muted" style="display:flex;justify-content:space-between;margin-top:.3rem"><span>90 dage siden</span><span>I dag</span></div></div>
+
+<% if (devices.length) { %><div class="card"><h2>Udstyr</h2><table><% devices.forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model || '' %></td><td class="right"><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div><% } %>
+
+<div class="card"><h2>Tidligere hændelser</h2><% if (!past.length) { %><p class="muted small">Ingen de seneste 90 dage.</p><% } %>
+<% past.forEach(p => { %><details style="margin:.4rem 0"><summary><strong><%= p.title %></strong> <span class="small muted"><%= fmtDate(p.created_at) %> · løst <%= fmtDate(p.resolved_at) %></span></summary>
+<% p.updates.forEach(u => { %><div style="border-left:2px solid #e5e7eb;padding:.1rem 0 .5rem .8rem;margin:.3rem 0 0 .2rem"><div class="small"><strong><%= S.STATES[u.state] %></strong> <span class="muted"><%= fmtDate(u.created_at) %></span></div><% if (u.body) { %><div class="small" style="white-space:pre-line"><%= u.body %></div><% } %></div><% }) %></details><% }) %></div>
+<% if (pub) { %><p class="small muted" style="text-align:center"><%= settings.company_name %></p></div></body></html><% } else { %><%- include('partials/footer') %><% } %>

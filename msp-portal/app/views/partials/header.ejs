@@ -5,12 +5,13 @@
   <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
   <% if (user.role === 'customer') { %>
     <%- nav('/portal', 'Mit netværk') %>
+    <%- nav('/portal/status', 'Status') %>
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
     <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
     <% if (can('director','sales','support')) { %>
     <%- nav('/dashboard', 'Overblik') %>
-    <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><% } %>
+    <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><%- nav('/status-posts', 'Statusbeskeder', locals.openStatus || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
     <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>

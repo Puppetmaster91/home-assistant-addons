@@ -2,6 +2,7 @@
 <div class="head"><div><h1><%= c.name %></h1><div class="small muted"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill">Uden SLA</span><% } %></div></div>
 <div><% if (aiFeature) { %><a class="btn" href="/portal/chat">💬 Få hjælp</a><% } %> <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a></div></div>
 
+<% statusPosts.forEach(p => { %><div class="flash <%= p.level === 'info' ? 'ok' : 'error' %>"><strong><%= p.title %></strong> · <%= p.stateLabel %><% if (p.updates[0]?.body) { %>: <%= p.updates[0].body.slice(0, 200) %><% } %> <a href="/portal/status">Se status</a></div><% }) %>
 <% if (grants.length) { %><div class="card access"><h2>Aktiv supportadgang til dit netværk</h2>
 <% grants.forEach(g => { %><div class="row" style="align-items:center"><div><strong><%= g.uname %></strong> har adgang indtil <%= fmtDate(g.expires_at) %><div class="small muted"><%= g.reason || '' %></div></div>
 <form class="shrink" method="post" action="/access/<%= g.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm bad">Luk adgangen</button></form></div><% }) %></div><% } %>

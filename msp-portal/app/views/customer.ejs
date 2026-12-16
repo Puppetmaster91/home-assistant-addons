@@ -33,6 +33,10 @@
 <div class="card"><h2>Oppetid, seneste 30 dage</h2><%- include('partials/spark', { daily }) %>
 <h3>Alarmer</h3><table><% alerts.slice(0,6).forEach(a => { %><tr><td class="small"><%= fmtDate(a.created_at) %></td><td class="small"><%= a.message %></td><td><span class="pill <%= a.resolved_at ? 'ok' : 'bad' %>"><%= a.resolved_at ? 'løst' : 'aktiv' %></span></td></tr><% }) %>
 <% if (!alerts.length) { %><tr><td class="muted">Ingen alarmer.</td></tr><% } %></table></div>
+<% if (can('director','support')) { %><div class="card" id="status-link"><h2>Statusside</h2><p class="small muted">Kunden ser sin status under Status i portalen. Et delt link giver adgang uden login, fx til kundens medarbejdere.</p>
+<% if (c.status_token) { const su = (settings.public_url || '').replace(/\/$/, '') + '/status/' + c.status_token; %><input readonly value="<%= su %>" onclick="this.select()"><p class="small"><a target="_blank" href="/status/<%= c.status_token %>">Åbn statussiden ↗</a></p><% } %>
+<form class="inline" method="post" action="/customers/<%= c.id %>/status-link"><%- include('partials/csrf') %><button class="btn sm sec"><%= c.status_token ? 'Lav nyt link' : 'Lav delt link' %></button></form>
+<% if (c.status_token) { %><form class="inline" method="post" action="/customers/<%= c.id %>/status-link"><%- include('partials/csrf') %><input type="hidden" name="off" value="1"><button class="btn sm sec">Slå linket fra</button></form><% } %></div><% } %>
 <div class="card"><h2>Kontakt</h2>
 <p><%= c.contact_name || '–' %><br><% if (c.email) { %><a href="mailto:<%= c.email %>"><%= c.email %></a><br><% } %><%= c.phone || '' %><br><span class="muted small">CVR <%= c.cvr || '–' %></span></p>
 <% if (can('director')) { %><p class="small">Pris: <strong><%= c.package === 'drift' ? kr(price) + ' / md.' : c.package === 'tm' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>

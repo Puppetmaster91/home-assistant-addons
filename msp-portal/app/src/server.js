@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
+require('./status');
 const unifi = require('./unifi');
 const U = require('./users');
 const shop = require('./shop');
@@ -84,6 +85,7 @@ app.use((req, res, next) => {
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
+    res.locals.openStatus = db.prepare('SELECT COUNT(*) n FROM status_posts WHERE resolved_at IS NULL').get().n;
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
     const c = hr.ctx();
     res.locals.isLeader = is(req.user, 'director', 'hr') || c.below(req.user.id).length > 0;
@@ -107,6 +109,7 @@ app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
+app.use(require('./routes/status'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
