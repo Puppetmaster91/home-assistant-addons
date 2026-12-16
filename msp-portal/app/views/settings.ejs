@@ -4,6 +4,7 @@
 <form class="card" method="post" action="/settings"><%- include('partials/csrf') %>
 <h2>Firma og priser (ekskl. moms)</h2>
 <label>Firmanavn</label><input name="company_name" value="<%= settings.company_name %>">
+<label>Standardsprog (hver bruger kan selv skifte nederst i menuen)</label><select name="default_lang" translate="no"><% Object.keys(LANGS).forEach(l => { %><option value="<%= l %>" <%= (settings.default_lang || 'da') === l ? 'selected' : '' %>><%= LANGS[l] %></option><% }) %></select>
 <label>Portalens offentlige adresse (bruges i links i mails og kalenderabonnementer)</label><input name="public_url" type="url" value="<%= settings.public_url || '' %>" placeholder="https://portal.dit-domæne.dk">
 <div class="row"><div><label>Drift lille / md.</label><input type="number" name="price_small" value="<%= settings.price_small %>"></div><div><label>Drift mellem / md.</label><input type="number" name="price_medium" value="<%= settings.price_medium %>"></div><div><label>Drift stor / md.</label><input type="number" name="price_large" value="<%= settings.price_large %>"></div></div>
 <div class="row"><div><label>Kr. pr. km / md.</label><input type="number" step="0.1" name="price_per_km" value="<%= settings.price_per_km %>"></div><div><label>Gratis km</label><input type="number" name="free_km" value="<%= settings.free_km %>"></div><div><label>Timepris</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>"></div></div>

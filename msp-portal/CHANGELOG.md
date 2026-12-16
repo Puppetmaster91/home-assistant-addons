@@ -1,3 +1,9 @@
+## 0.22.0
+- Sprogvalg: portalen kan nu vises på engelsk. Skift mellem DA og EN nederst i menuen, på login-siden og på den offentlige hjemmeside. Valget huskes på brugeren.
+- Standardsproget sættes under Indstillinger → Firma og priser.
+- Oversættelsen sker på vej ud af serveren ud fra en ordbog (app/src/i18n/en.txt), så nye tekster kan tilføjes dér uden at røre skabelonerne. Kunders og brugeres egne tekster oversættes ikke.
+- Mails, PDF-rapporter og iCal-feeds er stadig på dansk.
+
 ## 0.21.0
 - Zabbix: aktive problemer hentes via API'et (API-token, Zabbix 6.4 eller nyere, ældre værtsgrupper understøttes også) og bliver til alarmer og incidents på den rigtige kunde. Når Zabbix løser problemet, løses alarmen, og der skrives på sagen.
 - SolarWinds Orion: aktive alarmer hentes via SWIS REST API (port 17774) på samme måde.

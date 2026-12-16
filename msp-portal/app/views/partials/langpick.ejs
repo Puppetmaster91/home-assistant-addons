@@ -1,0 +1,1 @@
+<span class="langpick" translate="no"><% Object.keys(LANGS).forEach((l, i) => { %><%= i ? ' · ' : '' %><a href="?lang=<%= l %>" class="<%= lang === l ? 'on' : '' %>" title="<%= LANGS[l] %>"><%= l.toUpperCase() %></a><% }) %></span>

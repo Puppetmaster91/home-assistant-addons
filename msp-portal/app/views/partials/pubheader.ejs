@@ -1,4 +1,4 @@
 <header class="pubnav"><a class="brand" href="/"><% if (settings.site_logo) { %><img src="/site-media/<%= settings.site_logo %>" alt=""><% } else { %>⛭<% } %> <%= settings.company_name %></a>
 <input type="checkbox" id="pn-t" class="pn-t" aria-label="Menu"><label for="pn-t" class="pn-b" aria-hidden="true">☰</label>
 <nav><% siteNav.forEach(p => { %><a href="<%= p.is_home ? '/' : '/side/' + p.slug %>" class="<%= locals.pageId === p.id ? 'on' : '' %>"><%= p.nav_title || p.title %></a><% }) %>
-<% if (shopOn) { %><a href="/shop">Køb udstyr</a><% } %><% if (locals.user) { %><a class="btn" href="/"><%= user.role === 'customer' ? 'Mit netværk' : 'Til portalen' %></a><% } else { %><a class="btn" href="/login">Log ind</a><% } %></nav></header>
+<% if (shopOn) { %><a href="/shop">Køb udstyr</a><% } %><% if (locals.user) { %><a class="btn" href="/"><%= user.role === 'customer' ? 'Mit netværk' : 'Til portalen' %></a><% } else { %><a class="btn" href="/login">Log ind</a><% } %><%- include('langpick') %></nav></header>

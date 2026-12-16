@@ -49,6 +49,7 @@
     <a href="/profile" style="padding:0;display:block"><% if (user.initials) { %><span class="ini"><%= user.initials %></span> <% } %><%= user.name %></a>
     <div class="muted small"><%= user.roles?.length ? user.roles.map(r => r.name).join(', ') : ROLES[user.role] %><%= user.totp_enabled ? ' · 2FA' : '' %></div>
     <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Log ud</button></form>
+    <div class="small" style="margin-top:.35rem"><%- include('langpick') %></div>
   </div>
 </nav>
 <main class="main">

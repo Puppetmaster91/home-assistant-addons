@@ -103,6 +103,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Sprog (dansk/engelsk): ?lang=en skifter og huskes på brugeren
+app.use(require('./i18n').middleware(() => getSettings().default_lang, (id, l) => db.prepare('UPDATE users SET lang=? WHERE id=?').run(l, id)));
+
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));

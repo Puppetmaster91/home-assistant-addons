@@ -12,7 +12,7 @@ add('phone', 'TEXT'); add('title', 'TEXT'); add('initials', 'TEXT'); add('notes'
 add('start_date', 'TEXT'); add('end_date', 'TEXT'); add('ended_at', 'TEXT'); add('deleted_at', 'TEXT');
 add('cust_role', "TEXT DEFAULT 'user'"); add('failed_logins', 'INTEGER NOT NULL DEFAULT 0'); add('locked', 'INTEGER NOT NULL DEFAULT 0');
 add('must_change', 'INTEGER NOT NULL DEFAULT 0'); add('pw_set_at', 'TEXT'); add('last_login', 'TEXT'); add('last_ip', 'TEXT');
-add('updated_at', 'TEXT'); add('session_version', 'INTEGER NOT NULL DEFAULT 1');
+add('updated_at', 'TEXT'); add('lang', 'TEXT'); add('session_version', 'INTEGER NOT NULL DEFAULT 1');
 const acols = db.prepare('PRAGMA table_info(audit_log)').all().map((c) => c.name);
 if (!acols.includes('target_user_id')) db.exec('ALTER TABLE audit_log ADD COLUMN target_user_id INTEGER');
 db.exec(`
