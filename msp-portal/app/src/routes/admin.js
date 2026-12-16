@@ -396,7 +396,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requireRole('director'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -435,6 +435,14 @@ router.post('/settings/integrations/:k/test', requireRole('director'), async (re
     } else if (k === 'ai') {
       const answer = await require('../ai').reply([{ role: 'user', content: 'Svar kun med ordet OK.' }], null);
       flash(req, require('../ai').enabled() ? 'ok' : 'error', `Svar fra AI: ${answer.slice(0, 200)}`);
+    } else if (k === 'mail') {
+      const mail = require('../mail');
+      if (C.cfg('mail_enabled') !== '1') throw new Error('Slå e-mail til først.');
+      if (!C.cfg('smtp_host')) throw new Error('Der er ingen SMTP-server.');
+      await mail.testSmtp(req.user.email);
+      let msg = `SMTP virker. Der er sendt en testmail til ${req.user.email}.`;
+      if (C.cfg('imap_host')) { const st = await mail.testImap(); msg += ` IMAP virker: ${st.unseen ?? '?'} ulæste af ${st.messages ?? '?'} i indbakken.`; }
+      flash(req, 'ok', msg);
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);
@@ -445,6 +453,15 @@ router.post('/settings', requireRole('director'), (req, res) => {
   audit(req.user.id, 'settings.updated', null, null, req.ip);
   flash(req, 'ok', 'Indstillinger gemt.');
   res.redirect('/settings');
+});
+router.post('/settings/mail/poll', requireRole('director'), async (req, res) => {
+  const C = require('../config');
+  if (C.INTEG.mail) saveInteg(req, C.INTEG.mail);
+  const r = await require('../mail').poll({ force: true });
+  if (r.skipped) flash(req, 'error', 'E-mail er slået fra, eller der er ingen IMAP-server.');
+  else if (r.error) flash(req, 'error', 'IMAP fejlede: ' + r.error);
+  else flash(req, 'ok', `Hentet ${r.fetched} ny${r.fetched === 1 ? '' : 'e'} mail${r.fetched === 1 ? '' : 's'}. ${r.results.filter((x) => x.status === 'added').length} lagt i sager, ${r.results.filter((x) => x.status === 'created').length} nye sager.`);
+  res.redirect('/settings?edit=mail#integ-mail');
 });
 router.post('/settings/sync', requireRole('director'), async (req, res) => {
   try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }

@@ -4,6 +4,7 @@
 <form class="card" method="post" action="/settings"><%- include('partials/csrf') %>
 <h2>Firma og priser (ekskl. moms)</h2>
 <label>Firmanavn</label><input name="company_name" value="<%= settings.company_name %>">
+<label>Portalens offentlige adresse (bruges i links i mails)</label><input name="public_url" type="url" value="<%= settings.public_url || '' %>" placeholder="https://portal.dit-domæne.dk">
 <div class="row"><div><label>Drift lille / md.</label><input type="number" name="price_small" value="<%= settings.price_small %>"></div><div><label>Drift mellem / md.</label><input type="number" name="price_medium" value="<%= settings.price_medium %>"></div><div><label>Drift stor / md.</label><input type="number" name="price_large" value="<%= settings.price_large %>"></div></div>
 <div class="row"><div><label>Kr. pr. km / md.</label><input type="number" step="0.1" name="price_per_km" value="<%= settings.price_per_km %>"></div><div><label>Gratis km</label><input type="number" name="free_km" value="<%= settings.free_km %>"></div><div><label>Timepris</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>"></div></div>
 <p class="small muted">Drift-pris = grundpris for størrelse + (km − gratis km) × kr. pr. km. Kan overstyres pr. kunde.</p>
@@ -20,7 +21,8 @@
 <p><button class="btn">Gem</button></p></form>
 <div>
 <div class="card integ"><h2>Integrationer</h2>
-<% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_client_id') ? ['warn','gemt, ikke bygget'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'] }; %>
+<% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_client_id') ? ['warn','gemt, ikke bygget'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'],
+  mail: C.cfg('mail_enabled') !== '1' ? ['','slået fra'] : !C.cfg('smtp_host') ? ['warn','mangler SMTP'] : C.cfg('imap_host') ? ['ok','sender og modtager'] : ['ok','sender'] }; %>
 <% for (const [k, g] of Object.entries(C.INTEG)) { %>
 <details id="integ-<%= k %>"<%= open === k ? ' open' : '' %>><summary><span><strong><%= g.name %></strong> <span class="pill <%= st[k][0] %>"><%= st[k][1] %></span></span><span class="edit">Ret</span></summary>
 <form method="post" action="/settings/integrations/<%= k %>"><%- include('partials/csrf') %>
@@ -34,10 +36,13 @@
     <input id="i-<%= key %>" name="<%= key %>" type="<%= type %>" value="<%= src === 'portal' ? v : '' %>" placeholder="<%= src === 'portal' ? '' : v %>" autocomplete="off"><% } %>
 <% } %>
 <p class="row"><button class="btn shrink">Gem</button>
-<% if (['unifi','hook','ai'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (['unifi','hook','ai','mail'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (k === 'mail') { %><button class="btn sec shrink" formaction="/settings/mail/poll">Hent svar nu</button><% } %>
 <% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %></p>
 </form></details>
 <% } %>
+<% if (mailLog.length) { %><details><summary><span><strong>Mail-log</strong> <span class="small muted">seneste <%= mailLog.length %></span></span></summary><table class="small">
+<% mailLog.forEach(m => { %><tr><td class="nowrap"><%= fmtDate(m.ts) %></td><td><%= m.direction === 'out' ? '→' : '←' %> <%= m.addr %><div class="muted"><%= m.subject %></div></td><td><span class="pill <%= ['sent','added','created'].includes(m.status) ? 'ok' : ['failed','rejected'].includes(m.status) ? 'bad' : '' %>"><%= {sent:'sendt',failed:'fejlede',added:'lagt i sag',created:'ny sag',contact:'henvendelse',ignored:'ignoreret',rejected:'afvist'}[m.status] || m.status %></span><% if (m.error) { %><div class="muted"><%= m.error %></div><% } %><% if (m.ticket_id) { %> <a href="/tickets/<%= m.ticket_id %>">sag</a><% } %></td></tr><% }) %></table></details><% } %>
 <p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
 <div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
 <div class="card"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>

@@ -4,6 +4,8 @@ const { db, audit } = require('../db');
 const lib = require('../lib');
 const K = require('../cases');
 const { requireRole, requireLogin, flash } = require('../auth');
+const mail = () => require('../mail');
+const bg = (pr) => Promise.resolve(pr).catch((e) => console.error('Mail:', e.message)); // mails må aldrig blokere eller vælte en side
 
 const txt = (v, n = 20000) => (v == null || v === '' ? null : String(v).slice(0, n));
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
@@ -73,6 +75,13 @@ router.post('/tickets', requireLogin, (req, res) => {
     try { K.saveMaintenance({ customerId, ticketId: id, title: req.body.subject, startsLocal: req.body.planned_start, endsLocal: req.body.planned_end, deviceIds: req.body.pme_devices, userId: req.user.id }); }
     catch (e) { pmeErr = e.message; }
   }
+  if (isCust) {
+    bg(mail().notifyCustomer(id, `Tak, vi har modtaget din sag "${req.body.subject}" og vender tilbage hurtigst muligt.`));
+    bg(mail().notifyStaff(id, req.body.body || req.body.subject, req.user.name));
+  } else if (req.body.notify) {
+    const K2 = K.KINDS[kind];
+    bg(mail().notifyCustomer(id, `${req.body.body || ''}`.trim() || `Vi har oprettet ${K2.label.toLowerCase()} "${req.body.subject}".`, { intro: `Vi har oprettet en ${K2.label.toLowerCase()} hos jer: ${req.body.subject}` }));
+  }
   if (pmeErr) flash(req, 'error', `Sagen er oprettet, men vedligeholdsvinduet blev ikke: ${pmeErr}`);
   else flash(req, 'ok', `${K.KINDS[kind].label} ${K.KINDS[kind].prefix}-${id} er oprettet.`);
   res.redirect(isCust ? `/portal/tickets/${id}` : `/tickets/${id}`);
@@ -109,6 +118,8 @@ router.post('/tickets/:id/reply', requireLogin, (req, res) => {
   if (!t || !canSee(req.user, t) || !req.body.body) return res.status(403).end();
   const internal = req.user.role !== 'customer' && req.body.internal ? 1 : 0;
   sysMsg(t.id, req.user.id, req.body.body, internal);
+  if (req.user.role === 'customer') bg(mail().notifyStaff(t.id, req.body.body, req.user.name));
+  else if (!internal) bg(mail().notifyCustomer(t.id, req.body.body, { intro: `${req.user.name} har svaret:` }));
   if (req.user.role !== 'customer' && !internal && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
   if (req.user.role === 'customer' && t.status === 'waiting') db.prepare("UPDATE tickets SET status='open' WHERE id=?").run(t.id);
   res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
@@ -132,7 +143,13 @@ router.post('/tickets/:id/update', requireRole('director', 'support'), (req, res
   if (kind === 'incident') f.resolved_at = status === 'resolved' ? t.resolved_at || lib.sqlNow() : null;
   db.prepare(`UPDATE tickets SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: t.id });
   if (kind === 'incident' && status !== 'open' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
-  if (status !== t.status) sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}`, 1);
+  if (status !== t.status) {
+    sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}`, 1);
+    // Kunden får besked om de statusskift, der betyder noget for dem
+    const say = { resolved: 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.', waiting: 'Vi venter på svar fra jer for at komme videre. Svar gerne på denne mail.',
+      in_progress: kind === 'change' ? 'Vi går i gang med ændringen nu.' : null, completed: 'Ændringen er gennemført.', failed: 'Ændringen gik ikke som planlagt og er rullet tilbage. Vi vender tilbage med en ny plan.', done: 'Projektet er afsluttet. Tak for samarbejdet.' }[status];
+    if (say && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say, { intro: `Status: ${K.STATUS[kind][status]}` }));
+  }
   audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}`, req.ip);
   if (nowClosed && !wasClosed) db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE ticket_id=? AND status='active'").run(req.user.id, t.id);
   res.redirect(`/tickets/${t.id}`);
@@ -145,6 +162,12 @@ router.post('/tickets/:id/request-approval', requireRole('director', 'support'),
   db.prepare("UPDATE tickets SET status='awaiting_approval', approval=NULL, approved_at=NULL, approved_by=NULL, approved_name=NULL WHERE id=?").run(t.id);
   sysMsg(t.id, req.user.id, `Vi beder om jeres godkendelse af denne ændring${t.planned_start ? `, planlagt ${lib.fmtDate(t.planned_start)} til ${lib.fmtDate(t.planned_end)}` : ''}. Godkend eller afvis den her i portalen.`);
   audit(req.user.id, 'change.approval_requested', t.customer_id, K.ref(t), req.ip);
+  bg(mail().notifyCustomer(t.id, [
+    `Vi beder om jeres godkendelse af en ændring: ${t.subject}`,
+    t.planned_start ? `Hvornår: ${lib.fmtDate(t.planned_start)} til ${lib.fmtDate(t.planned_end)}` : '',
+    t.impact ? `Det mærker I: ${t.impact}` : '', `Risiko: ${(K.RISKS[t.risk] || '–').toLowerCase()}`,
+    'Godkend eller afvis ændringen i portalen (linket nedenfor). Svarer I på mailen, kommer svaret i sagen, men godkendelsen skal gives i portalen.',
+  ].filter(Boolean).join('\n\n')));
   flash(req, 'ok', 'Changen er sendt til godkendelse. Kunden kan godkende den i portalen.');
   res.redirect(`/tickets/${t.id}`);
 });
@@ -162,6 +185,7 @@ router.post('/tickets/:id/approve', requireLogin, (req, res) => {
     .run(ok ? 'approved' : 'rejected', ok ? 'approved' : 'rejected', isCust ? req.user.id : null, name, txt(req.body.note, 2000), t.id);
   sysMsg(t.id, req.user.id, `${ok ? 'Godkendt' : 'Afvist'} af ${name} (${how}).${req.body.note ? '\n' + req.body.note : ''}`);
   audit(req.user.id, ok ? 'change.approved' : 'change.rejected', t.customer_id, `${K.ref(t)} af ${name}`, req.ip);
+  if (isCust) bg(mail().notifyStaff(t.id, `Ændringen er ${ok ? 'godkendt' : 'afvist'}.${req.body.note ? '\n\n' + req.body.note : ''}`, name));
   flash(req, 'ok', ok ? 'Tak. Ændringen er godkendt.' : 'Ændringen er afvist.');
   res.redirect(isCust ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
 });

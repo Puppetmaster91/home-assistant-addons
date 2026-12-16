@@ -1,3 +1,11 @@
+## 0.8.0
+- E-mail via SMTP: kunden får mail, når I svarer i en sag, når status skifter (fx løst eller afventer kunde), og når en change skal godkendes. Interne noter sendes aldrig.
+- Svar på mails lander i den rigtige sag: portalen henter mails via IMAP og genkender sagen på mailens tråd eller på sagsnummeret i emnet, fx [INC-12]. Citeret tekst fjernes. En løst incident åbnes igen, når kunden svarer.
+- Kun afsendere, der hører til kunden, kan skrive i sagen. Autosvar og portalens egne mails ignoreres.
+- Ny mail fra en kendt kunde bliver en ny incident. Mail fra ukendte afsendere havner under Henvendelser.
+- Den ansvarlige (eller direktøren) får mail, når kunden svarer.
+- Opsætning under Indstillinger → Integrationer → E-mail med test af forbindelsen, "Hent svar nu" og en mail-log. Ny indstilling: portalens offentlige adresse til links i mails.
+
 ## 0.7.0
 - Supportsager er nu "Sager" med tre typer: incident, change og projekt. Fælles liste med faner, søgning (fx CHG-12), filtre og "+ Incident", "+ Change" og "+ Projekt".
 - Change: type (standard, normal, akut), risiko, servicevindue, påvirkning, plan og rollback. Kunden godkender eller afviser i portalen, eller du registrerer en godkendelse givet på telefon eller mail. En change kan ikke sættes i gang uden godkendelse.

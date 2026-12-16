@@ -55,7 +55,7 @@ app.use((req, res, next) => {
   // Sessionen gælder kun, hvis brugeren stadig må logge ind og ikke er logget ud overalt
   const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
   req.user = valid && req.session.twofaOk ? u : null;
-  Object.assign(res.locals, lib, { CASES: require('./cases'),
+  Object.assign(res.locals, lib, { CASES: require('./cases'), mailOn: require('./mail').on(),
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => req.user && roles.includes(req.user.role),
@@ -100,6 +100,7 @@ async function tick() {
   lib.expireGrants();
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }
   require('./mtr').tick().catch((e) => console.error('MTR-fejl:', e.message)); // kører for sig selv
+  require('./mail').poll().catch((e) => console.error('Mail-fejl:', e.message));
   const every = Math.max(1, Number(cfg('sync_interval_minutes')) || 5) * 60e3;
   if (Date.now() - lastSync < every) return;
   lastSync = Date.now();

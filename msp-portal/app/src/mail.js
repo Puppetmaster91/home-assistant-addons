@@ -1,0 +1,236 @@
+// E-mail: SMTP sender mails fra sager, IMAP henter svar og lægger dem i den rigtige sag.
+// En sag genkendes på Message-ID (In-Reply-To/References) og ellers på [INC-12] i emnet.
+const crypto = require('crypto');
+const { db, audit, getSettings } = require('./db');
+const { cfg } = require('./config');
+
+db.exec(`CREATE TABLE IF NOT EXISTS mail_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT DEFAULT (datetime('now')), direction TEXT NOT NULL,   -- out | in
+  ticket_id INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
+  message_id TEXT, addr TEXT, subject TEXT, status TEXT, error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mail_msgid ON mail_log(message_id);`);
+db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('public_url','')").run();
+{
+  const tc = db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name);
+  if (!tc.includes('notify_email')) db.exec('ALTER TABLE tickets ADD COLUMN notify_email TEXT');
+  const mc = db.prepare('PRAGMA table_info(ticket_messages)').all().map((c) => c.name);
+  if (!mc.includes('via')) db.exec('ALTER TABLE ticket_messages ADD COLUMN via TEXT');
+}
+
+const on = () => cfg('mail_enabled') === '1' && !!cfg('smtp_host');
+const K = () => require('./cases');
+const fromAddr = () => {
+  const f = cfg('mail_from') || cfg('smtp_user') || '';
+  return /<([^>]+)>/.exec(f)?.[1] || f;
+};
+const domain = () => (fromAddr().split('@')[1] || 'msp-portal.local').toLowerCase();
+const baseUrl = () => (getSettings().public_url || process.env.PUBLIC_URL || '').replace(/\/$/, '');
+
+let transport = null, transportKey = '';
+function smtp() {
+  const port = Number(cfg('smtp_port')) || 587;
+  const key = [cfg('smtp_host'), port, cfg('smtp_user'), cfg('smtp_pass')].join('|');
+  if (!transport || key !== transportKey) {
+    transport = require('nodemailer').createTransport({
+      host: cfg('smtp_host'), port, secure: port === 465, requireTLS: port === 587,
+      auth: cfg('smtp_user') ? { user: cfg('smtp_user'), pass: cfg('smtp_pass') } : undefined,
+      connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+    });
+    transportKey = key;
+  }
+  return transport;
+}
+
+async function send({ to, subject, text, ticketId = null, inReplyTo = null, references = [] }) {
+  const list = [...new Set([].concat(to).filter(Boolean).map((x) => String(x).trim().toLowerCase()))];
+  if (!on() || !list.length) return null;
+  const messageId = `<${ticketId ? 't' + ticketId + '.' : ''}${crypto.randomBytes(8).toString('hex')}@${domain()}>`;
+  try {
+    await smtp().sendMail({
+      from: cfg('mail_from') || cfg('smtp_user'), to: list.join(', '), subject, text, messageId,
+      inReplyTo: inReplyTo || undefined, references: references.length ? references : undefined,
+      headers: { 'Auto-Submitted': 'auto-generated', 'X-MSP-Ticket': ticketId ? String(ticketId) : undefined },
+    });
+    db.prepare("INSERT INTO mail_log(direction,ticket_id,message_id,addr,subject,status) VALUES ('out',?,?,?,?, 'sent')").run(ticketId, messageId, list.join(', '), subject);
+    return messageId;
+  } catch (e) {
+    db.prepare("INSERT INTO mail_log(direction,ticket_id,message_id,addr,subject,status,error) VALUES ('out',?,?,?,?, 'failed',?)").run(ticketId, messageId, list.join(', '), subject, e.message.slice(0, 300));
+    console.error('Mail fejlede:', e.message);
+    return null;
+  }
+}
+
+// ---------- Mails fra sager ----------
+// Modtagere hos kunden: den der oprettede sagen (hvis det er en kundebruger) og kundens kontakt-e-mail
+function customerRecipients(t) {
+  const out = [];
+  const creator = t.created_by && db.prepare("SELECT email, role, active, deleted_at FROM users WHERE id=?").get(t.created_by);
+  if (creator && creator.role === 'customer' && creator.active && !creator.deleted_at) out.push(creator.email);
+  const c = db.prepare('SELECT email FROM customers WHERE id=?').get(t.customer_id);
+  if (c?.email) out.push(c.email);
+  if (t.notify_email) out.push(...String(t.notify_email).split(/[,;\s]+/));
+  return out.filter((x) => /@/.test(x));
+}
+function threadRefs(ticketId) {
+  const ids = db.prepare("SELECT message_id FROM mail_log WHERE ticket_id=? AND message_id IS NOT NULL ORDER BY id").all(ticketId).map((r) => r.message_id);
+  return { last: ids[ids.length - 1] || null, refs: ids.slice(-10) };
+}
+const subjectFor = (t) => `[${K().ref(t)}] ${t.subject}`;
+function footer(t, forCustomer = true) {
+  const url = baseUrl();
+  const link = url ? `${url}${forCustomer ? '/portal/tickets/' : '/tickets/'}${t.id}` : '';
+  return `\n\n--\n${forCustomer ? 'Svar på denne mail for at skrive i sagen. Lad sagsnummeret i emnet stå.' : 'Sagen i portalen:'}${link ? '\n' + link : ''}\n${getSettings().company_name || ''}`;
+}
+
+async function notifyCustomer(ticketId, body, { intro = '' } = {}) {
+  const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
+  if (!t || !on()) return null;
+  const r = threadRefs(t.id);
+  return send({ to: customerRecipients(t), subject: subjectFor(t), text: `${intro ? intro + '\n\n' : ''}${body}${footer(t)}`, ticketId: t.id, inReplyTo: r.last, references: r.refs });
+}
+async function notifyStaff(ticketId, body, who) {
+  if (!on() || cfg('mail_notify_staff') === '0') return null;
+  const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
+  if (!t) return null;
+  const to = t.assigned_to ? db.prepare('SELECT email FROM users WHERE id=? AND active=1').all(t.assigned_to)
+    : db.prepare("SELECT email FROM users WHERE role='director' AND active=1 AND deleted_at IS NULL").all();
+  const c = db.prepare('SELECT name FROM customers WHERE id=?').get(t.customer_id);
+  return send({ to: to.map((u) => u.email), subject: `${subjectFor(t)} · svar fra ${c?.name || 'kunden'}`, text: `${who} skrev:\n\n${body}${footer(t, false)}`, ticketId: null });
+}
+
+// ---------- Indgående mail ----------
+// Fjerner citeret tekst ("Den ... skrev:", "On ... wrote:", "> ...", Outlook-hoveder)
+function stripQuoted(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  const out = [];
+  for (const l of lines) {
+    if (/^\s*(Den|On|Le|Am|El)\s.+\b(skrev|wrote|a écrit|schrieb|escribió)\b.*:\s*$/i.test(l)) break;
+    if (/^\s*-{2,}\s*(Original Message|Oprindelig meddelelse|Videresendt|Forwarded)/i.test(l)) break;
+    if (/^\s*(Fra|From)\s*:\s.+/i.test(l) && out.length) break; // Outlook-citat
+    if (/^\s*_{10,}\s*$/.test(l)) break;
+    if (/^\s*>/.test(l)) continue;
+    out.push(l);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const isAuto = (h) => {
+  const as = String(h.get('auto-submitted') || '').toLowerCase();
+  const prec = String(h.get('precedence') || '').toLowerCase();
+  return (as && as !== 'no') || ['bulk', 'junk', 'list', 'auto_reply'].includes(prec) || h.has('x-autoreply') || h.has('x-autorespond') || h.has('list-id');
+};
+
+function findTicket(parsed) {
+  const ids = [].concat(parsed.inReplyTo || [], parsed.references || []).join(' ').match(/<[^>]+>/g) || [];
+  for (const id of ids.reverse()) {
+    const r = db.prepare("SELECT ticket_id FROM mail_log WHERE message_id=? AND ticket_id IS NOT NULL").get(id);
+    if (r) return r.ticket_id;
+    const m = /^<t(\d+)\.[a-f0-9]+@/.exec(id);
+    if (m) return Number(m[1]);
+  }
+  const m = /\[(INC|CHG|PRJ)-(\d+)\]/i.exec(parsed.subject || '');
+  return m ? Number(m[2]) : null;
+}
+
+// Behandler én rå mail. Returnerer hvad der skete (til log og test).
+async function processInbound(raw) {
+  const { simpleParser } = require('mailparser');
+  const p = await simpleParser(raw);
+  const from = (p.from?.value?.[0]?.address || '').toLowerCase();
+  const name = p.from?.value?.[0]?.name || from;
+  const msgId = p.messageId || null;
+  const log = (status, ticketId = null, error = null) => db.prepare("INSERT INTO mail_log(direction,ticket_id,message_id,addr,subject,status,error) VALUES ('in',?,?,?,?,?,?)").run(ticketId, msgId, from, (p.subject || '').slice(0, 200), status, error);
+  if (!from) { log('ignored', null, 'ingen afsender'); return { status: 'ignored' }; }
+  if (msgId && db.prepare("SELECT 1 FROM mail_log WHERE direction='in' AND message_id=?").get(msgId)) return { status: 'duplicate' };
+  if (from === fromAddr().toLowerCase() || isAuto(p.headers)) { log('ignored', null, 'autosvar eller egen mail'); return { status: 'ignored' }; }
+
+  const body = stripQuoted(p.text || (p.html ? p.html.replace(/<[^>]+>/g, ' ') : '')).slice(0, 20000) || '(tom besked)';
+  const att = (p.attachments || []).filter((a) => a.contentDisposition === 'attachment').map((a) => a.filename).filter(Boolean);
+  const note = att.length ? `\n\n[Vedhæftet i mailen, ikke gemt i portalen: ${att.join(', ')}]` : '';
+  const user = db.prepare('SELECT * FROM users WHERE lower(email)=? AND deleted_at IS NULL').get(from);
+  const cust = user?.customer_id ? db.prepare('SELECT * FROM customers WHERE id=?').get(user.customer_id) : db.prepare('SELECT * FROM customers WHERE lower(email)=?').get(from);
+
+  const tid = findTicket(p);
+  const t = tid && db.prepare('SELECT * FROM tickets WHERE id=?').get(tid);
+  if (t) {
+    // Kun afsendere, der hører til kunden (eller medarbejdere), må skrive i sagen
+    const staff = user && user.role !== 'customer';
+    const belongs = staff || (user && user.customer_id === t.customer_id) || (cust && cust.id === t.customer_id) || customerRecipients(t).includes(from);
+    if (!belongs) { log('rejected', t.id, 'afsenderen hører ikke til kunden'); return { status: 'rejected', ticketId: t.id }; }
+    db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + body + note);
+    const reopen = K().isClosed(t) && t.kind === 'incident';
+    if (!staff && (t.status === 'waiting' || reopen)) db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL WHERE id=?").run(t.id);
+    if (staff && t.kind === 'incident' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
+    audit(user?.id || null, 'mail.received', t.customer_id, `${K().ref(t)} fra ${from}`);
+    log('added', t.id);
+    if (!staff) notifyStaff(t.id, body, name).catch(() => {});
+    return { status: 'added', ticketId: t.id, reopened: reopen };
+  }
+  if (cust) {
+    // Ny mail fra en kendt kunde: ny incident
+    const { createTicket } = require('./routes/tickets');
+    const id = createTicket({ customerId: cust.id, subject: (p.subject || 'Mail fra kunden').replace(/^(re|sv|fw|fwd|vs)\s*:\s*/i, '').slice(0, 200), body: (user ? '' : `${name} <${from}> skrev:\n`) + body + note, priority: 'normal', userId: user?.id || null, source: 'email' });
+    db.prepare("UPDATE ticket_messages SET via='email' WHERE ticket_id=?").run(id);
+    if (!user) db.prepare('UPDATE tickets SET notify_email=? WHERE id=?').run(from, id);
+    log('created', id);
+    notifyCustomer(id, `Tak for din henvendelse. Vi har oprettet sagen og vender tilbage hurtigst muligt.`).catch(() => {});
+    notifyStaff(id, body, name).catch(() => {});
+    return { status: 'created', ticketId: id };
+  }
+  // Ukendt afsender: lægges under Henvendelser
+  db.prepare('INSERT INTO contact_requests(name,email,message) VALUES (?,?,?)').run(name.slice(0, 120), from, `${p.subject ? 'Emne: ' + p.subject + '\n\n' : ''}${body}${note}`);
+  log('contact');
+  return { status: 'contact' };
+}
+
+// ---------- IMAP ----------
+let polling = false, lastPoll = 0, lastError = null;
+async function poll({ force = false } = {}) {
+  if (!on() || !cfg('imap_host') || polling) return { skipped: true };
+  const every = Math.max(1, Number(cfg('imap_poll_minutes')) || 2) * 60e3;
+  if (!force && Date.now() - lastPoll < every) return { skipped: true };
+  polling = true; lastPoll = Date.now();
+  const { ImapFlow } = require('imapflow');
+  const port = Number(cfg('imap_port')) || 993;
+  const client = new ImapFlow({ host: cfg('imap_host'), port, secure: port === 993, logger: false,
+    auth: { user: cfg('imap_user') || cfg('smtp_user'), pass: cfg('imap_pass') || cfg('smtp_pass') }, socketTimeout: 60000 });
+  const res = { fetched: 0, results: [] };
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock('INBOX');
+    try {
+      const uids = (await client.search({ seen: false }, { uid: true })) || [];
+      for (const uid of uids.slice(0, 50)) {
+        const m = await client.fetchOne(String(uid), { source: true }, { uid: true });
+        if (!m?.source) continue;
+        res.fetched++;
+        try { res.results.push(await processInbound(m.source)); } catch (e) { res.results.push({ status: 'error', error: e.message }); console.error('Indgående mail fejlede:', e.message); }
+        await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+      }
+    } finally { lock.release(); }
+    await client.logout();
+    lastError = null;
+  } catch (e) {
+    lastError = e.message; res.error = e.message;
+    try { client.close(); } catch {}
+  } finally { polling = false; }
+  return res;
+}
+
+async function testSmtp(to) {
+  await smtp().verify();
+  const id = await send({ to, subject: `Testmail fra ${getSettings().company_name}`, text: 'Hvis du kan læse denne mail, virker SMTP-opsætningen i MSP-portalen.' });
+  if (!id) throw new Error('Mailen blev ikke sendt. Se mailloggen.');
+}
+async function testImap() {
+  const { ImapFlow } = require('imapflow');
+  const port = Number(cfg('imap_port')) || 993;
+  const client = new ImapFlow({ host: cfg('imap_host'), port, secure: port === 993, logger: false, auth: { user: cfg('imap_user') || cfg('smtp_user'), pass: cfg('imap_pass') || cfg('smtp_pass') } });
+  await client.connect();
+  const st = await client.status('INBOX', { messages: true, unseen: true });
+  await client.logout();
+  return st;
+}
+
+module.exports = { on, send, notifyCustomer, notifyStaff, processInbound, poll, testSmtp, testImap, stripQuoted, lastError: () => lastError };
