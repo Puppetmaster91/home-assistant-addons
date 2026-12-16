@@ -118,7 +118,7 @@ router.get('/users/:id', requireRole('director', 'support'), loadTarget, (req, r
   const prevIni = staff ? db.prepare('SELECT ini FROM initials_registry WHERE user_id=? AND ini != ?').all(u.id, u.initials || '').map((x) => x.ini) : [];
   const extra = tab === 'teknisk' && staff ? {
     grants: db.prepare("SELECT COUNT(*) n FROM access_grants WHERE support_user_id=? AND status='active'").get(u.id).n,
-    tickets: db.prepare("SELECT COUNT(*) n FROM tickets WHERE assigned_to=? AND status!='resolved'").get(u.id).n,
+    tickets: db.prepare("SELECT COUNT(*) n FROM tickets WHERE assigned_to=? AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").get(u.id).n,
   } : {};
   res.render('user', { title: u.name, u, staff, tab, docs, events, prevIni, extra, customers: customers(), U });
 });

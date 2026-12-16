@@ -16,6 +16,8 @@
    const tabs = { overview: 'Overblik', devices: 'Netværk (' + netDevices.length + ')' };
    if (protDevices.length) tabs.cctv = 'Overvågning (' + cams.length + ')';
    if (can('director','support')) tabs.net = 'Internet';
+   const activeMaint = maint.filter(m => CASES.maintState(m)[1] !== 'afsluttet');
+   if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti & service', docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer'; %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
@@ -25,7 +27,7 @@
   <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= st.online %>/<%= st.total %></div><div class="l">Enheder online<% if (cams.length) { %> · heraf <a href="?tab=cctv"><%= cams.filter(d => d.status === 'online').length %>/<%= cams.length %> kameraer</a><% } %></div></div>
   <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage</div></div>
   <div class="card stat"><div class="n"><%= up7 != null ? up7.toFixed(2) : '–' %> %</div><div class="l">Oppetid 7 dage</div></div>
-  <div class="card stat"><div class="n"><%= tickets.filter(t => t.status !== 'resolved').length %></div><div class="l">Åbne sager</div></div>
+  <div class="card stat"><div class="n"><%= tickets.filter(t => !CASES.isClosed(t)).length %></div><div class="l">Åbne sager</div></div>
 </div>
 <div class="grid g2">
 <div class="card"><h2>Oppetid, seneste 30 dage</h2><%- include('partials/spark', { daily }) %>
@@ -46,12 +48,16 @@
 <% if (tab === 'devices') { %>
 <div class="tbar"><span class="small muted"><%= c.vendor === 'unifi' ? (c.unifi_host_id ? 'Hentes fra UniFi Site Manager' : 'Ikke knyttet til et UniFi-site endnu') : '' %></span>
 <div class="acts"><% if (c.vendor === 'unifi' && !c.unifi_host_id && can('director','support')) { %><a class="btn" href="/sites?f=free">Knyt til UniFi-site</a><% } %>
+<% if (can('director','support')) { %><button class="btn sec" form="pmepick-net">Sæt valgte i PME</button><% } %>
 <% if (c.vendor === 'unifi' && c.unifi_host_id && can('director','support')) { %><a class="btn sec" href="/sites/<%= c.ukey_mode === 'fabric' ? 'c' + c.id : 'g' %>/<%= encodeURIComponent(c.unifi_host_id) %><%= c.unifi_site_id ? '?site=' + encodeURIComponent(c.unifi_site_id) : '' %>">Live-visning af sitet</a><% } %></div></div>
 <div class="card">
 <% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
-<table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
+<% const pmeOk = can('director','support'); %>
+<form id="pmepick-net" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="devices"></form>
+<table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
 <% netDevices.forEach(d => { %><tr>
-<td><strong><%= d.name %></strong></td><td><%= d.model %></td><td class="small"><%= d.type %></td>
+<% if (pmeOk) { %><td><input type="checkbox" form="pmepick-net" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
+<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %></td><td><%= d.model %></td><td class="small"><%= d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
@@ -78,10 +84,12 @@
 </div>
 <p class="small muted">Stillbilleder hentes først, når du klikker, og hver visning logges i kundens adgangslog, som kunden selv kan se.</p>
 <% } %>
-<div class="card"><h2>Protect-enheder</h2>
-<table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
+<div class="card"><div class="tbar"><h2>Protect-enheder</h2><% if (can('director','support')) { %><button class="btn sec" form="pmepick-prot">Sæt valgte i PME</button><% } %></div>
+<form id="pmepick-prot" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="cctv"></form>
+<table><tr><% if (can('director','support')) { %><th style="width:1.5rem"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
 <% protDevices.forEach(d => { %><tr>
-<td><strong><%= d.name %></strong></td><td><%= d.model %></td><td class="small"><%= PROTECT_TYPES[d.type] || d.type %></td>
+<% if (can('director','support')) { %><td><input type="checkbox" form="pmepick-prot" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
+<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %></td><td><%= d.model %></td><td class="small"><%= PROTECT_TYPES[d.type] || d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
@@ -132,22 +140,35 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <% } %>
 
 <% if (tab === 'tickets') { %>
-<div class="tbar"><h2>Sager</h2><% if (can('director','support')) { %><div class="acts"><button class="btn" data-open="new-ticket">+ Ny sag</button></div><% } %></div>
-<% if (can('director','support')) { %><div class="card formcard" id="new-ticket" hidden><h2>Ny sag</h2>
-<form method="post" action="/tickets"><%- include('partials/csrf') %><input type="hidden" name="customer_id" value="<%= c.id %>">
-<label>Emne</label><input name="subject" required><label>Beskrivelse</label><textarea name="body"></textarea>
-<label>Prioritet</label><select name="priority"><% for (const [k,v] of Object.entries(PRIORITIES)) { %><option value="<%= k %>" <%= k==='normal'?'selected':'' %>><%= v %></option><% } %></select>
-<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div><% } %>
-<div class="card"><table><tr><th>Sag</th><th>Prioritet</th><th>Status</th><th>SLA</th><th>Oprettet</th></tr>
-<% tickets.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= PRIORITIES[t.priority] %></td><td><%= TICKET_STATUS[t.status] %></td><td><span class="pill <%= t.sla %>"><%= t.sla %></span></td><td class="small"><%= fmtDate(t.created_at) %></td></tr><% }) %>
+<div class="tbar"><h2>Sager</h2><% if (can('director','support')) { %><div class="acts"><button class="btn sec" data-open="new-case" data-newkind="project">+ Projekt</button><button class="btn sec" data-open="new-case" data-newkind="change">+ Change</button><button class="btn" data-open="new-case" data-newkind="incident">+ Incident</button></div><% } %></div>
+<% if (can('director','support')) { %><%- include('partials/caseform', { cid: c.id, devices }) %><% } %>
+<div class="card"><table><tr><th>Sag</th><th>Status</th><th>Detaljer</th><th>Oprettet</th></tr>
+<% tickets.forEach(t => { const k = CASES.kindOf(t); %><tr><td><span class="pill k-<%= k %>"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a></td>
+<td><span class="pill <%= CASES.statusPill(t.status) %>"><%= CASES.statusLabel(t) %></span></td>
+<td class="small"><% if (k === 'incident') { %><%= PRIORITIES[t.priority] %> · <span class="pill <%= t.sla %>">SLA <%= t.sla %></span><% } else if (k === 'change') { %><%= t.planned_start ? fmtDate(t.planned_start) : 'intet vindue' %><% } else { %><%= t.due_date ? 'deadline ' + t.due_date : '' %><% } %></td>
+<td class="small"><%= fmtDate(t.created_at) %></td></tr><% }) %>
 <% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table></div>
+<% } %>
+
+<% if (tab === 'maint') { %>
+<div class="tbar"><span class="small muted">Udfald i et vedligeholdsvindue (PME) tæller ikke i oppetiden, og der sendes ingen alarmer.</span><div class="acts"><button class="btn" data-open="pme-new">+ Planlagt vedligehold</button></div></div>
+<%- include('partials/pmeform', { cid: c.id, devices, back: '/customers/' + c.id + '?tab=maint', preselect: [].concat(query.d || []), open: !!query.pme }) %>
+<div class="card"><table><tr><th>Vindue</th><th>Status</th><th>Udstyr</th><th>Sag</th><th></th></tr>
+<% maint.forEach(m => { const ms = CASES.maintState(m); const ids = m.device_ids ? m.device_ids.split(',').filter(Boolean).map(Number) : null; %><tr>
+<td><strong><%= m.title %></strong><div class="small muted"><%= fmtDate(m.starts_at) %> → <%= fmtDate(m.ends_at) %><%= m.uname ? ' · ' + m.uname : '' %></div></td>
+<td><span class="pill <%= ms[0] %>"><%= ms[1] %></span></td>
+<td class="small"><%= ids ? devices.filter(d => ids.includes(d.id)).map(d => d.name).join(', ') : 'Alt udstyr' %></td>
+<td class="small"><% if (m.ticket_id) { %><a href="/tickets/<%= m.ticket_id %>"><%= CASES.ref({ id: m.ticket_id, kind: m.tkind }) %></a><% } %></td>
+<td class="right nowrap"><% if (ms[1] === 'i gang') { %><form class="inline" method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/customers/<%= c.id %>?tab=maint"><button class="btn sm">Afslut nu</button></form><% } %>
+<form class="inline" method="post" action="/maintenance/<%= m.id %>/delete" onsubmit="return confirm('Slet vinduet? Udfald i perioden kommer til at tælle i oppetiden igen.')"><%- include('partials/csrf') %><input type="hidden" name="back" value="/customers/<%= c.id %>?tab=maint"><button class="btn sm sec">Slet</button></form></td></tr><% }) %>
+<% if (!maint.length) { %><tr><td colspan="5" class="muted">Intet planlagt vedligehold.</td></tr><% } %></table></div>
 <% } %>
 
 <% if (tab === 'access') { %>
 <div class="grid g2">
 <div class="card"><h2>Midlertidig netværksadgang</h2>
 <p class="small muted">Direktøren har altid adgang. Supportere får et tidsbegrænset adgangsvindue, når kunden har en åben sag. Alt logges, og kunden kan se og lukke adgangen fra sin portal.</p>
-<% const openT = tickets.filter(t => t.status !== 'resolved'); %>
+<% const openT = tickets.filter(t => !CASES.isClosed(t)); %>
 <% if (can('support') && !myGrant) { %>
   <% if (!openT.length) { %><p class="flash error small">Kunden har ingen åbne sager, så du kan ikke få adgang. Opret en sag under "Sager", hvis kunden har bedt om hjælp.</p><% } else { %>
   <form method="post" action="/customers/<%= c.id %>/access"><%- include('partials/csrf') %>

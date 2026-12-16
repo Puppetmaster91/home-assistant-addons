@@ -8,10 +8,11 @@
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
     <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
-    <%- nav('/dashboard', 'Overblik', locals.openAlerts || '') %>
+    <%- nav('/dashboard', 'Overblik') %>
+    <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
-    <% if (can('director','support')) { %><%- nav('/tickets', 'Supportsager') %><% } %>
+    <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><% } %>
     <% if (can('director','sales')) { %>
       <div class="sec">Salg</div>
       <%- nav('/quotes', 'Tilbud') %>

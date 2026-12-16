@@ -1,73 +1,227 @@
+// Sager: incident, change og projekt i ét system. URL'erne er stadig /tickets.
 const router = require('express').Router();
-const { db, audit, getSettings } = require('../db');
+const { db, audit } = require('../db');
 const lib = require('../lib');
+const K = require('../cases');
 const { requireRole, requireLogin, flash } = require('../auth');
 
-function createTicket({ customerId, subject, body, priority, userId, source }) {
+const txt = (v, n = 20000) => (v == null || v === '' ? null : String(v).slice(0, n));
+const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const sysMsg = (id, userId, body, internal = 0) => db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,?)').run(id, userId, body, internal);
+
+function kindFields(kind, b) {
+  if (kind === 'change') return {
+    change_type: K.CHANGE_TYPES[b.change_type] ? b.change_type : 'normal', risk: K.RISKS[b.risk] ? b.risk : 'low',
+    impact: txt(b.impact), plan: txt(b.plan), rollback: txt(b.rollback),
+    planned_start: K.toIso(b.planned_start), planned_end: K.toIso(b.planned_end),
+    needs_approval: b.change_type === 'standard' ? 0 : b.needs_approval ? 1 : 0,
+  };
+  if (kind === 'project') return { start_date: txt(b.start_date, 10), due_date: txt(b.due_date, 10), budget_hours: num(b.budget_hours), budget_amount: num(b.budget_amount) };
+  return {};
+}
+
+function createTicket({ customerId, subject, body, priority, userId, source, kind = 'incident', fields = {}, relatedId = null }) {
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(customerId);
-  const sla = lib.slaFor(c.package);
-  const mult = priority === 'critical' ? 0.25 : priority === 'high' ? 0.5 : 1;
-  const id = db.prepare('INSERT INTO tickets(customer_id,subject,priority,created_by,source,response_due,resolve_due) VALUES (?,?,?,?,?,?,?)')
-    .run(customerId, subject, lib.PRIORITIES[priority] ? priority : 'normal', userId, source || 'portal', lib.sqlNow(sla.response * mult), lib.sqlNow(sla.resolve * mult)).lastInsertRowid;
-  if (body) db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body) VALUES (?,?,?)').run(id, userId, body);
-  audit(userId, 'ticket.created', customerId, `#${id} ${subject}`);
+  if (!K.KINDS[kind]) kind = 'incident';
+  let due = { response_due: null, resolve_due: null };
+  if (kind === 'incident') {
+    const sla = lib.slaFor(c.package);
+    const mult = priority === 'critical' ? 0.25 : priority === 'high' ? 0.5 : 1;
+    due = { response_due: lib.sqlNow(sla.response * mult), resolve_due: lib.sqlNow(sla.resolve * mult) };
+  }
+  const row = { customer_id: customerId, subject, priority: lib.PRIORITIES[priority] ? priority : 'normal', created_by: userId, source: source || 'portal',
+    kind, status: K.FIRST[kind], related_id: relatedId, ...due, ...fields };
+  const cols = Object.keys(row);
+  const id = db.prepare(`INSERT INTO tickets(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(row).lastInsertRowid;
+  if (body) sysMsg(id, userId, body);
+  audit(userId, `${kind}.created`, customerId, `${K.KINDS[kind].prefix}-${id} ${subject}`);
   return id;
 }
 
 function canSee(user, t) {
   return user.role === 'director' || user.role === 'support' || (user.role === 'customer' && user.customer_id === t.customer_id);
 }
+const getT = (id) => db.prepare('SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id=?').get(id);
 
+// ---------- Liste ----------
 router.get('/tickets', requireRole('director', 'support'), (req, res) => {
-  const status = req.query.status || 'active';
-  const where = status === 'active' ? "t.status!='resolved'" : status === 'all' ? '1=1' : 't.status=@status';
-  const mine = req.query.mine ? ' AND t.assigned_to=@uid' : '';
-  const tickets = db.prepare(`SELECT t.*, c.name cname, c.package, u.name aname FROM tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=t.assigned_to WHERE ${where}${mine} ORDER BY CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.created_at`)
-    .all({ status, uid: req.user.id }).map((t) => ({ ...t, sla: lib.slaState(t) }));
-  res.render('tickets', { title: 'Supportsager', tickets, status, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
+  const kind = K.KINDS[req.query.kind] ? req.query.kind : '';
+  const status = ['active', 'closed', 'all'].includes(req.query.status) ? req.query.status : 'active';
+  const w = ['1=1'];
+  if (kind) w.push('t.kind=@kind');
+  if (status === 'active') w.push(`t.status NOT IN ${K.closedSql}`);
+  if (status === 'closed') w.push(`t.status IN ${K.closedSql}`);
+  if (req.query.mine) w.push('t.assigned_to=@uid');
+  if (req.query.q) w.push("(t.subject LIKE @q OR c.name LIKE @q OR CAST(t.id AS TEXT)=@qid)");
+  const tickets = db.prepare(`SELECT t.*, c.name cname, c.package, u.name aname FROM tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=t.assigned_to
+    WHERE ${w.join(' AND ')} ORDER BY CASE WHEN t.status IN ${K.closedSql} THEN 1 ELSE 0 END, CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, COALESCE(t.planned_start, t.due_date, t.created_at)`)
+    .all({ kind, uid: req.user.id, q: `%${req.query.q || ''}%`, qid: String(req.query.q || '').replace(/^\D+-?/, '') })
+    .map((t) => ({ ...t, sla: lib.slaState(t), ps: t.kind === 'project' ? K.projectStats(t) : null }));
+  const counts = Object.fromEntries(Object.keys(K.KINDS).map((k) => [k, db.prepare(`SELECT COUNT(*) n FROM tickets WHERE kind=? AND status NOT IN ${K.closedSql}`).get(k).n]));
+  res.render('tickets', { title: 'Sager', tickets, kind, status, counts, f: { q: req.query.q || '', mine: !!req.query.mine }, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
 });
 
+// ---------- Opret ----------
 router.post('/tickets', requireLogin, (req, res) => {
-  const customerId = req.user.role === 'customer' ? req.user.customer_id : Number(req.body.customer_id);
-  if (!customerId || !req.body.subject) { flash(req, 'error', 'Udfyld emne.'); return res.redirect(req.get('referer') || '/'); }
-  const id = createTicket({ customerId, subject: req.body.subject, body: req.body.body, priority: req.body.priority, userId: req.user.id, source: req.body.source });
-  flash(req, 'ok', `Sag #${id} er oprettet.`);
-  res.redirect(req.user.role === 'customer' ? `/portal/tickets/${id}` : `/tickets/${id}`);
+  const isCust = req.user.role === 'customer';
+  const customerId = isCust ? req.user.customer_id : Number(req.body.customer_id);
+  if (!customerId || !req.body.subject) { flash(req, 'error', 'Udfyld kunde og titel.'); return res.redirect(req.get('referer') || '/'); }
+  const kind = isCust ? 'incident' : K.KINDS[req.body.kind] ? req.body.kind : 'incident';
+  const id = createTicket({ customerId, subject: req.body.subject, body: req.body.body, priority: req.body.priority, userId: req.user.id, source: req.body.source, kind, fields: isCust ? {} : kindFields(kind, req.body), relatedId: num(req.body.related_id) });
+  let pmeErr = null;
+  if (kind === 'change' && req.body.pme && req.body.planned_start && req.body.planned_end) {
+    try { K.saveMaintenance({ customerId, ticketId: id, title: req.body.subject, startsLocal: req.body.planned_start, endsLocal: req.body.planned_end, deviceIds: req.body.pme_devices, userId: req.user.id }); }
+    catch (e) { pmeErr = e.message; }
+  }
+  if (pmeErr) flash(req, 'error', `Sagen er oprettet, men vedligeholdsvinduet blev ikke: ${pmeErr}`);
+  else flash(req, 'ok', `${K.KINDS[kind].label} ${K.KINDS[kind].prefix}-${id} er oprettet.`);
+  res.redirect(isCust ? `/portal/tickets/${id}` : `/tickets/${id}`);
 });
 
+// Opret en change eller et projekt ud fra en eksisterende sag
+router.post('/tickets/:id/spawn', requireRole('director', 'support'), (req, res) => {
+  const t = getT(req.params.id); if (!t) return res.status(404).end();
+  const kind = K.KINDS[req.body.kind] ? req.body.kind : 'change';
+  const id = createTicket({ customerId: t.customer_id, subject: t.subject, body: `Oprettet ud fra ${K.ref(t)}.`, priority: t.priority, userId: req.user.id, source: 'staff', kind, relatedId: t.id });
+  sysMsg(t.id, req.user.id, `${K.KINDS[kind].label} ${K.KINDS[kind].prefix}-${id} er oprettet ud fra denne sag.`, 1);
+  flash(req, 'ok', `${K.KINDS[kind].prefix}-${id} er oprettet. Udfyld detaljerne.`);
+  res.redirect(`/tickets/${id}`);
+});
+
+// ---------- Vis ----------
 router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
-  const t = db.prepare('SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id=?').get(req.params.id);
+  const t = getT(req.params.id);
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? ORDER BY created_at').all(t.id);
   const supporters = db.prepare("SELECT * FROM users WHERE role IN ('support','director') AND active=1 AND deleted_at IS NULL").all().filter((u) => require('../users').canLogin(u) || u.id === t.assigned_to);
-  const times = db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE ticket_id=?').all(t.id);
+  const times = db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE ticket_id=? ORDER BY date').all(t.id);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(t.customer_id);
-  res.render('ticket', { title: `Sag #${t.id}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });
+  const related = db.prepare('SELECT * FROM tickets WHERE id=? OR related_id=?').all(t.related_id || -1, t.id).filter((x) => x.id !== t.id);
+  const tasks = db.prepare('SELECT p.*, u.name uname FROM project_tasks p LEFT JOIN users u ON u.id=p.assigned_to WHERE ticket_id=? ORDER BY done, sort, id').all(t.id);
+  const maint = db.prepare('SELECT * FROM maintenance WHERE ticket_id=? ORDER BY starts_at').all(t.id);
+  const devices = db.prepare('SELECT id, name, model, product_line FROM devices WHERE customer_id=? ORDER BY name').all(t.customer_id);
+  res.render('ticket', { title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
+    ps: t.kind === 'project' ? K.projectStats(t) : null, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });
 });
 
 router.post('/tickets/:id/reply', requireLogin, (req, res) => {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(req.params.id);
   if (!t || !canSee(req.user, t) || !req.body.body) return res.status(403).end();
   const internal = req.user.role !== 'customer' && req.body.internal ? 1 : 0;
-  db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,?)').run(t.id, req.user.id, req.body.body, internal);
+  sysMsg(t.id, req.user.id, req.body.body, internal);
   if (req.user.role !== 'customer' && !internal && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
   if (req.user.role === 'customer' && t.status === 'waiting') db.prepare("UPDATE tickets SET status='open' WHERE id=?").run(t.id);
   res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
 });
 
+// ---------- Opdater ----------
 router.post('/tickets/:id/update', requireRole('director', 'support'), (req, res) => {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(req.params.id);
-  const status = lib.TICKET_STATUS[req.body.status] ? req.body.status : t.status;
-  const priority = lib.PRIORITIES[req.body.priority] ? req.body.priority : t.priority;
-  db.prepare(`UPDATE tickets SET status=?, priority=?, assigned_to=?, resolved_at=CASE WHEN ?='resolved' THEN COALESCE(resolved_at, datetime('now')) ELSE NULL END,
-    first_response_at=CASE WHEN ? != 'open' THEN COALESCE(first_response_at, datetime('now')) ELSE first_response_at END WHERE id=?`)
-    .run(status, priority, req.body.assigned_to || null, status, status, t.id);
-  audit(req.user.id, 'ticket.updated', t.customer_id, `#${t.id} → ${status}`, req.ip);
-  if (status === 'resolved') {
-    // Luk evt. aktive adgangsvinduer knyttet til sagen
-    db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE ticket_id=? AND status='active'").run(req.user.id, t.id);
+  if (!t) return res.status(404).end();
+  const kind = K.kindOf(t), b = req.body;
+  const status = K.STATUS[kind][b.status] ? b.status : t.status;
+  // En change, der kræver godkendelse, kan ikke sættes til udførsel før kunden har godkendt
+  if (kind === 'change' && t.needs_approval && !t.approved_at && ['approved', 'in_progress', 'completed'].includes(status) && t.change_type !== 'standard') {
+    flash(req, 'error', 'Changen skal godkendes af kunden først. Send den til godkendelse, eller registrér en godkendelse givet på anden vis.');
+    return res.redirect(`/tickets/${t.id}`);
   }
+  const f = { status, priority: lib.PRIORITIES[b.priority] ? b.priority : t.priority, assigned_to: num(b.assigned_to), subject: txt(b.subject, 200) || t.subject, ...(b.details ? kindFields(kind, b) : {}) };
+  if (b.details && kind === 'change' && f.change_type === 'standard') f.needs_approval = 0;
+  const wasClosed = K.isClosed(t), nowClosed = K.CLOSED.has(status);
+  f.closed_at = nowClosed ? t.closed_at || lib.sqlNow() : null;
+  if (kind === 'incident') f.resolved_at = status === 'resolved' ? t.resolved_at || lib.sqlNow() : null;
+  db.prepare(`UPDATE tickets SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: t.id });
+  if (kind === 'incident' && status !== 'open' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
+  if (status !== t.status) sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}`, 1);
+  audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}`, req.ip);
+  if (nowClosed && !wasClosed) db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE ticket_id=? AND status='active'").run(req.user.id, t.id);
   res.redirect(`/tickets/${t.id}`);
+});
+
+// ---------- Change: godkendelse ----------
+router.post('/tickets/:id/request-approval', requireRole('director', 'support'), (req, res) => {
+  const t = getT(req.params.id);
+  if (!t || t.kind !== 'change') return res.status(404).end();
+  db.prepare("UPDATE tickets SET status='awaiting_approval', approval=NULL, approved_at=NULL, approved_by=NULL, approved_name=NULL WHERE id=?").run(t.id);
+  sysMsg(t.id, req.user.id, `Vi beder om jeres godkendelse af denne ændring${t.planned_start ? `, planlagt ${lib.fmtDate(t.planned_start)} til ${lib.fmtDate(t.planned_end)}` : ''}. Godkend eller afvis den her i portalen.`);
+  audit(req.user.id, 'change.approval_requested', t.customer_id, K.ref(t), req.ip);
+  flash(req, 'ok', 'Changen er sendt til godkendelse. Kunden kan godkende den i portalen.');
+  res.redirect(`/tickets/${t.id}`);
+});
+
+router.post('/tickets/:id/approve', requireLogin, (req, res) => {
+  const t = getT(req.params.id);
+  if (!t || t.kind !== 'change' || !canSee(req.user, t)) return res.status(404).end();
+  const isCust = req.user.role === 'customer';
+  if (isCust && t.status !== 'awaiting_approval') { flash(req, 'error', 'Changen afventer ikke godkendelse.'); return res.redirect(`/portal/tickets/${t.id}`); }
+  if (!isCust && !['director', 'support'].includes(req.user.role)) return res.status(403).end();
+  const ok = req.body.decision !== 'reject';
+  const name = isCust ? req.user.name : txt(req.body.approved_name, 120) || 'kunden';
+  const how = isCust ? 'i portalen' : (txt(req.body.how, 60) || 'telefonisk') + `, registreret af ${req.user.name}`;
+  db.prepare("UPDATE tickets SET status=?, approval=?, approved_by=?, approved_name=?, approved_at=datetime('now'), approval_note=? WHERE id=?")
+    .run(ok ? 'approved' : 'rejected', ok ? 'approved' : 'rejected', isCust ? req.user.id : null, name, txt(req.body.note, 2000), t.id);
+  sysMsg(t.id, req.user.id, `${ok ? 'Godkendt' : 'Afvist'} af ${name} (${how}).${req.body.note ? '\n' + req.body.note : ''}`);
+  audit(req.user.id, ok ? 'change.approved' : 'change.rejected', t.customer_id, `${K.ref(t)} af ${name}`, req.ip);
+  flash(req, 'ok', ok ? 'Tak. Ændringen er godkendt.' : 'Ændringen er afvist.');
+  res.redirect(isCust ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
+});
+
+// ---------- Projekt: opgaver ----------
+router.post('/tickets/:id/tasks', requireRole('director', 'support'), (req, res) => {
+  const t = getT(req.params.id);
+  if (t && req.body.title) {
+    const max = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM project_tasks WHERE ticket_id=?').get(t.id).m;
+    db.prepare('INSERT INTO project_tasks(ticket_id,title,assigned_to,due_date,sort) VALUES (?,?,?,?,?)').run(t.id, txt(req.body.title, 300), num(req.body.assigned_to), txt(req.body.due_date, 10), max + 1);
+  }
+  res.redirect(`/tickets/${req.params.id}#opgaver`);
+});
+router.post('/tasks/:tid/toggle', requireRole('director', 'support'), (req, res) => {
+  const k = db.prepare('SELECT * FROM project_tasks WHERE id=?').get(req.params.tid);
+  if (k) db.prepare("UPDATE project_tasks SET done=?, done_at=CASE WHEN ?=1 THEN datetime('now') ELSE NULL END WHERE id=?").run(k.done ? 0 : 1, k.done ? 0 : 1, k.id);
+  res.redirect(`/tickets/${k ? k.ticket_id : ''}#opgaver`);
+});
+router.post('/tasks/:tid/delete', requireRole('director', 'support'), (req, res) => {
+  const k = db.prepare('SELECT * FROM project_tasks WHERE id=?').get(req.params.tid);
+  if (k) db.prepare('DELETE FROM project_tasks WHERE id=?').run(k.id);
+  res.redirect(`/tickets/${k ? k.ticket_id : ''}#opgaver`);
+});
+
+// ---------- Planlagt vedligehold (PME) ----------
+router.post('/customers/:id/maintenance', requireRole('director', 'support'), (req, res) => {
+  const b = req.body, cid = Number(req.params.id);
+  const t = b.ticket_id ? db.prepare('SELECT * FROM tickets WHERE id=? AND customer_id=?').get(b.ticket_id, cid) : null;
+  try {
+    K.saveMaintenance({ customerId: cid, ticketId: t?.id, title: txt(b.title, 200) || (t ? t.subject : 'Planlagt vedligehold'), startsLocal: b.starts, endsLocal: b.ends, deviceIds: b.devices, userId: req.user.id });
+    audit(req.user.id, 'maintenance.created', cid, `${b.starts} → ${b.ends}`, req.ip);
+    if (t) sysMsg(t.id, req.user.id, `Vedligeholdsvindue: ${lib.fmtDate(K.toIso(b.starts))} til ${lib.fmtDate(K.toIso(b.ends))}. Udfald i vinduet tæller ikke i oppetiden.`);
+    flash(req, 'ok', 'Vedligeholdsvinduet er oprettet. Udfald i vinduet tæller ikke i oppetiden, og der sendes ingen alarmer.');
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(b.back || `/customers/${cid}?tab=maint`);
+});
+router.post('/maintenance/:id/end', requireRole('director', 'support'), (req, res) => {
+  const m = K.endMaintenance(req.params.id);
+  if (m) { audit(req.user.id, 'maintenance.ended', m.customer_id, m.title, req.ip); flash(req, 'ok', 'Vedligeholdet er afsluttet. Enhederne overvåges normalt igen.'); }
+  res.redirect(req.body.back || (m ? `/customers/${m.customer_id}?tab=maint` : '/alarms'));
+});
+
+// ---------- Alarmer og PME ----------
+router.get('/alarms', requireRole('director', 'support'), (req, res) => {
+  const now = new Date().toISOString();
+  const alerts = db.prepare(`SELECT a.*, c.name cname, d.name dname, d.model, u.name ackname FROM alerts a JOIN customers c ON c.id=a.customer_id LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN users u ON u.id=a.acknowledged_by
+    WHERE a.resolved_at IS NULL ORDER BY a.acknowledged_by IS NOT NULL, a.created_at DESC`).all();
+  const offline = db.prepare("SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.status!='online' ORDER BY d.last_seen").all()
+    .map((d) => ({ ...d, pme: K.activeMaintenance(d.customer_id, d.id) }));
+  const inPme = K.devicesInMaintenance();
+  const upcoming = db.prepare('SELECT m.*, c.name cname FROM maintenance m JOIN customers c ON c.id=m.customer_id WHERE m.starts_at>? AND m.starts_at<? ORDER BY m.starts_at').all(now, new Date(Date.now() + 14 * 864e5).toISOString());
+  const changes = db.prepare(`SELECT t.*, c.name cname FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.kind='change' AND t.status NOT IN ${K.closedSql} AND t.planned_start IS NOT NULL AND t.planned_end>=? ORDER BY t.planned_start LIMIT 20`).all(now);
+  const recent = db.prepare("SELECT a.*, c.name cname FROM alerts a JOIN customers c ON c.id=a.customer_id WHERE a.resolved_at IS NOT NULL ORDER BY a.resolved_at DESC LIMIT 15").all();
+  res.render('alarms', { title: 'Alarmer og PME', alerts, offline, inPme, upcoming, changes, recent });
+});
+
+router.post('/maintenance/:id/delete', requireRole('director', 'support'), (req, res) => {
+  const m = K.deleteMaintenance(req.params.id);
+  if (m) { audit(req.user.id, 'maintenance.deleted', m.customer_id, m.title, req.ip); flash(req, 'ok', 'Vedligeholdsvinduet er slettet, og oppetiden er regnet om.'); }
+  res.redirect(req.body.back || (m ? `/customers/${m.customer_id}?tab=maint` : '/customers'));
 });
 
 module.exports = router;

@@ -1,0 +1,41 @@
+<%- include('partials/header') %>
+<% const K = CASES; const pmeDevs = inPme.reduce((a, m) => a + m.devices.length, 0); %>
+<div class="head"><div><h1>Alarmer og PME</h1><div class="small muted">Aktive alarmer, udstyr der er nede, og udstyr i planlagt vedligehold.</div></div></div>
+<div class="grid g4">
+<div class="card stat"><div class="n"><span class="dot <%= alerts.length ? 'down' : 'ok' %>"></span><%= alerts.length %></div><div class="l">aktive alarmer (<%= alerts.filter(a => !a.acknowledged_by).length %> ikke kvitteret)</div></div>
+<div class="card stat"><div class="n"><%= offline.filter(d => !d.pme).length %></div><div class="l">enheder nede uden for PME</div></div>
+<div class="card stat"><div class="n"><%= pmeDevs %></div><div class="l">enheder i PME lige nu</div></div>
+<div class="card stat"><div class="n"><%= upcoming.length %></div><div class="l">PME planlagt de næste 14 dage</div></div>
+</div>
+
+<div class="card"><h2>Aktive alarmer</h2><table><tr><th>Tidspunkt</th><th>Kunde</th><th>Alarm</th><th>Status</th><th></th></tr>
+<% alerts.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.created_at) %></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a></td><td><%= a.message %></td>
+<td><% if (a.acknowledged_by) { %><span class="pill">kvitteret af <%= a.ackname %></span><% } else { %><span class="pill bad">ny</span><% } %></td>
+<td class="right nowrap"><% if (!a.acknowledged_by) { %><form class="inline" method="post" action="/alerts/<%= a.id %>/ack"><%- include('partials/csrf') %><button class="btn sm sec">Kvittér</button></form><% } %>
+<% if (a.device_id) { %><a class="btn sm sec" href="/customers/<%= a.customer_id %>/pme?d=<%= a.device_id %>">Sæt i PME</a><% } %></td></tr><% }) %>
+<% if (!alerts.length) { %><tr><td colspan="5" class="muted">Ingen aktive alarmer.</td></tr><% } %></table></div>
+
+<div class="grid g2">
+<div class="card"><h2>Udstyr i PME lige nu</h2>
+<% inPme.forEach(m => { %><div style="margin-bottom:.9rem"><div class="tbar" style="margin:0"><div><a href="/customers/<%= m.customer_id %>?tab=maint"><strong><%= m.cname %></strong></a> · <%= m.title %><div class="small muted">til <%= fmtDate(m.ends_at) %><% if (m.ticket_id) { %> · <a href="/tickets/<%= m.ticket_id %>">sag</a><% } %></div></div>
+<form method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/alarms"><button class="btn sm">Afslut nu</button></form></div>
+<div class="small"><% m.devices.forEach(d => { %><span class="nowrap" style="margin-right:.75rem"><span class="dot <%= d.status %>"></span><%= d.name %></span><% }) %><%= !m.device_ids ? ' (alt udstyr)' : '' %></div></div><% }) %>
+<% if (!inPme.length) { %><p class="muted small">Intet udstyr er i PME.</p><% } %></div>
+
+<div class="card"><h2>Nede uden for PME</h2><table>
+<% offline.filter(d => !d.pme).forEach(d => { %><tr><td><span class="dot offline"></span><strong><%= d.name %></strong><div class="small muted"><%= d.model || '' %></div></td><td><a href="/customers/<%= d.customer_id %>"><%= d.cname %></a></td><td class="small">sidst set <%= fmtDate(d.last_seen) %></td>
+<td class="right"><a class="btn sm sec" href="/customers/<%= d.customer_id %>/pme?d=<%= d.id %>">Sæt i PME</a></td></tr><% }) %>
+<% if (!offline.filter(d => !d.pme).length) { %><tr><td class="muted">Alt kører.</td></tr><% } %></table></div>
+</div>
+
+<div class="grid g2">
+<div class="card"><h2>Planlagt PME, næste 14 dage</h2><table>
+<% upcoming.forEach(m => { %><tr><td class="small nowrap"><%= fmtDate(m.starts_at) %><div class="muted">→ <%= fmtDate(m.ends_at) %></div></td><td><a href="/customers/<%= m.customer_id %>?tab=maint"><%= m.cname %></a><div class="small muted"><%= m.title %> · <%= m.device_ids ? m.device_ids.split(',').filter(Boolean).length + ' enheder' : 'alt udstyr' %></div></td></tr><% }) %>
+<% if (!upcoming.length) { %><tr><td class="muted">Intet planlagt.</td></tr><% } %></table></div>
+<div class="card"><h2>Kommende changes</h2><table>
+<% changes.forEach(t => { %><tr><td class="small nowrap"><%= fmtDate(t.planned_start) %></td><td><span class="pill k-change"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %> · <%= K.statusLabel(t) %></div></td></tr><% }) %>
+<% if (!changes.length) { %><tr><td class="muted">Ingen planlagte changes.</td></tr><% } %></table></div>
+</div>
+<div class="card"><h2>Senest løste alarmer</h2><table><% recent.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.resolved_at) %></td><td><%= a.cname %></td><td class="small"><%= a.message %><%= a.maint ? ' · under PME' : '' %></td></tr><% }) %>
+<% if (!recent.length) { %><tr><td class="muted">Ingen.</td></tr><% } %></table></div>
+<%- include('partials/footer') %>

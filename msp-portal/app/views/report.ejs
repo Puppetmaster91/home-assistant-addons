@@ -6,13 +6,13 @@
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Samlet oppetid</div></div>
 <div class="card stat"><div class="n"><%= alerts.length %></div><div class="l">Hændelser</div></div>
-<div class="card stat"><div class="n"><%= tickets.length %></div><div class="l">Supportsager</div></div>
+<div class="card stat"><div class="n"><%= tickets.length %></div><div class="l">Sager</div></div>
 <div class="card stat"><div class="n"><%= tickets.filter(t => t.sla === 'met' || t.sla === 'ok').length %>/<%= tickets.length %></div><div class="l">Inden for SLA</div></div></div>
 <h2>Oppetid pr. enhed</h2><table><tr><th>Enhed</th><th>Model</th><th class="right">Oppetid</th></tr>
 <% perDevice.forEach(d => { %><tr><td><%= d.name %></td><td><%= d.model %></td><td class="right"><%= d.pct.toFixed(2) %> %</td></tr><% }) %></table>
 <h2 style="margin-top:1.5rem">Hændelser</h2><table><% alerts.forEach(a => { %><tr><td class="nowrap"><%= fmtDate(a.created_at) %></td><td><%= a.message %></td><td><%= a.resolved_at ? 'løst ' + fmtDate(a.resolved_at) : 'aktiv' %></td></tr><% }) %>
 <% if (!alerts.length) { %><tr><td class="muted">Ingen hændelser i perioden.</td></tr><% } %></table>
-<h2 style="margin-top:1.5rem">Supportsager</h2><table><% tickets.forEach(t => { %><tr><td>#<%= t.id %> <%= t.subject %></td><td><%= TICKET_STATUS[t.status] %></td></tr><% }) %>
+<h2 style="margin-top:1.5rem">Sager</h2><table><% tickets.forEach(t => { %><tr><td><%= CASES.ref(t) %> <%= t.subject %></td><td><%= CASES.statusLabel(t) %></td></tr><% }) %>
 <% if (!tickets.length) { %><tr><td class="muted">Ingen sager i perioden.</td></tr><% } %></table>
 <% if (products.length) { %><h2 style="margin-top:1.5rem">Garanti at være opmærksom på</h2><table><% products.forEach(p => { %><tr><td><%= p.name %> (<%= p.model %>)</td><td><%= p.w.daysLeft > 0 ? 'udløber om ' + p.w.daysLeft + ' dage' : 'udløbet ' + fmtDate(p.w.end) %></td></tr><% }) %></table><% } %>
 </div></body></html>

@@ -1,5 +1,6 @@
 // Fælles hjælpefunktioner: priser, oppetid, garanti, SLA, adgang.
 const { db, getSettings } = require('./db');
+require('./cases'); // sikrer kolonnen device_samples.maint
 
 const PACKAGES = { drift: 'Drift', tm: 'Time and material', pilot: 'Pilot / gratis' };
 const SIZES = { small: 'Lille (1–5 enheder)', medium: 'Mellem (6–20 enheder)', large: 'Stor (20+ enheder)' };
@@ -21,19 +22,19 @@ function hourlyRate(c, s = getSettings()) {
 // Oppetid i procent over de seneste N dage, baseret på målinger.
 function uptime(customerId, days = 30) {
   const r = db.prepare(`SELECT AVG(s.online)*100 AS pct, COUNT(*) n FROM device_samples s
-    JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts >= ?`)
+    JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts >= ? AND s.maint=0`)
     .get(customerId, new Date(Date.now() - days * 864e5).toISOString());
   return r.n ? Math.round(r.pct * 100) / 100 : null;
 }
 function deviceUptime(deviceId, days = 30) {
-  const r = db.prepare('SELECT AVG(online)*100 pct, COUNT(*) n FROM device_samples WHERE device_id=? AND ts >= ?')
+  const r = db.prepare('SELECT AVG(online)*100 pct, COUNT(*) n FROM device_samples WHERE device_id=? AND ts >= ? AND maint=0')
     .get(deviceId, new Date(Date.now() - days * 864e5).toISOString());
   return r.n ? Math.round(r.pct * 100) / 100 : null;
 }
 // Daglig oppetid til mini-graf
 function dailyUptime(customerId, days = 30) {
   return db.prepare(`SELECT substr(s.ts,1,10) day, AVG(s.online)*100 pct FROM device_samples s
-    JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts >= ? GROUP BY day ORDER BY day`)
+    JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts >= ? AND s.maint=0 GROUP BY day ORDER BY day`)
     .all(customerId, new Date(Date.now() - days * 864e5).toISOString());
 }
 
@@ -68,6 +69,7 @@ function slaFor(pkg, s = getSettings()) {
   return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };
 }
 function slaState(t) {
+  if (t.kind && t.kind !== 'incident') return 'none';
   const now = sqlNow();
   if (t.status === 'resolved') return t.resolved_at && t.resolve_due && t.resolved_at > t.resolve_due ? 'breached' : 'met';
   if (t.resolve_due && now > t.resolve_due) return 'breached';

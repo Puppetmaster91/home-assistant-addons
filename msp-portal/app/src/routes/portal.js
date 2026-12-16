@@ -17,8 +17,12 @@ router.get('/portal', C, async (req, res) => {
   if (db.prepare("SELECT 1 FROM devices WHERE customer_id=? AND product_line='protect' LIMIT 1").get(cid)) {
     try { protect = await require('../unifi').protectCameras(c); } catch (e) { protect = { error: true, cameras: [] }; }
   }
+  const now = new Date().toISOString();
   res.render('portal', {
     protect,
+    approvals: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='change' AND status='awaiting_approval' ORDER BY planned_start").all(cid),
+    maintUp: db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND ends_at>=? ORDER BY starts_at LIMIT 5').all(cid, now),
+    projects: db.prepare(`SELECT * FROM tickets WHERE customer_id=? AND kind='project' AND status NOT IN ${require('../cases').closedSql}`).all(cid).map((t) => ({ ...t, ps: require('../cases').projectStats(t) })),
     title: 'Mit netværk', c,
     st: lib.customerStatus(cid), up: lib.uptime(cid), daily: lib.dailyUptime(cid),
     devices: db.prepare("SELECT * FROM devices WHERE customer_id=? ORDER BY CASE WHEN product_line='protect' THEN 1 ELSE 0 END, type, name").all(cid),
@@ -36,7 +40,10 @@ router.get('/portal/tickets/:id', C, (req, res) => {
   const t = db.prepare('SELECT * FROM tickets WHERE id=? AND customer_id=?').get(req.params.id, req.user.customer_id);
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? AND internal=0 ORDER BY created_at').all(t.id);
-  res.render('portal_ticket', { title: `Sag #${t.id}`, t, msgs });
+  const K = require('../cases');
+  res.render('portal_ticket', { title: `${K.ref(t)} ${t.subject}`, t, msgs, ps: t.kind === 'project' ? K.projectStats(t) : null,
+    tasks: t.kind === 'project' ? db.prepare('SELECT * FROM project_tasks WHERE ticket_id=? ORDER BY done, sort, id').all(t.id) : [],
+    maint: db.prepare('SELECT * FROM maintenance WHERE ticket_id=? ORDER BY starts_at').all(t.id) });
 });
 
 router.get('/portal/invoices/:id', C, (req, res) => {

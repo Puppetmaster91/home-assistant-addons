@@ -1,35 +1,99 @@
 <%- include('partials/header') %>
-<div class="head"><div><h1>#<%= t.id %> <%= t.subject %></h1>
-<div class="small muted"><a href="/customers/<%= t.customer_id %>"><%= t.cname %></a> · <span class="pill <%= t.package %>"><%= PACKAGES[t.package] %></span> · oprettet <%= fmtDate(t.created_at) %> · <span class="pill <%= t.sla %>">SLA <%= t.sla %></span></div></div>
-<div><% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= t.customer_id %>/open">Åbn netværk ↗</a><% } %></div></div>
+<% const K = CASES, k = K.kindOf(t), closed = K.isClosed(t); %>
+<div class="head"><div><h1><span class="pill k-<%= k %>" style="font-size:.9rem;vertical-align:middle"><%= K.ref(t) %></span> <%= t.subject %></h1>
+<div class="small muted"><a href="/customers/<%= t.customer_id %>"><%= t.cname %></a> · <span class="pill <%= t.package %>"><%= PACKAGES[t.package] %></span> · <%= K.KINDS[k].label %> oprettet <%= fmtDate(t.created_at) %> · <span class="pill <%= K.statusPill(t.status) %>"><%= K.statusLabel(t) %></span>
+<% if (k === 'incident') { %> · <span class="pill <%= t.sla %>">SLA <%= {ok:'ok',warning:'snart',breached:'overskredet',met:'overholdt'}[t.sla] %></span><% } %></div></div>
+<div class="acts" style="display:flex;gap:.5rem;flex-wrap:wrap">
+<% if (k === 'incident' && !closed) { %><form method="post" action="/tickets/<%= t.id %>/spawn"><%- include('partials/csrf') %><input type="hidden" name="kind" value="change"><button class="btn sec">Opret change ud fra sagen</button></form><% } %>
+<% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= t.customer_id %>/open">Åbn netværk ↗</a><% } %></div></div>
 <div class="grid" style="grid-template-columns:2fr 1fr">
 <div>
+
+<% if (k === 'change') { %>
+<form class="card" method="post" action="/tickets/<%= t.id %>/update"><%- include('partials/csrf') %><input type="hidden" name="details" value="1"><input type="hidden" name="status" value="<%= t.status %>"><input type="hidden" name="priority" value="<%= t.priority %>"><input type="hidden" name="assigned_to" value="<%= t.assigned_to || '' %>">
+<h2>Change</h2>
+<div class="row"><div><label>Titel</label><input name="subject" value="<%= t.subject %>" required></div></div>
+<div class="row"><div><label>Change-type</label><select name="change_type"><% for (const [x,v] of Object.entries(K.CHANGE_TYPES)) { %><option value="<%= x %>" <%= t.change_type === x ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label>Risiko</label><select name="risk"><% for (const [x,v] of Object.entries(K.RISKS)) { %><option value="<%= x %>" <%= t.risk === x ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label>Start</label><input type="datetime-local" name="planned_start" value="<%= K.toLocal(t.planned_start) %>"></div><div><label>Slut</label><input type="datetime-local" name="planned_end" value="<%= K.toLocal(t.planned_end) %>"></div></div>
+<label>Påvirkning for kunden</label><textarea name="impact" style="min-height:60px"><%= t.impact || '' %></textarea>
+<div class="row"><div><label>Plan</label><textarea name="plan"><%= t.plan || '' %></textarea></div><div><label>Rollback</label><textarea name="rollback"><%= t.rollback || '' %></textarea></div></div>
+<label><input type="checkbox" name="needs_approval" value="1" <%= t.needs_approval ? 'checked' : '' %> style="width:auto"> Kunden skal godkende</label>
+<p><button class="btn">Gem change</button></p></form>
+<% } %>
+
+<% if (k === 'project') { %>
+<div class="card" id="opgaver"><div class="tbar"><h2>Opgaver</h2><span class="small muted"><%= ps.done %> af <%= ps.tasks %> færdige · <%= ps.hours.toFixed(1) %><%= t.budget_hours ? ' af ' + t.budget_hours : '' %> timer brugt</span></div>
+<div class="progress <%= ps.overBudget ? 'over' : '' %>" style="margin-bottom:.75rem"><span style="width:<%= ps.pct %>%"></span></div>
+<% if (ps.overBudget) { %><p class="flash error small">Timebudgettet er overskredet.</p><% } %>
+<table class="tasks"><% tasks.forEach(x => { %><tr><td style="width:2rem"><form method="post" action="/tasks/<%= x.id %>/toggle"><%- include('partials/csrf') %><input type="checkbox" <%= x.done ? 'checked' : '' %> onchange="this.form.submit()" style="width:auto" aria-label="Færdig"></form></td>
+<td class="<%= x.done ? 'done' : '' %>"><%= x.title %></td><td class="small muted"><%= x.uname || '' %></td><td class="small nowrap <%= !x.done && x.due_date && x.due_date < new Date().toISOString().slice(0,10) ? 'bad-text' : 'muted' %>"><%= x.due_date || '' %></td>
+<td class="right"><form method="post" action="/tasks/<%= x.id %>/delete" onsubmit="return confirm('Slet opgaven?')"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form></td></tr><% }) %>
+<% if (!tasks.length) { %><tr><td class="muted small">Ingen opgaver endnu.</td></tr><% } %></table>
+<form method="post" action="/tickets/<%= t.id %>/tasks" class="row" style="margin-top:.75rem"><%- include('partials/csrf') %><div><input name="title" placeholder="Ny opgave" aria-label="Ny opgave" required></div>
+<div style="max-width:180px"><select name="assigned_to" aria-label="Ansvarlig"><option value="">Ansvarlig</option><% supporters.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></div>
+<div style="max-width:160px"><input type="date" name="due_date" aria-label="Frist"></div><div class="shrink"><button class="btn">+ Tilføj</button></div></form></div>
+<form class="card" method="post" action="/tickets/<%= t.id %>/update"><%- include('partials/csrf') %><input type="hidden" name="details" value="1"><input type="hidden" name="status" value="<%= t.status %>"><input type="hidden" name="priority" value="<%= t.priority %>"><input type="hidden" name="assigned_to" value="<%= t.assigned_to || '' %>">
+<h2>Projekt</h2><div class="row"><div><label>Titel</label><input name="subject" value="<%= t.subject %>" required></div></div>
+<div class="row"><div><label>Start</label><input type="date" name="start_date" value="<%= t.start_date || '' %>"></div><div><label>Deadline</label><input type="date" name="due_date" value="<%= t.due_date || '' %>"></div>
+<div><label>Timebudget</label><input type="number" step="0.5" name="budget_hours" value="<%= t.budget_hours ?? '' %>"></div><% if (can('director')) { %><div><label>Fast pris</label><input type="number" step="0.01" name="budget_amount" value="<%= t.budget_amount ?? '' %>"></div><% } else { %><input type="hidden" name="budget_amount" value="<%= t.budget_amount ?? '' %>"><% } %></div>
+<p><button class="btn">Gem projekt</button></p></form>
+<% } %>
+
+<h2 style="margin:1rem 0 .5rem">Log og beskeder</h2>
 <% msgs.forEach(m => { %><div class="msg <%= m.internal ? 'internal' : m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname || 'System' %></strong> · <%= fmtDate(m.created_at) %><%= m.internal ? ' · intern note' : '' %></div><div class="body"><%= m.body %></div></div><% }) %>
 <form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Svar</label><textarea name="body" required></textarea>
 <label><input type="checkbox" name="internal" style="width:auto"> Intern note (kunden kan ikke se den)</label><p><button class="btn">Send</button></p></form>
 </div>
 <div>
-<form class="card" method="post" action="/tickets/<%= t.id %>/update"><%- include('partials/csrf') %><h2>Sag</h2>
-<label>Status</label><select name="status"><% for (const [k,v] of Object.entries(TICKET_STATUS)) { %><option value="<%= k %>" <%= t.status===k?'selected':'' %>><%= v %></option><% } %></select>
-<label>Prioritet</label><select name="priority"><% for (const [k,v] of Object.entries(PRIORITIES)) { %><option value="<%= k %>" <%= t.priority===k?'selected':'' %>><%= v %></option><% } %></select>
-<label>Tildelt</label><select name="assigned_to"><option value="">–</option><% supporters.forEach(s => { %><option value="<%= s.id %>" <%= t.assigned_to===s.id?'selected':'' %>><%= s.name %></option><% }) %></select>
-<p class="small muted">Svarfrist: <%= fmtDate(t.response_due) %><br>Løsningsfrist: <%= fmtDate(t.resolve_due) %></p>
+<form class="card" method="post" action="/tickets/<%= t.id %>/update"><%- include('partials/csrf') %><h2>Status</h2>
+<label>Status</label><select name="status"><% for (const [x,v] of Object.entries(K.STATUS[k])) { %><option value="<%= x %>" <%= t.status===x?'selected':'' %>><%= v %></option><% } %></select>
+<% if (k === 'incident') { %><label>Prioritet</label><select name="priority"><% for (const [x,v] of Object.entries(PRIORITIES)) { %><option value="<%= x %>" <%= t.priority===x?'selected':'' %>><%= v %></option><% } %></select><% } else { %><input type="hidden" name="priority" value="<%= t.priority %>"><% } %>
+<label>Ansvarlig</label><select name="assigned_to"><option value="">–</option><% supporters.forEach(s => { %><option value="<%= s.id %>" <%= t.assigned_to===s.id?'selected':'' %>><%= s.name %></option><% }) %></select>
+<% if (k === 'incident') { %><p class="small muted">Svarfrist: <%= fmtDate(t.response_due) %><br>Løsningsfrist: <%= fmtDate(t.resolve_due) %></p><% } %>
 <p><button class="btn">Opdater</button></p></form>
+
+<% if (k === 'change') { %>
+<div class="card"><h2>Godkendelse</h2>
+<% if (t.change_type === 'standard' || !t.needs_approval) { %><p class="small">Kræver ikke kundens godkendelse<%= t.change_type === 'standard' ? ' (standard-change)' : '' %>.</p>
+<% } else if (t.approved_at) { %><p><span class="pill <%= t.approval === 'approved' ? 'ok' : 'bad' %>"><%= t.approval === 'approved' ? 'Godkendt' : 'Afvist' %></span> af <strong><%= t.approved_name %></strong><br><span class="small muted"><%= fmtDate(t.approved_at) %></span></p><% if (t.approval_note) { %><p class="small"><%= t.approval_note %></p><% } %>
+<% } else if (t.status === 'awaiting_approval') { %><p class="small">Afventer kunden. Kunden kan godkende i portalen.</p>
+<% } else { %><p class="small muted">Ikke sendt til godkendelse endnu.</p><% } %>
+<% if (t.needs_approval && t.change_type !== 'standard' && !closed) { %>
+<form method="post" action="/tickets/<%= t.id %>/request-approval"><%- include('partials/csrf') %><button class="btn sm"><%= t.status === 'awaiting_approval' ? 'Send påmindelse' : 'Send til godkendelse hos kunden' %></button></form>
+<details class="small" style="margin-top:.5rem"><summary>Godkendt på anden vis (telefon, mail)</summary>
+<form method="post" action="/tickets/<%= t.id %>/approve"><%- include('partials/csrf') %><label>Godkendt af</label><input name="approved_name" required placeholder="Navn hos kunden">
+<label>Hvordan</label><select name="how"><option>telefonisk</option><option>på mail</option><option>på mødet</option></select><label>Note</label><input name="note">
+<p><button class="btn sm ok" name="decision" value="approve">Registrér godkendelse</button> <button class="btn sm bad" name="decision" value="reject">Registrér afvisning</button></p></form></details><% } %>
+</div>
+<% } %>
+
+<div class="card"><div class="tbar"><h2>Planlagt vedligehold</h2><% if (!closed) { %><button class="btn sm" data-open="pme-new">+ PME</button><% } %></div>
+<p class="small muted">Udfald i vinduet tæller ikke i kundens oppetid, og der sendes ingen alarmer.</p>
+<% maint.forEach(m => { const ms = K.maintState(m); %><div class="small" style="margin:.35rem 0"><span class="pill <%= ms[0] %>"><%= ms[1] %></span> <%= fmtDate(m.starts_at) %> → <%= fmtDate(m.ends_at) %><div class="muted"><%= m.device_ids ? m.device_ids.split(',').filter(Boolean).length + ' enheder' : 'alt udstyr' %></div>
+<form class="inline" method="post" action="/maintenance/<%= m.id %>/delete" onsubmit="return confirm('Slet vinduet? Oppetiden regnes om.')"><%- include('partials/csrf') %><input type="hidden" name="back" value="/tickets/<%= t.id %>"><button class="btn sm sec">Slet</button></form></div><% }) %>
+<% if (!maint.length) { %><p class="small muted">Intet vindue på sagen.</p><% } %>
+<form id="pme-new" hidden method="post" action="/customers/<%= t.customer_id %>/maintenance"><%- include('partials/csrf') %><input type="hidden" name="ticket_id" value="<%= t.id %>"><input type="hidden" name="back" value="/tickets/<%= t.id %>">
+<label>Start</label><input type="datetime-local" name="starts" required value="<%= K.toLocal(t.planned_start) %>"><label>Slut</label><input type="datetime-local" name="ends" required value="<%= K.toLocal(t.planned_end) %>">
+<% if (devices.length) { %><details class="small"><summary>Kun udvalgte enheder (ellers alt udstyr)</summary><div class="devpick"><% devices.forEach(d => { %><label><input type="checkbox" name="devices" value="<%= d.id %>" style="width:auto"> <%= d.name %></label><% }) %></div></details><% } %>
+<p><button class="btn sm">Opret vindue</button></p></form></div>
+
+<% if (related.length) { %><div class="card"><h2>Relaterede sager</h2><% related.forEach(r => { %><div class="small"><span class="pill k-<%= K.kindOf(r) %>"><%= K.ref(r) %></span> <a href="/tickets/<%= r.id %>"><%= r.subject %></a> · <%= K.statusLabel(r) %></div><% }) %></div><% } %>
 
 <div class="card <%= myGrant ? 'access' : '' %>"><h2>Netværksadgang</h2>
 <% if (user.role === 'director') { %><p class="small">Du har altid adgang som direktør.</p>
 <% } else if (myGrant) { %><p class="small">Aktiv til <strong><%= fmtDate(myGrant.expires_at) %></strong>.</p>
 <form method="post" action="/access/<%= myGrant.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Afslut adgang</button></form>
-<% } else if (t.status !== 'resolved') { %>
+<% } else if (!closed) { %>
 <form method="post" action="/customers/<%= t.customer_id %>/access"><%- include('partials/csrf') %><input type="hidden" name="ticket_id" value="<%= t.id %>"><input type="hidden" name="back" value="/tickets/<%= t.id %>">
 <label>Timer</label><input type="number" name="hours" step="0.5" min="0.5" max="<%= settings.max_access_hours %>" value="<%= settings.default_access_hours %>">
 <label>Formål</label><input name="reason" value="<%= t.subject %>"><p><button class="btn ok">Start adgangsvindue</button></p></form>
-<% } else { %><p class="small muted">Sagen er løst.</p><% } %></div>
+<% } else { %><p class="small muted">Sagen er afsluttet.</p><% } %></div>
 
 <form class="card" method="post" action="/customers/<%= t.customer_id %>/time"><%- include('partials/csrf') %><h2>Tid</h2>
 <input type="hidden" name="ticket_id" value="<%= t.id %>"><input type="hidden" name="back" value="/tickets/<%= t.id %>">
 <div class="row"><div><label>Timer</label><input type="number" step="0.25" name="hours" value="0.25"></div></div>
-<label>Beskrivelse</label><input name="description"><label><input type="checkbox" name="billable" <%= c.package === 'tm' ? 'checked' : '' %> style="width:auto"> Fakturerbar</label>
+<label>Beskrivelse</label><input name="description"><label><input type="checkbox" name="billable" <%= c.package === 'tm' || k === 'project' ? 'checked' : '' %> style="width:auto"> Fakturerbar</label>
 <p><button class="btn sm">Registrér</button></p>
 <% times.forEach(x => { %><div class="small"><%= x.date %> · <%= (x.minutes/60).toFixed(2) %> t · <%= x.uname %> · <%= x.description || '' %><%= x.invoice_id ? ' · faktureret' : '' %>
 <% if (can('director') && !x.invoice_id) { %><button class="btn sm bad" formaction="/time/<%= x.id %>/delete" formnovalidate onclick="return confirm('Slet tidsregistreringen?')">Slet</button><% } %></div><% }) %></form>

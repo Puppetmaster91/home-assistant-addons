@@ -55,7 +55,7 @@ app.use((req, res, next) => {
   // Sessionen gælder kun, hvis brugeren stadig må logge ind og ikke er logget ud overalt
   const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
   req.user = valid && req.session.twofaOk ? u : null;
-  Object.assign(res.locals, lib, {
+  Object.assign(res.locals, lib, { CASES: require('./cases'),
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => req.user && roles.includes(req.user.role),

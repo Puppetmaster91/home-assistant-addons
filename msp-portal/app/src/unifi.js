@@ -156,8 +156,14 @@ async function sync() {
 }
 
 function recordState(c, d, before, after) {
-  db.prepare('INSERT INTO device_samples(device_id,ts,online) VALUES (?,?,?)').run(d.id, new Date().toISOString(), after === 'online' ? 1 : 0);
-  if (before === 'online' && after === 'offline') {
+  // Under planlagt vedligehold (PME) tæller målingen ikke i oppetiden, og der laves ingen alarm
+  const maint = require('./cases').activeMaintenance(c.id, d.id);
+  db.prepare('INSERT INTO device_samples(device_id,ts,online,maint) VALUES (?,?,?,?)').run(d.id, new Date().toISOString(), after === 'online' ? 1 : 0, maint ? 1 : 0);
+  if (after === 'offline' && maint) return;
+  // Stadig nede, efter et vedligeholdsvindue er slut, og der er ingen åben alarm: lav en nu
+  const lateAlarm = before === 'offline' && after === 'offline' && !db.prepare('SELECT 1 FROM alerts WHERE device_id=? AND resolved_at IS NULL').get(d.id)
+    && db.prepare('SELECT 1 FROM maintenance WHERE customer_id=? AND ends_at<=? AND ends_at>=?').get(c.id, new Date().toISOString(), new Date(Date.now() - 30 * 60e3).toISOString());
+  if ((before === 'online' && after === 'offline') || lateAlarm) {
     db.prepare('INSERT INTO alerts(customer_id,device_id,type,message) VALUES (?,?,?,?)').run(c.id, d.id, 'offline', `${d.name} (${d.model || ''}) er gået offline`);
     notify(`Enhed offline: ${d.name}`, c.id);
   } else if (before === 'offline' && after === 'online') {

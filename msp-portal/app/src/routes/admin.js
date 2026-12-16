@@ -28,7 +28,7 @@ const groupsAll = () => db.prepare('SELECT * FROM customer_groups ORDER BY sort,
 router.get('/dashboard', requireRole(...STAFF), (req, res) => {
   const customers = db.prepare('SELECT * FROM customers ORDER BY name').all().map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id) }));
   const alerts = db.prepare(`SELECT a.*, c.name cname FROM alerts a JOIN customers c ON c.id=a.customer_id WHERE a.resolved_at IS NULL ORDER BY a.created_at DESC LIMIT 20`).all();
-  const tickets = db.prepare(`SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.status!='resolved' ORDER BY t.created_at`).all().map((t) => ({ ...t, sla: lib.slaState(t) }));
+  const tickets = db.prepare(`SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.status NOT IN ('resolved','completed','failed','rejected','cancelled','done') ORDER BY t.created_at`).all().map((t) => ({ ...t, sla: lib.slaState(t) }));
   const s = getSettings();
   const mrr = customers.reduce((a, c) => a + lib.driftPrice(c, s), 0);
   const expiring = db.prepare('SELECT p.*, c.name cname FROM products p JOIN customers c ON c.id=p.customer_id').all()
@@ -163,6 +163,9 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
     price: lib.driftPrice(c), rate: lib.hourlyRate(c),
   };
+  const K = require('../cases');
+  data.maint = db.prepare("SELECT m.*, t.kind tkind, u.name uname FROM maintenance m LEFT JOIN tickets t ON t.id=m.ticket_id LEFT JOIN users u ON u.id=m.created_by WHERE m.customer_id=? ORDER BY CASE WHEN m.ends_at >= ? THEN 0 ELSE 1 END, m.starts_at DESC LIMIT 30").all(c.id, new Date().toISOString());
+  for (const d of data.devices) d.pme = K.activeMaintenance(c.id, d.id);
   data.netDevices = data.devices.filter((d) => (d.product_line || 'network') !== 'protect');
   data.protDevices = data.devices.filter((d) => d.product_line === 'protect');
   data.protect = null; data.protectError = null;
@@ -188,6 +191,13 @@ router.get('/customers/:id/open', requireRole('director', 'support'), (req, res)
   const app = req.query.app === 'protect' ? 'protect' : 'network';
   audit(req.user.id, app === 'protect' ? 'protect.opened' : 'network.opened', c.id, unifi.consoleUrl(c, app), req.ip);
   res.redirect(unifi.consoleUrl(c, app));
+});
+
+// "Sæt valgte i PME" fra enhedslisterne: åbn vedligeholdsformularen med enhederne valgt
+router.get('/customers/:id/pme', requireRole('director', 'support'), (req, res) => {
+  const d = [].concat(req.query.d || []).map(Number).filter(Boolean);
+  if (!d.length) { flash(req, 'error', 'Vælg en eller flere enheder først.'); return res.redirect(`/customers/${req.params.id}?tab=${req.query.tab === 'cctv' ? 'cctv' : 'devices'}`); }
+  res.redirect(`/customers/${req.params.id}?tab=maint&pme=1&${d.map((x) => 'd=' + x).join('&')}`);
 });
 
 // Kør en MTR-måling mod kundens gateway nu
@@ -237,8 +247,8 @@ router.post('/customers/:id/access', requireRole('director', 'support'), async (
   const ticketId = req.body.ticket_id ? Number(req.body.ticket_id) : null;
   if (req.user.role === 'support') {
     // Supportere kræver en åben sag fra kunden
-    const t = ticketId && db.prepare("SELECT * FROM tickets WHERE id=? AND customer_id=? AND status!='resolved'").get(ticketId, c.id);
-    if (!t) { flash(req, 'error', 'Vælg en åben supportsag for at få adgang.'); return res.redirect(`/customers/${c.id}?tab=access`); }
+    const t = ticketId && db.prepare("SELECT * FROM tickets WHERE id=? AND customer_id=? AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").get(ticketId, c.id);
+    if (!t) { flash(req, 'error', 'Vælg en åben sag for at få adgang.'); return res.redirect(`/customers/${c.id}?tab=access`); }
   }
   const id = db.prepare('INSERT INTO access_grants(customer_id,support_user_id,ticket_id,reason,expires_at) VALUES (?,?,?,?,?)')
     .run(c.id, supportId, ticketId, req.body.reason || null, lib.sqlNow(hours)).lastInsertRowid;

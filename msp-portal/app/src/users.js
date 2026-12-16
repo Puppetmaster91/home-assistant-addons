@@ -37,7 +37,7 @@ const DOCCATS = ['Ansættelseskontrakt', 'Tillæg til kontrakt', 'Lønaftale', '
 const PERMS = {
   director: ['Alle kunder og netværk, altid', 'Medarbejdere og kundelogins', 'Fakturering og integrationer', 'Adgangslog og indstillinger'],
   sales: ['Kunder (læse og oprette)', 'Tilbud og henvendelser', 'Ingen adgang til netværk'],
-  support: ['Kunder (læse)', 'Supportsager', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
+  support: ['Kunder (læse)', 'Sager (incident, change, projekt)', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
   customer: ['Eget netværk (status og oppetid)', 'Egne sager og rapporter', 'Dokumentation og garanti', 'AI-support'],
 };
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
@@ -100,7 +100,7 @@ function log(actorId, target, action, details, ip) {
 function cutAccess(u) {
   db.prepare('UPDATE users SET session_version=session_version+1 WHERE id=?').run(u.id);
   db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now') WHERE support_user_id=? AND status='active'").run(u.id);
-  db.prepare("UPDATE tickets SET assigned_to=NULL WHERE assigned_to=? AND status!='resolved'").run(u.id);
+  db.prepare("UPDATE tickets SET assigned_to=NULL WHERE assigned_to=? AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").run(u.id);
 }
 
 // Sletning: dokumenter fjernes fra disken, personoplysninger fjernes. Rækken bliver stående

@@ -1,17 +1,26 @@
 <%- include('partials/header') %>
-<div class="head"><h1>Supportsager</h1>
-<div class="tabs" style="margin:0;border:0"><% for (const [k,v] of Object.entries({active:'Aktive',waiting:'Afventer kunde',resolved:'Løste',all:'Alle'})) { %><a class="<%= status===k?'on':'' %>" href="?status=<%= k %>"><%= v %></a><% } %><a class="<%= query.mine?'on':'' %>" href="?status=<%= status %>&mine=1">Mine</a></div></div>
-<div class="tbar"><span class="muted small"><%= tickets.length %> sager</span><div class="acts"><button class="btn" data-open="new-ticket">+ Ny sag</button></div></div>
-<div class="card formcard" id="new-ticket" hidden><h2>Ny sag</h2>
-<form method="post" action="/tickets"><%- include('partials/csrf') %>
-<div class="row"><div><label>Kunde</label><select name="customer_id"><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
-<div><label>Prioritet</label><select name="priority"><% for (const [k,v] of Object.entries(PRIORITIES)) { %><option value="<%= k %>" <%= k==='normal'?'selected':'' %>><%= v %></option><% } %></select></div></div>
-<label>Emne</label><input name="subject" required><label>Beskrivelse</label><textarea name="body"></textarea><input type="hidden" name="source" value="phone">
-<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div>
-<div class="card"><table><tr><th>Sag</th><th>Kunde</th><th>Prioritet</th><th>Status</th><th>Tildelt</th><th>SLA</th><th>Frist</th></tr>
-<% tickets.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %></td>
-<td><%= t.cname %> <span class="pill <%= t.package %>"><%= PACKAGES[t.package] %></span></td><td><%= PRIORITIES[t.priority] %></td><td><%= TICKET_STATUS[t.status] %></td><td class="small"><%= t.aname || '–' %></td>
-<td><span class="pill <%= t.sla %>"><%= {ok:'ok',warning:'snart',breached:'overskredet',met:'overholdt'}[t.sla] %></span></td>
-<td class="small nowrap"><%= t.status === 'resolved' ? '' : fmtDate(t.first_response_at ? t.resolve_due : t.response_due) %><div class="muted"><%= t.status === 'resolved' ? '' : t.first_response_at ? 'løsning' : 'første svar' %></div></td></tr><% }) %>
-<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table></div>
+<% const K = CASES; const qs = (o) => '?' + new URLSearchParams(Object.entries({ kind, status, q: f.q, mine: f.mine ? '1' : '', ...o }).filter(([, v]) => v)).toString(); %>
+<div class="head"><div><h1>Sager</h1><div class="small muted">Incidents, changes og projekter samlet ét sted.</div></div>
+<div class="acts" style="display:flex;gap:.5rem"><button class="btn sec" data-open="new-case" data-newkind="project">+ Projekt</button><button class="btn sec" data-open="new-case" data-newkind="change">+ Change</button><button class="btn" data-open="new-case" data-newkind="incident">+ Incident</button></div></div>
+<%- include('partials/caseform', { customers }) %>
+<nav class="tabs"><a class="<%= !kind ? 'on' : '' %>" href="<%= qs({ kind: '' }) %>">Alle</a><% for (const [k, v] of Object.entries(K.KINDS)) { %><a class="<%= kind === k ? 'on' : '' %>" href="<%= qs({ kind: k }) %>"><%= v.plural %><%= counts[k] ? ' (' + counts[k] + ')' : '' %></a><% } %></nav>
+<div class="card">
+<form class="filters" method="get"><input type="hidden" name="kind" value="<%= kind %>">
+<div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= f.q %>" placeholder="Titel, kunde eller nummer (fx CHG-12)"></div>
+<div><label for="st">Vis</label><select id="st" name="status" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ active: 'Åbne', closed: 'Afsluttede', all: 'Alle' })) { %><option value="<%= k %>" <%= status === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label><input type="checkbox" name="mine" value="1" <%= f.mine ? 'checked' : '' %> onchange="this.form.submit()" style="width:auto"> Kun mine</label></div>
+<div><button class="btn sec">Søg</button></div></form>
+<table><tr><th>Sag</th><th>Kunde</th><th>Status</th><th>Detaljer</th><th>Ansvarlig</th><th>Frist / vindue</th></tr>
+<% tickets.forEach(t => { const k = K.kindOf(t); %><tr>
+<td><span class="pill k-<%= k %>"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %></td>
+<td><%= t.cname %></td>
+<td><span class="pill <%= K.statusPill(t.status) %>"><%= K.statusLabel(t) %></span></td>
+<td class="small"><% if (k === 'incident') { %><%= PRIORITIES[t.priority] %> · <span class="pill <%= t.sla %>">SLA <%= {ok:'ok',warning:'snart',breached:'overskredet',met:'overholdt'}[t.sla] %></span>
+<% } else if (k === 'change') { %><%= K.CHANGE_TYPES[t.change_type] || '' %> · risiko <%= (K.RISKS[t.risk] || '–').toLowerCase() %>
+<% } else { %><div class="progress <%= t.ps.overBudget ? 'over' : '' %>"><span style="width:<%= t.ps.pct %>%"></span></div><%= t.ps.done %>/<%= t.ps.tasks %> opgaver · <%= t.ps.hours.toFixed(1) %><%= t.budget_hours ? '/' + t.budget_hours : '' %> t<% } %></td>
+<td class="small"><%= t.aname || '–' %></td>
+<td class="small nowrap"><% if (k === 'incident') { %><%= K.isClosed(t) ? '' : fmtDate(t.first_response_at ? t.resolve_due : t.response_due) %>
+<% } else if (k === 'change') { %><%= t.planned_start ? fmtDate(t.planned_start) : '–' %>
+<% } else { %><%= t.due_date || '–' %><% } %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td colspan="6" class="muted">Ingen sager.</td></tr><% } %></table></div>
 <%- include('partials/footer') %>

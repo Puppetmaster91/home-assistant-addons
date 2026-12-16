@@ -1,8 +1,23 @@
 <%- include('partials/header') %>
-<h1>#<%= t.id %> <%= t.subject %></h1>
-<p class="small muted">Status: <strong><%= TICKET_STATUS[t.status] %></strong> · oprettet <%= fmtDate(t.created_at) %></p>
+<% const K = CASES, k = K.kindOf(t), closed = K.isClosed(t); %>
+<h1><span class="pill k-<%= k %>" style="font-size:.9rem;vertical-align:middle"><%= K.ref(t) %></span> <%= t.subject %></h1>
+<p class="small muted"><%= K.KINDS[k].label %> · status: <strong><%= K.statusLabel(t) %></strong> · oprettet <%= fmtDate(t.created_at) %></p>
 <div style="max-width:780px">
+<% if (k === 'change') { %><div class="card <%= t.status === 'awaiting_approval' ? 'access' : '' %>"><h2>Ændringen</h2>
+<p class="small"><strong>Hvornår:</strong> <%= t.planned_start ? fmtDate(t.planned_start) + ' til ' + fmtDate(t.planned_end) : 'ikke planlagt endnu' %> · <strong>Risiko:</strong> <%= (K.RISKS[t.risk] || '–').toLowerCase() %></p>
+<% if (t.impact) { %><p class="small"><strong>Det mærker I:</strong><br><span style="white-space:pre-wrap"><%= t.impact %></span></p><% } %>
+<% if (t.plan) { %><p class="small"><strong>Det gør vi:</strong><br><span style="white-space:pre-wrap"><%= t.plan %></span></p><% } %>
+<% if (t.rollback) { %><p class="small"><strong>Hvis noget går galt:</strong><br><span style="white-space:pre-wrap"><%= t.rollback %></span></p><% } %>
+<% if (t.status === 'awaiting_approval') { %>
+<form method="post" action="/tickets/<%= t.id %>/approve"><%- include('partials/csrf') %><label>Kommentar (valgfri)</label><input name="note">
+<p><button class="btn ok" name="decision" value="approve">Godkend ændringen</button> <button class="btn bad" name="decision" value="reject" onclick="return confirm('Afvis ændringen?')">Afvis</button></p></form>
+<% } else if (t.approved_at) { %><p class="small"><span class="pill <%= t.approval === 'approved' ? 'ok' : 'bad' %>"><%= t.approval === 'approved' ? 'Godkendt' : 'Afvist' %></span> af <%= t.approved_name %>, <%= fmtDate(t.approved_at) %></p><% } %>
+<% maint.forEach(m => { %><p class="small muted">Planlagt vedligehold <%= fmtDate(m.starts_at) %> til <%= fmtDate(m.ends_at) %>. Det tæller ikke i jeres oppetid.</p><% }) %>
+</div><% } %>
+<% if (k === 'project') { %><div class="card"><h2>Projektet</h2><div class="progress"><span style="width:<%= ps.pct %>%"></span></div>
+<p class="small"><%= ps.done %> af <%= ps.tasks %> opgaver færdige<%= t.start_date ? ' · start ' + t.start_date : '' %><%= t.due_date ? ' · deadline ' + t.due_date : '' %></p>
+<table class="tasks"><% tasks.forEach(x => { %><tr><td style="width:1.5rem"><%= x.done ? '✓' : '○' %></td><td class="<%= x.done ? 'done' : '' %>"><%= x.title %></td><td class="small muted"><%= x.due_date || '' %></td></tr><% }) %></table></div><% } %>
 <% msgs.forEach(m => { %><div class="msg <%= m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname %></strong> · <%= fmtDate(m.created_at) %></div><div class="body"><%= m.body %></div></div><% }) %>
-<% if (t.status !== 'resolved') { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Skriv et svar</label><textarea name="body" required></textarea><p><button class="btn">Send</button></p></form><% } %>
+<% if (!closed) { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Skriv et svar</label><textarea name="body" required></textarea><p><button class="btn">Send</button></p></form><% } %>
 <p><a href="/portal">← Tilbage</a></p></div>
 <%- include('partials/footer') %>

@@ -74,3 +74,7 @@ select.sm{padding:.2rem .4rem;font-size:.85rem;width:auto}
 .mtrchart circle{fill:var(--brand);cursor:pointer}.mtrchart circle.warn{fill:var(--warn)}.mtrchart circle.bad{fill:var(--bad)}.mtrchart circle.sel{stroke:#111;stroke-width:2}
 .hopbar{position:relative;height:10px;background:#f1f4f8;border-radius:5px}.hopbar .rng{position:absolute;top:2px;height:6px;background:#c9d8ee;border-radius:3px}.hopbar .pt{position:absolute;top:0;width:3px;height:10px;margin-left:-1px;background:var(--brand);border-radius:2px}
 table.hops tr.target td{background:#f6f9ff}
+.pill.info{background:#e3edff;color:#1f5fd1}.pill.k-incident{background:#ffe9e3;color:#b3401b}.pill.k-change{background:#efe6ff;color:#6b3fc7}.pill.k-project{background:#e2f6f3;color:#0f7a6c}
+.progress{height:8px;background:#eef1f6;border-radius:4px;overflow:hidden;min-width:80px}.progress>span{display:block;height:100%;background:var(--ok)}.progress.over>span{background:var(--bad)}
+.tasks .done{color:var(--muted);text-decoration:line-through}
+.devpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.2rem .75rem;margin:.5rem 0}.devpick label{font-weight:400;margin:0}

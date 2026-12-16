@@ -1,0 +1,11 @@
+<% const K = CASES, pre = (locals.preselect || []).map(Number), now = new Date(), later = new Date(Date.now() + 2 * 3600e3); %>
+<form class="card formcard" id="pme-new" <%= locals.open ? '' : 'hidden' %> method="post" action="/customers/<%= cid %>/maintenance"><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
+<h2>Planlagt vedligehold (PME)</h2>
+<div class="row"><div><label>Titel</label><input name="title" value="<%= pre.length ? 'Vedligehold af ' + devices.filter(d => pre.includes(d.id)).map(d => d.name).slice(0, 3).join(', ') + (pre.length > 3 ? ' m.fl.' : '') : 'Planlagt vedligehold' %>" required></div></div>
+<div class="row"><div><label>Start</label><input type="datetime-local" name="starts" required value="<%= K.toLocal(now.toISOString()) %>"></div>
+<div><label>Slut</label><input type="datetime-local" name="ends" required value="<%= K.toLocal(later.toISOString()) %>"></div>
+<div class="shrink"><label>Hurtigt</label><span class="nowrap"><% [[1,'1 t'],[4,'4 t'],[24,'1 døgn']].forEach(([h,l]) => { %><button type="button" class="btn sm sec" onclick="const f=this.form;const s=new Date(f.starts.value);s.setHours(s.getHours()+<%= h %>);const p=n=>String(n).padStart(2,'0');f.ends.value=`${s.getFullYear()}-${p(s.getMonth()+1)}-${p(s.getDate())}T${p(s.getHours())}:${p(s.getMinutes())}`"><%= l %></button> <% }) %></span></div></div>
+<label>Udstyr <span class="small muted">(intet valgt = alt udstyr hos kunden)</span></label>
+<div class="devpick"><% devices.forEach(d => { %><label><input type="checkbox" name="devices" value="<%= d.id %>" <%= pre.includes(d.id) ? 'checked' : '' %> style="width:auto"> <%= d.name %> <span class="muted small"><%= d.product_line === 'protect' ? 'Protect' : d.model || '' %></span></label><% }) %></div>
+<p><button class="btn">Sæt i PME</button> <button type="button" class="btn sec" data-open="pme-new">Annullér</button></p>
+</form>

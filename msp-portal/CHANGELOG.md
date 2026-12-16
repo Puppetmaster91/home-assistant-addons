@@ -1,3 +1,12 @@
+## 0.7.0
+- Supportsager er nu "Sager" med tre typer: incident, change og projekt. Fælles liste med faner, søgning (fx CHG-12), filtre og "+ Incident", "+ Change" og "+ Projekt".
+- Change: type (standard, normal, akut), risiko, servicevindue, påvirkning, plan og rollback. Kunden godkender eller afviser i portalen, eller du registrerer en godkendelse givet på telefon eller mail. En change kan ikke sættes i gang uden godkendelse.
+- Projekt: opgaver med ansvarlig og frist, fremdrift, deadline og timebudget med advarsel, når budgettet er overskredet. Kunden kan følge projektet i portalen.
+- En incident kan laves om til en change, og sagerne linkes sammen.
+- Planlagt vedligehold (PME): vælg udstyr på kunden og sæt det i PME, nu eller planlagt, med eller uden en sag. Udfald i vinduet tæller ikke i oppetid og SLA, og der sendes ingen alarmer. Vinduer kan afsluttes før tid. Er udstyret stadig nede efter vinduet, kommer alarmen.
+- Ny side "Alarmer og PME" med aktive alarmer, udstyr der er nede, udstyr i PME lige nu, planlagt PME og kommende changes.
+- Kundeportalen viser changes, der venter på godkendelse, planlagt vedligehold og projekter.
+
 ## 0.6.0
 - Kundegrupper: opret, omdøb, flyt op/ned og slet grupper. Grupperne kan foldes sammen på kundelisten, og browseren husker, hvilke der er lukket. Kunder flyttes med en rullemenu i listen eller under Rediger.
 - Internetmåling (MTR) mod kundens gateway, som PingPlotter: graf over svartid og pakketab (6 timer, 24 timer, 7 dage) og en tabel pr. hop. Klik på et punkt i grafen for at se vejen på det tidspunkt. "Kør MTR nu"-knap.
