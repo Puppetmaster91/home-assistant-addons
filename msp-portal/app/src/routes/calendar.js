@@ -41,7 +41,11 @@ router.get('/calendar', ANY, (req, res) => {
   const payTodo = self ? db.prepare(`SELECT p.*, u.name, u.initials FROM payouts p JOIN users u ON u.id=p.user_id WHERE p.status='pending' AND p.user_id IN (${ph}) ORDER BY p.created_at`).all(...mine) : [];
   const team = self ? c.users.filter((x) => mine.includes(x.id)) : [];
   const ym = (k, n) => { const [y, mm] = k.split('-').map(Number); const d = new Date(Date.UTC(y, mm - 1 + n, 1)); return d.toISOString().slice(0, 7); };
-  res.render('calendar', { title: self ? 'Min kalender' : 'Kalender: ' + u.name, u, self, m, prev: ym(m, -1), next: ym(m, 1), days, bank, recentOt, pays, otTodo, payTodo, team, H, OT, kr,
+  const mineLv = db.prepare('SELECT l.*, x.name decider FROM leave_requests l LEFT JOIN users x ON x.id=l.decided_by WHERE l.user_id=? ORDER BY l.from_date DESC LIMIT 30').all(uid)
+    .map((r) => ({ ...r, days: H.leaveDays(u, r.from_date, r.to_date, r.half) }));
+  const myTransfers = db.prepare('SELECT t.*, x.name decider FROM vacation_transfers t LEFT JOIN users x ON x.id=t.decided_by WHERE t.user_id=? ORDER BY t.created_at DESC LIMIT 10').all(uid);
+  const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
+  res.render('calendar', { mine: mineLv, myTransfers, hols, title: self ? 'Min kalender' : 'Kalender: ' + u.name, u, self, m, prev: ym(m, -1), next: ym(m, 1), days, bank, recentOt, pays, otTodo, payTodo, team, H, OT, kr,
     showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u) });
 });
 

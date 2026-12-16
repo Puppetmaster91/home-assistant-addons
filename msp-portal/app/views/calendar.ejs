@@ -76,10 +76,20 @@
 <% if (showMoney) { %><tr><th>Værdi</th><td><%= bank.rate ? kr(Math.max(0, bank.balance) * bank.rate) + ` (timeløn ${kr(bank.rate)})` : 'Løn er ikke registreret. Spørg HR.' %></td></tr><% } %>
 </table>
 <% if (self) { %><p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn sm" data-open="pay-form" <%= bank.balance > 0 ? '' : 'disabled' %>>Anmod om udbetaling</button><button class="btn sm sec" data-open="lv-form" onclick="document.getElementById('lv-type').value='afspadsering'">Søg afspadsering</button></p><% } %></div>
-<div class="card"><h2>Ferie</h2><table class="kv small"><% vac.boxes.filter(b => b.state !== 'future').forEach(b => { %><tr><th><%= b.label %></th><td><strong><%= H.h1(b.state === 'earning' ? b.leftNow : b.left) %></strong> dage<%= b.state === 'closing' ? ' (inden 31/12)' : ' kan bruges nu' %></td></tr><% }) %><% vac.extra.filter(p => p.total).forEach(p => { %><tr><th>Feriefri <%= p.label %></th><td><strong><%= H.h1(p.left) %></strong> af <%= H.h1(p.total) %> (til <%= p.to.slice(8) %>/<%= Number(p.to.slice(5, 7)) %>)</td></tr><% }) %></table>
-<p class="small"><a href="/leave">Ferieregnskab og overførsel</a></p></div>
+
 </div></div>
 
+<h2 id="ferie" style="margin:1.5rem 0 .75rem">Ferie og fravær<% if (self) { %> <span class="small muted" style="font-weight:400">· ferie godkendes af <%= manager ? manager.name : 'ingen over dig, så den registreres direkte' %>, sygdom meldes bare</span><% } %></h2>
+<%- include('partials/vacboxes', { vac, self, today, H }) %>
+<% if (self) { %><form class="card formcard" id="tr-form" method="post" action="/leave/transfer" hidden><%- include('partials/csrf') %>
+<h2>Flyt feriedage til næste ferieår</h2><p class="small muted">Efter ferieloven kan højst <%= H.MAX_TRANSFER %> dage (den 5. ferieuge) flyttes, og det skal aftales med din leder inden 31. december. Kun dage, du ikke har brugt eller planlagt, kan flyttes.</p>
+<div class="row"><div class="shrink"><label for="tr-year">Fra ferieår</label><select id="tr-year" name="from_year"><% vac.boxes.filter(b => b.canTransfer > 0 && ['closing','earning'].includes(b.state)).forEach(b => { %><option value="<%= b.Y %>"><%= b.label %> (højst <%= H.h1(b.canTransfer) %> dage)</option><% }) %></select></div>
+<div class="shrink"><label for="tr-days">Antal dage</label><input id="tr-days" name="days" inputmode="decimal" style="width:7rem" required></div>
+<div><label for="tr-note">Begrundelse (valgfri)</label><input id="tr-note" name="note" maxlength="500"></div></div>
+<p><button class="btn">Send anmodning</button></p></form>
+
+<% } %>
+<%- include('partials/myleave', { mine, myTransfers, self, today, H, part: 'mine' }) %>
 <div class="grid g2">
 <div class="card"><h2>Overarbejde</h2><% if (!recentOt.length) { %><p class="muted small">Intet registreret.</p><% } else { %><table class="small">
 <tr><th>Dato</th><th>Tid</th><th>Timer</th><th>Status</th><th></th></tr>
@@ -91,4 +101,6 @@
 <% pays.forEach(p => { const st = OT.STATUS[p.status]; %><tr id="p<%= p.id %>"><td><%= fmtDate(p.created_at) %></td><td><%= H.h1(p.hours) %></td><% if (showMoney) { %><td><%= kr(p.amount) %></td><% } %><td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (p.decision_note) { %><div class="muted"><%= p.decision_note %></div><% } %></td>
 <td class="right"><% if (self && p.status === 'pending') { %><form class="inline" method="post" action="/payouts/<%= p.id %>/cancel"><%- include('partials/csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table><% } %></div>
 </div>
+<div class="grid g2"><%- include('partials/myleave', { mine, myTransfers, self, today, H, part: 'transfers' }) %><div class="card"><h2>Kommende helligdage og fridage</h2><table class="small"><% hols.forEach(([d, n]) => { %><tr><td class="nowrap"><%= H.fmtDay(d) %> <span class="muted"><%= d.slice(0, 4) %></span></td><td><%= n %></td></tr><% }) %></table>
+<p class="small muted">Helligdage og firmaets fridage trækker ikke feriedage og tæller som udfyldt på ugesedlen.<%= may('settings') ? ' Fridagene vælges under Indstillinger.' : '' %></p></div></div>
 <%- include('partials/footer') %>

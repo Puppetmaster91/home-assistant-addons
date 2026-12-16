@@ -1,3 +1,8 @@
+## 0.11.2
+- Min kalender samler nu alt om ens egen ferie og fravær: ferieårs-boksene, feriefridage, overførsel af feriedage, mine anmodninger, overførsler og kommende helligdage. Den lille ferieoversigt i siden er fjernet, så tallene kun står ét sted.
+- Fravær og ferie hedder nu Teamets fravær og er kun for ledere: anmodninger til godkendelse, hvem der er væk de næste 4 uger, og kommende fravær. Medarbejdere uden team sendes til Min kalender.
+- En leder, der åbner en medarbejders kalender, ser også medarbejderens ferieår og anmodninger.
+
 ## 0.11.1
 - Normtid: 37 timer fordeles som 7,5 timer mandag til torsdag og 7 timer fredag. Andre timetal fordeles i hele halve timer, og resten lægges på den sidste arbejdsdag.
 - Ferie optjenes med 2,08 dag pr. måned, og et helt ferieår giver de fulde 25 dage.

@@ -24,7 +24,7 @@
     <div class="sec">Personale</div>
     <%- nav('/calendar', 'Min kalender', locals.calToDecide || '') %>
     <%- nav('/timesheet', 'Ugeseddel') %>
-    <%- nav('/leave', 'Fravær og ferie', locals.leaveToDecide || '') %>
+    <% if (locals.isLeader || locals.leaveToDecide) { %><%- nav('/leave', 'Teamets fravær', locals.leaveToDecide || '') %><% } %>
     <% if (locals.hasOncall) { %><%- nav('/oncall', 'Vagtplan') %><% } %>
     <% if (locals.isLeader) { %><%- nav('/stats', 'Statistik') %><% } %>
     <%- nav('/departments', 'Afdelinger', locals.hrRequests || '') %>

@@ -79,7 +79,8 @@ router.get('/leave', ANY, (req, res) => {
   const days = []; for (let i = 0; i < 28; i++) days.push(H.addDays(H.monday(t), i));
   const people = [...new Set(team.map((r) => r.user_id))].map((id) => ({ id, name: team.find((r) => r.user_id === id).name, initials: team.find((r) => r.user_id === id).initials }));
   const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
-  res.render('leave', { title: 'Fravær og ferie', mine, pending, transfers, myTransfers, hols, me, team, days, people, vac: H.vacation(me), H, today: t, approver: c.byId.get(H.approverFor(me.id, c)), oversee: scope === null || scope.length > 0 });
+  if (!(scope === null || scope.length) && !pending.length && !transfers.length) return res.redirect('/calendar#ferie');
+  res.render('leave', { title: 'Teamets fravær', mine, pending, transfers, myTransfers, hols, me, team, days, people, vac: H.vacation(me), H, today: t, approver: c.byId.get(H.approverFor(me.id, c)), oversee: scope === null || scope.length > 0 });
 });
 
 router.post('/leave', ANY, (req, res, next) => {
@@ -89,11 +90,11 @@ router.post('/leave', ANY, (req, res, next) => {
 }, (req, res) => {
   const b = req.body, c = H.ctx(), me = c.byId.get(req.user.id) || req.user;
   const from = b.from_date, to = b.to_date || b.from_date;
-  if (!H.LEAVE[b.type] || !H.validDate(from) || !H.validDate(to) || to < from) { flash(req, 'error', 'Vælg type og en gyldig periode.'); return res.redirect('/leave'); }
-  if (H.addDays(from, 366) < to) { flash(req, 'error', 'Perioden er for lang.'); return res.redirect('/leave'); }
+  if (!H.LEAVE[b.type] || !H.validDate(from) || !H.validDate(to) || to < from) { flash(req, 'error', 'Vælg type og en gyldig periode.'); return res.redirect('/calendar'); }
+  if (H.addDays(from, 366) < to) { flash(req, 'error', 'Perioden er for lang.'); return res.redirect('/calendar'); }
   const half = b.half && from === to ? 1 : 0;
-  if (!H.leaveDays(me, from, to, half)) { flash(req, 'error', 'Perioden har ingen arbejdsdage (weekend eller helligdag).'); return res.redirect('/leave'); }
-  if (H.leaveOn(me.id, from, to).length) { flash(req, 'error', 'Du har allerede fravær i den periode.'); return res.redirect('/leave'); }
+  if (!H.leaveDays(me, from, to, half)) { flash(req, 'error', 'Perioden har ingen arbejdsdage (weekend eller helligdag).'); return res.redirect('/calendar'); }
+  if (H.leaveOn(me.id, from, to).length) { flash(req, 'error', 'Du har allerede fravær i den periode.'); return res.redirect('/calendar'); }
   const approver = H.approverFor(me.id, c), auto = H.AUTO_LEAVE.includes(b.type) || !approver;
   const id = db.prepare('INSERT INTO leave_requests(user_id,type,from_date,to_date,half,note,status,approver_id,decided_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(me.id, b.type, from, to, half, (b.note || '').slice(0, 500) || null, auto ? 'approved' : 'pending', approver, auto ? new Date().toISOString() : null).lastInsertRowid;
@@ -112,7 +113,7 @@ router.post('/leave', ANY, (req, res, next) => {
     if (bk.balance < 0) warn = ` Bemærk: du har ikke afspadsering nok og mangler ${H.h1(-bk.balance)} timer.`;
   }
   flash(req, warn ? 'error' : 'ok', (auto ? `${H.LEAVE[b.type]} er registreret${a ? ', og ' + a.name + ' har fået besked' : ''}.` : `Anmodningen er sendt til ${a ? a.name : 'din leder'}.`) + warn);
-  res.redirect(String(b.back || '').startsWith('/calendar') ? b.back : '/leave#l' + id);
+  res.redirect(String(b.back || '').startsWith('/calendar') ? b.back : '/calendar#l' + id);
 });
 
 router.post('/leave/:id/decide', ANY, (req, res) => {
@@ -138,8 +139,8 @@ router.get('/leave/calc', ANY, (req, res) => {
 router.post('/leave/transfer', ANY, (req, res) => {
   const c = H.ctx(), me = c.byId.get(req.user.id) || db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
   const v = H.vacation(me), Y = Number(req.body.from_year), b = v.B[Y], days = Math.round(Number(String(req.body.days || '').replace(',', '.')) * 2) / 2;
-  if (!b || b.state === 'expired' || b.state === 'future') { flash(req, 'error', 'Vælg et ferieår, der stadig kan bruges.'); return res.redirect('/leave'); }
-  if (!(days > 0) || days > b.canTransfer) { flash(req, 'error', `Du kan flytte højst ${H.h1(b.canTransfer)} dage fra ferieåret ${b.label} (maks. ${H.MAX_TRANSFER} dage, og kun dage du ikke har brugt eller planlagt).`); return res.redirect('/leave'); }
+  if (!b || b.state === 'expired' || b.state === 'future') { flash(req, 'error', 'Vælg et ferieår, der stadig kan bruges.'); return res.redirect('/calendar#ferie'); }
+  if (!(days > 0) || days > b.canTransfer) { flash(req, 'error', `Du kan flytte højst ${H.h1(b.canTransfer)} dage fra ferieåret ${b.label} (maks. ${H.MAX_TRANSFER} dage, og kun dage du ikke har brugt eller planlagt).`); return res.redirect('/calendar#ferie'); }
   const approver = H.approverFor(me.id, c);
   const id = db.prepare('INSERT INTO vacation_transfers(user_id,from_year,days,note,status,approver_id,decided_at) VALUES (?,?,?,?,?,?,?)')
     .run(me.id, Y, days, (req.body.note || '').slice(0, 500) || null, approver ? 'pending' : 'approved', approver, approver ? null : new Date().toISOString()).lastInsertRowid;
@@ -147,7 +148,7 @@ router.post('/leave/transfer', ANY, (req, res) => {
   const a = approver && c.byId.get(approver);
   if (a) H.notify(a.email, `Overførsel af ferie: ${me.name}, ${H.h1(days)} dage`, `${me.name} vil flytte ${H.h1(days)} feriedage fra ferieåret ${b.label} til ${H.fy(Y + 1).label}.${req.body.note ? '\n\nNote: ' + req.body.note : ''}\n\nGodkend eller afvis her: {url}/leave`);
   flash(req, 'ok', a ? `Anmodningen om at flytte ${H.h1(days)} dage er sendt til ${a.name}.` : `${H.h1(days)} dage er flyttet til ferieåret ${H.fy(Y + 1).label}.`);
-  res.redirect('/leave#t' + id);
+  res.redirect('/calendar#t' + id);
 });
 router.post('/leave/transfer/:id/decide', ANY, (req, res) => {
   const c = H.ctx(), r = db.prepare("SELECT * FROM vacation_transfers WHERE id=? AND status='pending'").get(req.params.id);
@@ -164,18 +165,18 @@ router.post('/leave/transfer/:id/decide', ANY, (req, res) => {
 router.post('/leave/transfer/:id/cancel', ANY, (req, res) => {
   const r = db.prepare("SELECT * FROM vacation_transfers WHERE id=? AND status='pending'").get(req.params.id);
   if (r && (r.user_id === req.user.id || is(req.user, 'director', 'hr'))) db.prepare("UPDATE vacation_transfers SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, r.id);
-  res.redirect('/leave');
+  res.redirect('/calendar#ferie');
 });
 
 router.post('/leave/:id/cancel', ANY, (req, res) => {
   const r = db.prepare('SELECT * FROM leave_requests WHERE id=?').get(req.params.id);
   const mayAdmin = is(req.user, 'director', 'hr');
   if (!r || (r.user_id !== req.user.id && !mayAdmin) || !['pending', 'approved'].includes(r.status)) return res.redirect('/leave');
-  if (r.user_id === req.user.id && r.status === 'approved' && r.from_date <= U.today() && !H.AUTO_LEAVE.includes(r.type)) { flash(req, 'error', 'Fravær, der er gået i gang, kan kun annulleres af HR eller direktøren.'); return res.redirect('/leave'); }
+  if (r.user_id === req.user.id && r.status === 'approved' && r.from_date <= U.today() && !H.AUTO_LEAVE.includes(r.type)) { flash(req, 'error', 'Fravær, der er gået i gang, kan kun annulleres af HR eller direktøren.'); return res.redirect('/calendar#ferie'); }
   db.prepare("UPDATE leave_requests SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, r.id);
   U.log(req.user.id, { id: r.user_id }, 'leave.cancelled', `${H.LEAVE[r.type]} ${r.from_date}–${r.to_date}`, req.ip);
   flash(req, 'ok', 'Fraværet er annulleret.');
-  res.redirect('/leave');
+  res.redirect(r.user_id === req.user.id ? '/calendar#ferie' : '/leave');
 });
 
 router.post('/settings/daysoff', requirePerm('settings'), (req, res) => {

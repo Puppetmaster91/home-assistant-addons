@@ -1,0 +1,27 @@
+<% const dk = (x) => fmtDate(x); %>
+<div class="grid g2">
+<% vac.boxes.forEach(b => { const pct = b.total > 0 ? Math.min(100, b.alloc / b.total * 100) : 0; %>
+<div class="card vbox <%= b.state %>"><div class="tbar"><h2>Ferieår <%= b.label %></h2>
+<span class="pill <%= b.state === 'closing' ? (b.left > 0 ? 'warn' : 'ok') : b.state === 'earning' ? 'info' : '' %>"><%= b.state === 'closing' ? 'Skal bruges inden ' + dk(b.useTo) : b.state === 'earning' ? 'Optjenes nu' : 'Starter ' + dk(b.from) %></span></div>
+<div class="small muted">Optjenes <%= dk(b.from) %> til <%= dk(b.earnTo) %> · kan holdes til og med <%= dk(b.useTo) %></div>
+<div class="vbig"><span class="n"><%= H.h1(b.state === 'earning' ? b.leftNow : b.left) %></span> <span class="l"><%= b.state === 'earning' ? 'feriedage kan bruges nu' : b.state === 'future' ? 'feriedage planlagt i forskud' : 'feriedage tilbage' %></span></div>
+<div class="progress"><span style="width:<%= pct %>%"></span></div>
+<table class="kv small">
+<tr><th>Optjent</th><td><%= H.h1(b.state === 'earning' ? b.earnedNow : b.state === 'future' ? 0 : b.earnedFull) %> af <%= H.h1(b.earnedFull) %> dage<%= b.state === 'earning' ? ` (${H.h1(vac.perMonth)} pr. måned, ${H.h1(b.earnedFull - b.earnedNow)} mere inden 31/8)` : '' %></td></tr>
+<% if (b.tin) { %><tr><th>Flyttet hertil</th><td>+<%= H.h1(b.tin) %> dage fra <%= H.fy(b.Y - 1).label %></td></tr><% } %>
+<% if (b.tout || b.tpend) { %><tr><th>Flyttet videre</th><td>−<%= H.h1(b.tout) %> dage<%= b.tpend ? ` (+${H.h1(b.tpend)} afventer)` : '' %></td></tr><% } %>
+<tr><th>Afholdt</th><td><%= H.h1(b.used) %> dage</td></tr>
+<tr><th>Planlagt</th><td><%= H.h1(b.planned) %> dage<%= b.pending ? ` · ${H.h1(b.pending)} afventer godkendelse` : '' %></td></tr>
+<% if (b.state === 'earning') { %><tr><th>Tilbage i alt</th><td><%= H.h1(b.left) %> dage, når hele året er optjent</td></tr><% } %>
+<% if (b.forskud) { %><tr><th>Forskud</th><td style="color:var(--bad)"><%= H.h1(b.forskud) %> dage holdt før de var optjent</td></tr><% } %>
+</table>
+<% if (b.state === 'closing' && b.left > 0) { %><p class="small" style="color:var(--warn)"><strong><%= H.h1(b.left) %> feriedage skal holdes inden <%= dk(b.useTo) %></strong> (om <%= b.daysToDeadline %> dage). Ellers bortfalder de eller udbetales via Feriefonden.<%= b.canTransfer > 0 ? ' Du kan anmode om at flytte op til ' + H.h1(b.canTransfer) + ' dage til næste ferieår.' : '' %></p><% } %>
+<% if (locals.self && b.canTransfer > 0 && ['closing', 'earning'].includes(b.state)) { %><button class="btn sm sec" data-open="tr-form" onclick="document.getElementById('tr-year').value='<%= b.Y %>'">Flyt feriedage til <%= H.fy(b.Y + 1).label %></button><% } %>
+</div><% }) %>
+</div>
+
+<% const xs = vac.extra.filter(p => p.total || p.alloc); if (xs.length) { %><div class="card"><div class="tbar"><h2>Feriefridage</h2><span class="small muted">Følger <%= vac.xmode === 'kalender' ? 'kalenderåret (1/1–31/12)' : 'ferieåret (1/9–31/8)' %> og kan ikke flyttes</span></div>
+<table class="small"><tr><th>Periode</th><th>Ret til</th><th>Afholdt</th><th>Planlagt</th><th>Afventer</th><th>Tilbage</th><th></th></tr>
+<% xs.forEach(p => { %><tr><td><%= p.label %> <span class="muted">(<%= dk(p.from) %> til <%= dk(p.to) %>)</span></td><td><%= H.h1(p.total) %></td><td><%= H.h1(p.used) %></td><td><%= H.h1(p.planned) %></td><td><%= H.h1(p.pending) %></td><td><strong style="<%= p.left < 0 ? 'color:var(--bad)' : '' %>"><%= H.h1(p.left) %></strong></td>
+<td class="small"><% if (p.left > 0 && p.daysToEnd <= 120 && p.from <= today) { %><span style="color:var(--warn)">skal holdes inden <%= dk(p.to) %> (om <%= p.daysToEnd %> dage), ellers udbetales de normalt</span><% } %></td></tr><% }) %></table></div><% } %>
+

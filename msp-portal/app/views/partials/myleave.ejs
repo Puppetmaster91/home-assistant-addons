@@ -1,0 +1,12 @@
+<% if (locals.part !== 'transfers') { %><div class="card"><h2><%= locals.self ? 'Mine anmodninger' : 'Anmodninger' %></h2>
+<% if (!mine.length) { %><p class="muted">Ingen endnu.</p><% } else { %>
+<table><tr><th>Type</th><th>Periode</th><th>Dage</th><th>Status</th><th>Behandlet</th><th></th></tr>
+<% mine.forEach(r => { const st = H.LEAVE_STATUS[r.status]; %><tr id="l<%= r.id %>"><td><%= H.LEAVE[r.type] %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
+<td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %> <span class="small muted"><%= r.from_date.slice(0, 4) %></span></td><td><%= H.h1(r.days) %></td>
+<td><span class="pill <%= st[0] %>"><%= st[1] %></span></td><td class="small"><%= r.decider ? r.decider + ', ' + fmtDate(r.decided_at) : r.status === 'approved' ? 'Automatisk' : '' %><% if (r.decision_note) { %><div class="muted"><%= r.decision_note %></div><% } %></td>
+<td class="right"><% if (locals.self && (r.status === 'pending' || (r.status === 'approved' && (r.from_date > today || H.AUTO_LEAVE.includes(r.type))))) { %><form class="inline" method="post" action="/leave/<%= r.id %>/cancel" onsubmit="return confirm('Annullér?')"><%- include('csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table><% } %></div>
+
+<% } else { %><% if (myTransfers.length) { %><div class="card"><h2>Overførsler af ferie</h2><table><tr><th>Fra → til</th><th>Dage</th><th>Status</th><th></th></tr>
+<% myTransfers.forEach(t => { const st = H.LEAVE_STATUS[t.status]; %><tr id="t<%= t.id %>"><td><%= H.fy(t.from_year).label %> → <%= H.fy(t.from_year + 1).label %></td><td><%= H.h1(t.days) %></td><td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (t.decision_note) { %><div class="small muted"><%= t.decision_note %></div><% } %></td>
+<td class="right"><% if (locals.self && t.status === 'pending') { %><form class="inline" method="post" action="/leave/transfer/<%= t.id %>/cancel"><%- include('csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table></div><% } %>
+<% } %>
