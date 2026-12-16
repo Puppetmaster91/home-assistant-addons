@@ -1,0 +1,94 @@
+<%- include('partials/header', { navOn: '/calendar' }) %>
+<% const MN = ['januar','februar','marts','april','maj','juni','juli','august','september','oktober','november','december'];
+   const uq = self ? '' : '&u=' + u.id; const lvCls = (r) => r.status === 'pending' ? 'pend' : r.type; %>
+<div class="head"><div><h1><%= self ? 'Min kalender' : u.name %>, <%= MN[Number(m.slice(5)) - 1] %> <%= m.slice(0, 4) %></h1>
+<div class="muted small"><%= self ? 'Kun du og din nærmeste leder' + (manager ? ' (' + manager.name + ')' : '') + ' kan se din kalender.' : 'Du ser kalenderen, fordi du er nærmeste leder.' %></div></div>
+<div style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn sec" href="?m=<%= prev %><%= uq %>">‹</a><% if (m !== today.slice(0, 7)) { %><a class="btn sec" href="?<%= uq.slice(1) %>">I dag</a><% } %><a class="btn sec" href="?m=<%= next %><%= uq %>">›</a>
+<% if (self) { %><button class="btn" data-open="ot-form">+ Overarbejde</button><button class="btn" data-open="lv-form">+ Ferie eller fri</button><% } else { %><a class="btn sec" href="/calendar">Min kalender</a><% } %></div></div>
+
+<% if (team.length) { %><p class="small">Dine medarbejderes kalendere: <% team.forEach((x, i) => { %><a href="/calendar?u=<%= x.id %>&m=<%= m %>"><%= x.name %></a><%= i < team.length - 1 ? ', ' : '' %><% }) %></p><% } %>
+
+<% if (otTodo.length || payTodo.length) { %>
+<div class="card"><h2>Til godkendelse (<%= otTodo.length + payTodo.length %>)</h2><table>
+<tr><th>Medarbejder</th><th>Hvad</th><th>Hvornår</th><th>Timer</th><th></th></tr>
+<% otTodo.forEach(o => { %><tr><td><span class="ini"><%= o.initials %></span> <strong><%= o.name %></strong><% if (o.note) { %><div class="small muted"><%= o.note %></div><% } %></td><td>Overarbejde</td>
+<td class="nowrap"><%= H.fmtDay(o.date) %> kl. <%= o.start_time %>–<%= o.end_time %></td><td class="small"><%= H.hm(o.minutes) %> t <span class="muted">(<%= H.hm(o.m50) %> t +50 %<%= o.m100 ? ', ' + H.hm(o.m100) + ' t +100 %' : '' %>)</span></td>
+<td class="right nowrap"><form class="inline" method="post" action="/overtime/<%= o.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
+<% payTodo.forEach(p => { %><tr><td><span class="ini"><%= p.initials %></span> <strong><%= p.name %></strong><% if (p.note) { %><div class="small muted"><%= p.note %></div><% } %></td><td>Udbetaling af overarbejde</td><td class="small"><%= fmtDate(p.created_at) %></td><td><%= H.h1(p.hours) %> t</td>
+<td class="right nowrap"><form class="inline" method="post" action="/payouts/<%= p.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
+</table></div><% } %>
+
+<% if (self) { %>
+<form class="card formcard" id="ot-form" method="post" action="/overtime" hidden><%- include('partials/csrf') %><h2>Registrér overarbejde</h2>
+<div class="row"><div class="shrink"><label for="ot-d">Dato</label><input id="ot-d" type="date" name="date" value="<%= today %>" max="<%= H.addDays(today, 1) %>" required></div>
+<div class="shrink"><label for="ot-s">Fra</label><input id="ot-s" type="time" name="start_time" value="16:00" required></div>
+<div class="shrink"><label for="ot-e">Til</label><input id="ot-e" type="time" name="end_time" value="18:00" required></div>
+<div><label for="ot-n">Hvad lavede du?</label><input id="ot-n" name="note" maxlength="500"></div></div>
+<p class="small" id="ot-calc"></p>
+<p class="small muted">De første 3 timers overarbejde på en dag giver +50 %, resten +100 %. Til afspadsering tæller en time med +50 % som 1,5 time og en time med +100 % som 2 timer. Din nærmeste leder godkender.</p>
+<p><button class="btn">Gem</button></p></form>
+<script>(() => { const f = document.getElementById('ot-form'), out = document.getElementById('ot-calc');
+  const run = () => { const [a, b] = [f.start_time.value, f.end_time.value].map((x) => x ? +x.slice(0, 2) * 60 + +x.slice(3) : null); if (a == null || b == null || a === b) { out.textContent = ''; return; }
+    const m = b > a ? b - a : b + 1440 - a, m50 = Math.min(180, m), m100 = m - m50, f1 = (x) => (Math.round(x / 6) / 10).toString().replace('.', ',');
+    out.innerHTML = `${f1(m)} timer: ${f1(m50)} t med +50 %${m100 ? ` og ${f1(m100)} t med +100 %` : ''} = <strong>${f1(m50 * 1.5 + m100 * 2)} timers afspadsering</strong> (hvis det er dagens første overarbejde).`; };
+  f.addEventListener('input', run); run(); })();</script>
+
+<form class="card formcard" id="lv-form" method="post" action="/leave" hidden><%- include('partials/csrf') %><input type="hidden" name="back" value="/calendar?m=<%= m %>"><h2>Søg ferie eller fri</h2>
+<div class="row"><div class="shrink"><label for="lv-type">Type</label><select id="lv-type" name="type"><% for (const [k, v] of Object.entries(H.LEAVE)) { %><option value="<%= k %>"><%= v %><%= H.AUTO_LEAVE.includes(k) ? ' (meldes)' : '' %></option><% } %></select></div>
+<div class="shrink"><label for="lv-from">Fra og med</label><input id="lv-from" type="date" name="from_date" value="<%= today %>" required onchange="const t=document.getElementById('lv-to');if(!t.value||t.value<this.value)t.value=this.value"></div>
+<div class="shrink"><label for="lv-to">Til og med</label><input id="lv-to" type="date" name="to_date" value="<%= today %>" required></div>
+<div class="shrink"><label class="small" style="margin-top:1.6rem"><input type="checkbox" name="half" style="width:auto"> Halv dag</label></div>
+<div><label for="lv-note">Note (valgfri)</label><input id="lv-note" name="note" maxlength="500"></div></div>
+<p class="small" id="lv-calc"></p><p><button class="btn">Send</button></p></form>
+<script>(() => { const f = document.getElementById('lv-form'), out = document.getElementById('lv-calc');
+  const run = async () => { const from = f.from_date.value, to = f.to_date.value || from; if (!from) return;
+    const r = await fetch(`/leave/calc?from=${from}&to=${to}&half=${f.half.checked ? 1 : 0}`).then((x) => x.json()).catch(() => null); if (!r || !r.ok) { out.textContent = ''; return; }
+    out.innerHTML = `Trækker <strong>${String(r.days).replace('.', ',')} arbejdsdag${r.days === 1 ? '' : 'e'}</strong>.` + (r.holidays.length ? ' Helligdage tæller ikke: ' + r.holidays.map((h) => h.name).join(', ') + '.' : ''); };
+  ['change', 'input'].forEach((e) => f.addEventListener(e, run)); })();</script>
+
+<form class="card formcard" id="pay-form" method="post" action="/payouts" hidden><%- include('partials/csrf') %><h2>Anmod om udbetaling af overarbejde</h2>
+<div class="row"><div class="shrink"><label for="pay-h">Timer</label><input id="pay-h" name="hours" inputmode="decimal" value="<%= H.h1(Math.max(0, bank.balance)) %>" style="width:8rem" required></div>
+<div><label for="pay-n">Note (valgfri)</label><input id="pay-n" name="note" maxlength="500"></div></div>
+<p class="small muted">Du kan få udbetalt op til <%= H.h1(bank.balance) %> timer<%= bank.rate ? ` à ${kr(bank.rate)} = ${kr(bank.balance * bank.rate)}` : '' %>. Timerne er allerede regnet med tillæg. Nærmeste leder godkender, og derefter kommer det med i lønkørslen.</p>
+<p><button class="btn">Send anmodning</button></p></form>
+<% } %>
+
+<div class="calwrap">
+<div class="card"><div class="mcal">
+<% ['Man','Tir','Ons','Tor','Fre','Lør','Søn'].forEach(l => { %><div class="wd"><%= l %></div><% }) %>
+<% days.forEach(d => { %><div class="cell <%= d.out ? 'out' : '' %> <%= d.today ? 'now' : '' %> <%= d.we || d.hol ? 'we' : '' %>">
+<div class="dn"><%= Number(d.date.slice(8)) %><% if (d.hol) { %> <span class="hol"><%= d.hol.replace(' (fridag)', '') %></span><% } %></div>
+<% d.leave.forEach(r => { if (d.we || d.hol) return; %><div class="ev lv-<%= lvCls(r) %>" title="<%= H.LEAVE[r.type] %><%= r.status === 'pending' ? ' (afventer)' : '' %><%= r.note ? ': ' + r.note : '' %>"><%= H.LEAVE[r.type] %><%= r.half ? ' ½' : '' %><%= r.status === 'pending' ? ' ?' : '' %></div><% }) %>
+<% d.ot.forEach(o => { %><div class="ev ot <%= o.status %>" title="<%= o.note || '' %> (<%= OT.STATUS[o.status][1] %>)">+<%= H.hm(o.minutes) %> t <%= o.start_time %></div><% }) %>
+<% d.oncall.forEach(s => { %><div class="ev oc" title="Vagt <%= s.dname %>">Vagt</div><% }) %>
+</div><% }) %>
+</div>
+<p class="small muted legend"><span><i class="sw" style="background:#7fa8f5"></i>Ferie</span><span><i class="sw" style="background:#9fd8c4"></i>Feriefri og afspadsering</span><span><i class="sw" style="background:#f6c8c8"></i>Sygdom</span><span><i class="sw" style="background:#ffd99a"></i>Overarbejde</span><span><i class="sw" style="background:#e4e7ee"></i>Afventer</span></p></div>
+
+<div>
+<div class="card"><h2>Overarbejde og afspadsering</h2>
+<div class="vbig" style="margin:.2rem 0 .6rem"><span class="n" style="font-size:1.9rem;font-weight:700"><%= H.h1(bank.balance) %></span> <span class="muted">timer til gode</span></div>
+<table class="kv small">
+<tr><th>Optjent</th><td><%= H.h1(bank.earned) %> t <span class="muted">(<%= H.h1(bank.worked) %> t arbejdet + tillæg)</span></td></tr>
+<% if (bank.pendingOt) { %><tr><th>Afventer</th><td><%= H.h1(bank.pendingOt) %> t</td></tr><% } %>
+<tr><th>Afspadseret</th><td><%= H.h1(bank.compUsed) %> t<%= bank.compReserved ? ` · ${H.h1(bank.compReserved)} t søgt` : '' %></td></tr>
+<tr><th>Udbetalt</th><td><%= H.h1(bank.paid) %> t<%= bank.payPending ? ` · ${H.h1(bank.payPending)} t på vej` : '' %></td></tr>
+<% if (showMoney) { %><tr><th>Værdi</th><td><%= bank.rate ? kr(Math.max(0, bank.balance) * bank.rate) + ` (timeløn ${kr(bank.rate)})` : 'Løn er ikke registreret. Spørg HR.' %></td></tr><% } %>
+</table>
+<% if (self) { %><p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn sm" data-open="pay-form" <%= bank.balance > 0 ? '' : 'disabled' %>>Anmod om udbetaling</button><button class="btn sm sec" data-open="lv-form" onclick="document.getElementById('lv-type').value='afspadsering'">Søg afspadsering</button></p><% } %></div>
+<div class="card"><h2>Ferie</h2><table class="kv small"><% vac.boxes.filter(b => b.state !== 'future').forEach(b => { %><tr><th><%= b.label %></th><td><strong><%= H.h1(b.state === 'earning' ? b.leftNow : b.left) %></strong> dage<%= b.state === 'closing' ? ' (inden 31/12)' : ' kan bruges nu' %><%= b.extra ? ` · ${H.h1(b.xleft)} feriefri` : '' %></td></tr><% }) %></table>
+<p class="small"><a href="/leave">Ferieregnskab og overførsel</a></p></div>
+</div></div>
+
+<div class="grid g2">
+<div class="card"><h2>Overarbejde</h2><% if (!recentOt.length) { %><p class="muted small">Intet registreret.</p><% } else { %><table class="small">
+<tr><th>Dato</th><th>Tid</th><th>Timer</th><th>Status</th><th></th></tr>
+<% recentOt.forEach(o => { const st = OT.STATUS[o.status]; %><tr><td class="nowrap"><%= H.fmtDay(o.date) %></td><td class="nowrap"><%= o.start_time %>–<%= o.end_time %><% if (o.note) { %><div class="muted"><%= o.note %></div><% } %></td>
+<td class="nowrap"><%= H.hm(o.minutes) %> → <%= H.h1(OT.value(o)) %></td><td><span class="pill <%= st[0] %>"><%= st[1] %></span></td>
+<td class="right"><% if ((self && ['pending','rejected'].includes(o.status)) || (!self && o.status !== 'cancelled')) { %><form class="inline" method="post" action="/overtime/<%= o.id %>/delete" onsubmit="return confirm('Fjern overarbejdet?')"><%- include('partials/csrf') %><button class="btn sm sec" title="Fjern" aria-label="Fjern overarbejdet">×</button></form><% } %></td></tr><% }) %></table><% } %></div>
+<div class="card"><h2>Udbetalinger</h2><% if (!pays.length) { %><p class="muted small">Ingen endnu.</p><% } else { %><table class="small">
+<tr><th>Anmodet</th><th>Timer</th><% if (showMoney) { %><th>Beløb</th><% } %><th>Status</th><th></th></tr>
+<% pays.forEach(p => { const st = OT.STATUS[p.status]; %><tr id="p<%= p.id %>"><td><%= fmtDate(p.created_at) %></td><td><%= H.h1(p.hours) %></td><% if (showMoney) { %><td><%= kr(p.amount) %></td><% } %><td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (p.decision_note) { %><div class="muted"><%= p.decision_note %></div><% } %></td>
+<td class="right"><% if (self && p.status === 'pending') { %><form class="inline" method="post" action="/payouts/<%= p.id %>/cancel"><%- include('partials/csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table><% } %></div>
+</div>
+<%- include('partials/footer') %>

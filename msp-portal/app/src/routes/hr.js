@@ -82,7 +82,11 @@ router.get('/leave', ANY, (req, res) => {
   res.render('leave', { title: 'Fravær og ferie', mine, pending, transfers, myTransfers, hols, me, team, days, people, vac: H.vacation(me), H, today: t, approver: c.byId.get(H.approverFor(me.id, c)), oversee: scope === null || scope.length > 0 });
 });
 
-router.post('/leave', ANY, (req, res) => {
+router.post('/leave', ANY, (req, res, next) => {
+  const back = String(req.body.back || '').startsWith('/calendar') ? req.body.back : null;
+  if (back) { const r0 = res.redirect.bind(res); res.redirect = (url) => r0(url === '/leave' ? back : url); }
+  next();
+}, (req, res) => {
   const b = req.body, c = H.ctx(), me = c.byId.get(req.user.id) || req.user;
   const from = b.from_date, to = b.to_date || b.from_date;
   if (!H.LEAVE[b.type] || !H.validDate(from) || !H.validDate(to) || to < from) { flash(req, 'error', 'Vælg type og en gyldig periode.'); return res.redirect('/leave'); }
@@ -103,8 +107,12 @@ router.post('/leave', ANY, (req, res) => {
     if (b.type === 'ferie' && fs > 0) warn = ` Bemærk: du har ikke optjent ferie nok på det tidspunkt og går ${H.h1(fs)} dag${fs === 1 ? '' : 'e'} i forskud.`;
     if (b.type === 'feriefri' && xneg) warn = ' Bemærk: du har ikke flere feriefridage i ferieåret.';
   }
+  if (b.type === 'afspadsering') {
+    const bk = require('../overtime').bank(db.prepare('SELECT * FROM users WHERE id=?').get(me.id));
+    if (bk.balance < 0) warn = ` Bemærk: du har ikke afspadsering nok og mangler ${H.h1(-bk.balance)} timer.`;
+  }
   flash(req, warn ? 'error' : 'ok', (auto ? `${H.LEAVE[b.type]} er registreret${a ? ', og ' + a.name + ' har fået besked' : ''}.` : `Anmodningen er sendt til ${a ? a.name : 'din leder'}.`) + warn);
-  res.redirect('/leave#l' + id);
+  res.redirect(String(b.back || '').startsWith('/calendar') ? b.back : '/leave#l' + id);
 });
 
 router.post('/leave/:id/decide', ANY, (req, res) => {

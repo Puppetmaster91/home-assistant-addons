@@ -12,6 +12,8 @@ const shop = require('./shop');
 const ai = require('./ai');
 const hr = require('./hr');
 hr.seedDemo();
+const OT = require('./overtime');
+OT.seedDemo();
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -77,6 +79,9 @@ app.use((req, res, next) => {
     res.locals.isLeader = req.user.role === 'director' || req.user.role === 'hr' || c.below(req.user.id).length > 0;
     res.locals.hasOncall = c.depts.some((d) => d.has_oncall);
     res.locals.leaveToDecide = [...db.prepare("SELECT user_id FROM leave_requests WHERE status='pending'").all(), ...db.prepare("SELECT user_id FROM vacation_transfers WHERE status='pending'").all()].filter((r) => hr.canDecide(req.user, r, c)).length;
+    const mine = c.users.filter((x) => c.managerOf(x.id) === req.user.id).map((x) => x.id);
+    res.locals.calToDecide = mine.length ? db.prepare(`SELECT (SELECT COUNT(*) FROM overtime WHERE status='pending' AND user_id IN (${mine.join(',')})) + (SELECT COUNT(*) FROM payouts WHERE status='pending' AND user_id IN (${mine.join(',')})) n`).get().n : 0;
+    res.locals.payrollTodo = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM payouts WHERE status='approved'").get().n : 0;
     res.locals.hrRequests = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
   }
   next();
@@ -86,6 +91,7 @@ app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
 app.use(require('./routes/hr'));
+app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/admin'));

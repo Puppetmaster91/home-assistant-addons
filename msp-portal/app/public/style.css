@@ -103,3 +103,10 @@ tr.st-missing td{background:#fff5f5}tr.st-short td{background:#fffaf0}tr.st-off 
 .vbox .vbig{margin:.6rem 0 .4rem}.vbox .vbig .n{font-size:1.9rem;font-weight:700}.vbox .vbig .l{color:var(--muted)}
 .vbox.closing{border-top:3px solid var(--warn)}.vbox.earning{border-top:3px solid var(--brand)}.vbox.future{border-top:3px solid var(--line)}
 .vbox .progress{margin-bottom:.5rem}.vbox table.kv th{width:9rem}
+.calwrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:1rem}@media (max-width:1100px){.calwrap{grid-template-columns:1fr}}
+.mcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.mcal .wd{font-size:.75rem;color:var(--muted);font-weight:600;text-align:center;padding:.2rem}
+.mcal .cell{min-height:88px;border:1px solid var(--line);border-radius:6px;padding:.25rem .3rem;font-size:.78rem;overflow:hidden}.mcal .cell.we{background:#f6f7fa}.mcal .cell.out{opacity:.45}.mcal .cell.now{border:2px solid var(--brand)}
+.mcal .dn{font-weight:600;margin-bottom:2px}.mcal .hol{font-weight:400;color:var(--muted);font-size:.7rem}
+.mcal .ev{border-radius:4px;padding:0 .3rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.72rem}
+.ev.lv-ferie{background:#7fa8f5;color:#fff}.ev.lv-feriefri,.ev.lv-afspadsering{background:#9fd8c4}.ev.lv-sygdom,.ev.lv-barnsyg{background:#f6c8c8}.ev.lv-kursus,.ev.lv-fri,.ev.lv-andet{background:#dfe3ea}.ev.lv-pend{background:#e4e7ee;color:var(--muted);border:1px dashed #b8c0cf}
+.ev.ot{background:#ffd99a}.ev.ot.pending{background:#fff1d6;border:1px dashed #e0b25a}.ev.ot.rejected{text-decoration:line-through;background:#eee}.ev.oc{background:#e3edff;color:#1f5fd1}

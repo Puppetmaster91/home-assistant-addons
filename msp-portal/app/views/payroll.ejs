@@ -1,0 +1,15 @@
+<%- include('partials/header', { navOn: '/payroll' }) %>
+<div class="head"><div><h1>Lønudbetaling</h1><div class="muted small">Godkendte udbetalinger af overarbejde til næste lønkørsel. Selve kalenderen kan kun medarbejderen og nærmeste leder se.</div></div></div>
+<% const todo = rows.filter(r => r.status === 'approved'); %>
+<div class="grid g4"><div class="card stat"><div class="n"><%= todo.length %></div><div class="l">til lønkørsel</div></div>
+<div class="card stat"><div class="n"><%= H.h1(todo.reduce((a, r) => a + r.hours, 0)) %> t</div><div class="l">timer i alt</div></div>
+<div class="card stat"><div class="n"><%= kr(todo.reduce((a, r) => a + (r.amount || 0), 0)) %></div><div class="l">beløb i alt (før skat)</div></div></div>
+<div class="card"><table>
+<tr><th>Medarbejder</th><th>Timer</th><th>Timeløn</th><th>Beløb</th><th>Godkendt af</th><th>Status</th><th></th></tr>
+<% rows.forEach(r => { %><tr><td><span class="ini"><%= r.initials || '' %></span> <%= r.name %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td><td><%= H.h1(r.hours) %></td><td><%= kr(r.rate) %></td><td><strong><%= kr(r.amount) %></strong><% if (r.amount == null) { %><div class="small" style="color:var(--bad)">Løn mangler på medarbejderen</div><% } %></td>
+<td class="small"><%= r.decider || 'Automatisk' %><div class="muted"><%= fmtDate(r.decided_at) %></div></td>
+<td><span class="pill <%= r.status === 'paid' ? 'info' : 'ok' %>"><%= r.status === 'paid' ? 'Udbetalt' : 'Klar' %></span><% if (r.paid_at) { %><div class="small muted"><%= r.payer %>, <%= fmtDate(r.paid_at) %></div><% } %></td>
+<td class="right"><% if (r.status === 'approved') { %><form class="inline" method="post" action="/payouts/<%= r.id %>/paid"><%- include('partials/csrf') %><button class="btn sm">Markér udbetalt</button></form><% } %></td></tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="7" class="muted">Ingen udbetalinger endnu.</td></tr><% } %></table>
+<p class="small muted">Timerne er inkl. tillæg (de første 3 timer pr. dag +50 %, derefter +100 %). Beløbet er timer gange timeløn.</p></div>
+<%- include('partials/footer') %>

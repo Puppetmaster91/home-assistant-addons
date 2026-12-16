@@ -1,3 +1,10 @@
+## 0.10.0
+- Min kalender: en personlig månedskalender med ferie, feriefri, afspadsering, sygdom, overarbejde, vagter og helligdage. Herfra søger man ferie og fri, registrerer overarbejde og beder om udbetaling. Kun medarbejderen selv og den nærmeste leder kan se kalenderen.
+- Overarbejde registreres med dato og tidsrum og godkendes af nærmeste leder. De første 3 timers overarbejde på en dag giver +50 %, resten +100 %. Til afspadsering tæller en time med +50 % som 1,5 time og en time med +100 % som 2 timer.
+- Afspadseringssaldo: optjent, afventer, afspadseret og udbetalt. Afspadsering søges som fravær og trækkes fra saldoen.
+- Anmod om udbetaling af overarbejde. Nærmeste leder godkender, og så havner den under Lønudbetaling hos HR og direktøren, som markerer den udbetalt.
+- Løn på medarbejderen (månedsløn og/eller timeløn, ellers månedsløn / 160,33). Kun HR og direktøren kan rette den, og kun medarbejderen selv, HR og direktøren ser beløb.
+
 ## 0.9.1
 - Ferieregnskab efter ferieloven: ferien optjenes med 2,08 dag pr. måned (1/12 af medarbejderens feriedage) og kan bruges fra måneden efter. Hvert ferieår optjenes 1/9–31/8 og kan holdes til og med 31/12 året efter.
 - To bokse på Fravær og ferie: det gamle ferieår, der skal bruges inden 31. december, og det nye. Hver boks viser optjent, afholdt, planlagt, afventer, overført og hvad der er tilbage, og advarer om dage der bortfalder. Ferie trækkes fra det ældste ferieår først. Forskud vises.

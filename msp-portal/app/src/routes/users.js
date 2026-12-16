@@ -51,6 +51,13 @@ function saveHrFields(id, b) {
   const xd = Math.min(30, Math.max(0, Number(String(b.extra_days ?? before.extra_days).replace(',', '.')) || 0));
   db.prepare('UPDATE users SET department_id=?, reports_to=?, weekly_hours=?, work_days=?, vacation_days=?, extra_days=? WHERE id=?').run(dept, rep, hrs, days || '12345', vac, xd, id);
   const ch = [];
+  const money = (v) => { const t = String(v ?? '').replace(/\s|kr\.?/g, ''); const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return String(v ?? '').trim() === '' || !(n >= 0) ? null : Math.round(n * 100) / 100; };
+  if ('monthly_salary' in b || 'hourly_wage' in b) {
+    const ms = money(b.monthly_salary), hw = money(b.hourly_wage);
+    const old = db.prepare('SELECT monthly_salary, hourly_wage FROM users WHERE id=?').get(id);
+    db.prepare('UPDATE users SET monthly_salary=?, hourly_wage=? WHERE id=?').run(ms, hw, id);
+    if (ms !== old.monthly_salary || hw !== old.hourly_wage) ch.push('løn ændret');
+  }
   if (dept !== before.department_id) ch.push('afdeling ' + (c.dById.get(dept)?.name || 'ingen'));
   if (rep !== before.reports_to) ch.push('refererer til ' + (c.byId.get(rep)?.name || 'automatisk'));
   if (hrs !== before.weekly_hours) ch.push(`${hrs} t/uge`);
