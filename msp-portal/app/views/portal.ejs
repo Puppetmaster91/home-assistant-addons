@@ -15,13 +15,14 @@
 <div class="card"><h2>Udstyr</h2><%- include('partials/spark', { daily }) %>
 <table><% devices.forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
 <div>
-<div class="card"><h2>Supportsager</h2>
-<table><% tickets.forEach(t => { %><tr><td><a href="/portal/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= TICKET_STATUS[t.status] %></td></tr><% }) %>
-<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table>
-<details><summary>+ Opret sag</summary><form method="post" action="/tickets"><%- include('partials/csrf') %>
+<div class="card"><div class="tbar"><h2>Supportsager</h2><div class="acts"><button class="btn sm" data-open="new-ticket">+ Opret sag</button></div></div>
+<div id="new-ticket" hidden style="margin-bottom:1rem"><form method="post" action="/tickets"><%- include('partials/csrf') %>
 <label>Hvad drejer det sig om?</label><input name="subject" required><label>Beskriv problemet</label><textarea name="body"></textarea>
 <label>Hvor slemt er det?</label><select name="priority"><option value="low">Lav – det kan vente</option><option value="normal" selected>Normal</option><option value="high">Høj – det generer arbejdet</option><option value="critical">Kritisk – intet virker</option></select>
-<p><button class="btn">Opret</button></p></form></details></div>
+<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div>
+<table><% tickets.forEach(t => { %><tr><td><a href="/portal/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= TICKET_STATUS[t.status] %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table>
+</div>
 <div class="card"><h2>Dokumentation</h2><table><% docs.forEach(d => { %><tr><td><a href="/docs/<%= d.id %>"><%= d.title %></a><div class="small muted"><%= d.category %></div></td><td class="right"><a class="btn sm sec" href="/docs/<%= d.id %>/download">Download</a></td></tr><% }) %>
 <% if (!docs.length) { %><tr><td class="muted">Ingen dokumenter endnu.</td></tr><% } %></table></div>
 </div></div>

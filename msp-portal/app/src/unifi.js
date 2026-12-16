@@ -7,6 +7,12 @@ const { cfg } = require('./config');
 const API = process.env.UNIFI_API_BASE || 'https://api.ui.com';
 const isLive = () => !!cfg('unifi_api_key');
 
+// Kunden kan kobles til et bestemt site på consolen (en console kan have flere sites)
+{
+  const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name);
+  for (const [n, d] of [['unifi_site_id', 'TEXT'], ['ukey_mode', "TEXT DEFAULT 'global'"], ['fabric_name', 'TEXT'], ['unifi_api_key', 'TEXT']]) if (!cc.includes(n)) db.exec(`ALTER TABLE customers ADD COLUMN ${n} ${d}`);
+}
+
 async function api(path, key = cfg('unifi_api_key')) {
   const res = await fetch(API + path, { headers: { 'X-API-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`UniFi API ${res.status} ${path}`);
@@ -131,4 +137,91 @@ function notify(text, customerId) {
 async function provisionTempAccess(grant) { return { automated: false }; }
 async function revokeTempAccess(grant) { return { automated: false }; }
 
-module.exports = { isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+// ---------- Site-oversigt ----------
+// Alle nøgler portalen kender: den fælles nøgle ('g') og hver kundes fabric-nøgle ('c<id>').
+// Nøglen selv forlader aldrig serveren; siderne refererer kun til kilden.
+function keySources() {
+  const out = [];
+  if (cfg('unifi_api_key')) out.push({ src: 'g', label: 'Fælles nøgle', key: cfg('unifi_api_key') });
+  const seen = new Set(out.map((o) => o.key));
+  for (const c of db.prepare("SELECT id, name, fabric_name, unifi_api_key FROM customers WHERE ukey_mode='fabric' AND unifi_api_key IS NOT NULL AND unifi_api_key!=''").all()) {
+    if (seen.has(c.unifi_api_key)) continue; seen.add(c.unifi_api_key);
+    out.push({ src: 'c' + c.id, label: 'Fabric: ' + (c.fabric_name || c.name), key: c.unifi_api_key, customerId: c.id });
+  }
+  return out;
+}
+function sourceBySrc(src) {
+  const hit = keySources().find((k) => k.src === src);
+  if (hit) return hit;
+  // En fabric-kunde, hvis nøgle deles med en anden kunde, peger stadig på sin egen nøgle
+  const m = /^c(\d+)$/.exec(String(src || ''));
+  const c = m && db.prepare("SELECT id, name, fabric_name, unifi_api_key FROM customers WHERE id=? AND ukey_mode='fabric'").get(Number(m[1]));
+  return c && c.unifi_api_key ? { src, label: 'Fabric: ' + (c.fabric_name || c.name), key: c.unifi_api_key, customerId: c.id } : null;
+}
+
+const hostName = (h) => h?.reportedState?.name || h?.reportedState?.hostname || h?.hostname || h?.id;
+const hostIp = (h) => h?.ipAddress || h?.reportedState?.ip || '';
+const hostModel = (h) => h?.reportedState?.hardware?.shortname || h?.reportedState?.hardware?.name || h?.hardware?.shortname || h?.type || '';
+
+let siteCache = { at: 0, data: null };
+// Henter consoles, sites og enheder for alle nøgler. Felterne i /v1/sites læses defensivt,
+// og fejler endpointet, vises én række pr. console i stedet.
+async function listSites({ fresh = false } = {}) {
+  if (!fresh && siteCache.data && Date.now() - siteCache.at < 60000) return siteCache.data;
+  const rows = [], errors = [];
+  for (const k of keySources()) {
+    let hosts = [], sites = null, groups = [];
+    try { hosts = await paged('/v1/hosts?pageSize=100', k.key); } catch (e) { errors.push(`${k.label}: ${e.message}`); continue; }
+    try { sites = await paged('/v1/sites?pageSize=100', k.key); } catch (e) { sites = null; }
+    try { groups = await paged('/v1/devices?pageSize=100', k.key); } catch (e) { errors.push(`${k.label} (enheder): ${e.message}`); }
+    const hostById = new Map(hosts.map((h) => [h.id, h]));
+    const devByHost = new Map(groups.map((g) => [g.hostId, g.devices || []]));
+    const add = (hostId, siteId, name, counts) => {
+      const h = hostById.get(hostId) || {};
+      const devs = devByHost.get(hostId) || [];
+      rows.push({
+        src: k.src, srcLabel: k.label, hostId, siteId: siteId || null, name: name || hostName(h) || hostId,
+        hostName: hostName(h) || hostId, ip: hostIp(h), model: hostModel(h),
+        total: counts?.total ?? devs.length,
+        offline: counts?.offline ?? devs.filter((d) => d.status !== 'online').length,
+        clients: counts?.clients ?? null,
+      });
+    };
+    if (Array.isArray(sites) && sites.length) {
+      for (const st of sites) {
+        const hostId = st.hostId || st.host_id;
+        const c = st.statistics?.counts || {};
+        const total = c.totalDevice ?? null, offline = c.offlineDevice ?? null;
+        const clients = (c.wifiClient ?? 0) + (c.wiredClient ?? 0) + (c.guestClient ?? 0);
+        const name = st.meta?.desc || st.meta?.name || st.name || st.desc;
+        add(hostId, st.siteId || st.id, name === 'Default' && hosts.length > 1 ? hostName(hostById.get(hostId)) : name,
+          { total: total ?? undefined, offline: offline ?? undefined, clients: (c.wifiClient != null || c.wiredClient != null) ? clients : null });
+      }
+      // Consoles uden sites (fx UniFi Protect-only) med enheder vises også
+      const withSite = new Set(sites.map((x) => x.hostId || x.host_id));
+      for (const h of hosts) if (!withSite.has(h.id) && devByHost.has(h.id)) add(h.id, null, hostName(h));
+    } else {
+      for (const h of hosts) add(h.id, null, hostName(h));
+    }
+  }
+  // Hvilken kunde er knyttet til hvert site?
+  const customers = db.prepare("SELECT id, name, unifi_host_id, unifi_site_id FROM customers WHERE unifi_host_id IS NOT NULL").all();
+  for (const r of rows) {
+    r.customer = customers.find((c) => c.unifi_host_id === r.hostId && (!c.unifi_site_id || !r.siteId || c.unifi_site_id === r.siteId)) || null;
+    r.sitesOnHost = rows.filter((x) => x.hostId === r.hostId && x.src === r.src).length;
+  }
+  rows.sort((a, b) => (!!a.customer - !!b.customer) || a.name.localeCompare(b.name, 'da'));
+  siteCache = { at: Date.now(), data: { rows, errors, sources: keySources().map(({ src, label }) => ({ src, label })) } };
+  return siteCache.data;
+}
+const clearSiteCache = () => { siteCache = { at: 0, data: null }; };
+
+// Live enheder på én console (alle sites på consolen deler enhedslisten i Site Manager API)
+async function hostDevices(src, hostId) {
+  const k = sourceBySrc(src); if (!k) throw new Error('Ukendt nøgle.');
+  const groups = await paged(`/v1/devices?pageSize=100&hostIds[]=${encodeURIComponent(hostId)}`, k.key);
+  const g = groups.find((x) => x.hostId === hostId) || { devices: [] };
+  return { hostName: g.hostName, updatedAt: g.updatedAt, devices: (g.devices || []).map((d) => ({ ...d, type: typeFromProductLine(d) })) };
+}
+
+module.exports = { listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };

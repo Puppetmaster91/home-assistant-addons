@@ -1,3 +1,10 @@
+## 0.4.0
+- Ny side "UniFi-sites" med alle sites, som API-nøglerne kan se (fælles nøgle og kunders fabric-nøgler), med enheder, klienter og hvilken kunde de hører til.
+- Opret en kunde direkte fra et site, eller knyt sitet til en eksisterende kunde. Enhederne hentes med det samme.
+- Klik på et site for at se enhederne live: model, IP, MAC, firmware og status.
+- Kunde-fanen "Enheder" har knap til live-visning eller til at knytte kunden til et site.
+- Knapper til at oprette nyt (sager, produkter, dokumenter, varer) sidder nu øverst til højre over tabellen.
+
 ## 0.3.0
 - Webshop, der kan åbnes og lukkes: varer med pris, lager og garanti, kurv, bestilling og prisforespørgsel.
 - Ordrer med status. Leveret udstyr kommer på kundens garantiliste og ved faktura på næste faktura. Annullering lægger varer tilbage på lager.

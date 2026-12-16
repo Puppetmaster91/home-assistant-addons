@@ -66,11 +66,13 @@ function customerFields(b, user) {
     hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
     unifi_host_id: b.unifi_host_id || null, console_url: b.console_url || null, notes: b.notes || null,
   };
+  // Sitet følger med, så længe consolen ikke skiftes
+  f.unifi_site_id = b.unifi_host_id && b.unifi_host_id === b.orig_host ? b.unifi_site_id || null : null;
   f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
   f.fabric_name = b.fabric_name || null;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'console_url', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
+  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
@@ -305,7 +307,7 @@ router.post('/settings/integrations/:k/test', requireRole('director'), async (re
     if (k === 'unifi') {
       if (!unifi.isLive()) throw new Error('Der er ingen API-nøgle.');
       const hosts = await unifi.listHosts();
-      flash(req, 'ok', `Forbindelsen virker. Nøglen kan se ${hosts.length} console${hosts.length === 1 ? '' : 's'}.`);
+      flash(req, 'ok', `Forbindelsen virker. Nøglen kan se ${hosts.length} console${hosts.length === 1 ? '' : 's'}. Se dem og opret kunder under UniFi-sites.`);
     } else if (k === 'hook') {
       const url = C.cfg('alert_webhook_url'); if (!url) throw new Error('Der er ingen webhook-adresse.');
       const text = `Testbesked fra ${getSettings().company_name}`;

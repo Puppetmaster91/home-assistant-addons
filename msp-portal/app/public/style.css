@@ -53,3 +53,8 @@ h1 .ini{font-size:.7em;vertical-align:middle;padding:.25rem .45rem}
 .filters{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}.filters>div{flex:0 0 auto}.filters>div.grow{flex:1 1 240px}
 .ok-text{color:var(--ok)}.bad-text{color:var(--bad)}
 .integ details{border-top:1px solid var(--line);padding:.6rem 0}.integ details:first-of-type{border-top:0}.integ summary{display:flex;justify-content:space-between;gap:1rem;color:var(--ink);list-style:none}.integ summary::-webkit-details-marker{display:none}.integ summary .edit{color:var(--brand);font-size:.85rem}
+
+/* Værktøjslinje over tabeller med "+ Ny …"-knap til højre */
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 .75rem}.tbar h2{margin:0}.tbar .acts{display:flex;gap:.5rem;margin-left:auto}
+.formcard{border-left:3px solid var(--brand)}
+[hidden]{display:none!important}

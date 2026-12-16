@@ -1,1 +1,12 @@
+<script>
+// "+ Ny …"-knapper: åbner/lukker formularen de peger på og sætter fokus i første felt
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]'); if (!b) return;
+  const el = document.getElementById(b.dataset.open); if (!el) return;
+  e.preventDefault();
+  el.hidden = !el.hidden;
+  document.querySelectorAll(`[data-open="${b.dataset.open}"]`).forEach((o) => { if (!el.contains(o)) o.classList.toggle('sec', !el.hidden); });
+  if (!el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); el.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true }); }
+});
+</script>
 </main></div></body></html>

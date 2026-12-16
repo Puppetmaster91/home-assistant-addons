@@ -19,7 +19,7 @@
 <h2 style="margin-top:1.5rem">Netværk</h2>
 <div class="row">
   <div><label>Udstyr</label><select name="vendor"><option value="unifi" <%= c.vendor==='unifi'?'selected':'' %>>Ubiquiti UniFi</option><option value="omada" <%= c.vendor==='omada'?'selected':'' %>>TP-Link Omada</option></select></div>
-  <div><label>UniFi console (fra Site Manager)</label><select name="unifi_host_id"><option value="">– ingen –</option>
+  <div><label>UniFi console (fra Site Manager)</label><input type="hidden" name="orig_host" value="<%= c.unifi_host_id || '' %>"><input type="hidden" name="unifi_site_id" value="<%= c.unifi_site_id || '' %>"><select name="unifi_host_id"><option value="">– ingen –</option>
     <% hosts.forEach(h => { %><option value="<%= h.id %>" <%= c.unifi_host_id===h.id?'selected':'' %>><%= h.name %></option><% }) %>
     <% if (c.unifi_host_id && !hosts.find(h => h.id === c.unifi_host_id)) { %><option value="<%= c.unifi_host_id %>" selected><%= c.unifi_host_id %></option><% } %></select></div>
 </div>

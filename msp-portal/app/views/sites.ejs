@@ -1,0 +1,36 @@
+<%- include('partials/header') %>
+<% const enc = encodeURIComponent; const href = (r) => `/sites/${r.src}/${enc(r.hostId)}${r.siteId ? '?site=' + enc(r.siteId) : ''}`; %>
+<div class="head"><div><h1>UniFi-sites</h1><div class="muted small">Alt hvad dine API-nøgler kan se. Opret en kunde direkte fra et site, eller knyt sitet til en eksisterende kunde, så enhederne vises i portalen.</div></div>
+<form method="post" action="/sites/refresh"><%- include('partials/csrf') %><button class="btn sec">↻ Hent igen</button></form></div>
+<% if (!sources.length) { %><div class="card"><p>Der er ingen UniFi API-nøgle endnu. <% if (can('director')) { %><a href="/settings?edit=unifi#integ-unifi">Tilføj den under Indstillinger → Integrationer</a>.<% } %></p></div><% } %>
+<% errors.forEach(e => { %><div class="flash error small"><%= e %></div><% }) %>
+<% if (sources.length) { %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= all.length %></div><div class="l">sites i alt</div></div>
+<div class="card stat"><div class="n"><%= all.filter(r => !r.customer).length %></div><div class="l">uden kunde</div></div>
+<div class="card stat"><div class="n"><%= all.reduce((a, r) => a + (r.total || 0), 0) %></div><div class="l">enheder</div></div>
+<div class="card stat"><div class="n"><%= sources.length %></div><div class="l">API-nøgle<%= sources.length === 1 ? '' : 'r' %></div></div>
+</div>
+<div class="card">
+<form class="filters" method="get" action="/sites">
+<div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= f.q %>" placeholder="Site, console, IP eller kunde"></div>
+<div><label for="f">Vis</label><select id="f" name="f" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ '': 'Alle', free: 'Uden kunde', linked: 'Med kunde' })) { %><option value="<%= k %>" <%= f.f === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><button class="btn sec">Søg</button></div>
+</form>
+<table><tr><th>Site</th><th>Console</th><th>Enheder</th><th>Kunde</th><th></th></tr>
+<% rows.forEach((r, i) => { %><tr>
+<td><a href="<%= href(r) %>"><strong><%= r.name %></strong></a><div class="small muted"><%= r.srcLabel %><%= r.sitesOnHost > 1 ? ' · ' + r.sitesOnHost + ' sites på consolen' : '' %></div></td>
+<td class="small"><%= r.hostName %><div class="muted mono"><%= [r.model, r.ip].filter(Boolean).join(' · ') %></div></td>
+<td class="nowrap"><span class="dot <%= !r.total ? 'unknown' : r.offline ? (r.offline >= r.total ? 'down' : 'degraded') : 'ok' %>"></span><%= r.total - r.offline %>/<%= r.total %><% if (r.clients != null) { %><div class="small muted"><%= r.clients %> klienter</div><% } %></td>
+<td><% if (r.customer) { %><a href="/customers/<%= r.customer.id %>"><%= r.customer.name %></a><% } else { %><span class="pill warn">ingen kunde</span><% } %></td>
+<td class="right nowrap"><% if (!r.customer && can('director')) { %>
+  <form class="inline" method="post" action="/sites/create"><%- include('partials/csrf') %><input type="hidden" name="src" value="<%= r.src %>"><input type="hidden" name="hostId" value="<%= r.hostId %>"><input type="hidden" name="siteId" value="<%= r.siteId || '' %>"><input type="hidden" name="name" value="<%= r.name %>"><button class="btn sm">+ Opret kunde</button></form>
+  <a class="btn sm sec" href="<%= href(r) %>#knyt">Knyt til kunde</a>
+<% } else { %><a class="btn sm sec" href="<%= href(r) %>">Vis enheder</a><% } %></td>
+</tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="5" class="muted">Ingen sites matcher.</td></tr><% } %>
+</table>
+<p class="small muted">Site Manager API'et grupperer enheder pr. console. Har en console flere sites, får en kunde der knyttes til ét af dem alle consolens enheder.</p>
+</div>
+<% } %>
+<%- include('partials/footer') %>

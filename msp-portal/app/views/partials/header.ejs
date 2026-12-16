@@ -10,6 +10,7 @@
   <% } else { %>
     <%- nav('/dashboard', 'Overblik', locals.openAlerts || '') %>
     <%- nav('/customers', 'Kunder') %>
+    <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
     <% if (can('director','support')) { %><%- nav('/tickets', 'Supportsager') %><% } %>
     <% if (can('director','sales')) { %>
       <div class="sec">Salg</div>

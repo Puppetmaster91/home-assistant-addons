@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <div class="head"><h1>Kunder</h1>
-  <form class="row" style="max-width:420px"><input name="q" placeholder="Søg…" value="<%= query.q || '' %>"><% if (can('director','sales')) { %><a class="btn shrink" href="/customers/new">+ Ny kunde</a><% } %></form></div>
+  <form class="row" style="max-width:560px"><input name="q" placeholder="Søg…" value="<%= query.q || '' %>"><% if (can('director','sales')) { %><a class="btn sec shrink" href="/sites?f=free">Fra UniFi-site</a><a class="btn shrink" href="/customers/new">+ Ny kunde</a><% } %></form></div>
 <div class="card"><table>
 <tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><th></th><% } %></tr>
 <% customers.forEach(c => { %><tr>

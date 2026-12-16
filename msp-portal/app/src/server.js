@@ -79,6 +79,7 @@ app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
 app.use(require('./routes/shop'));
+app.use(require('./routes/sites'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));

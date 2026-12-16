@@ -35,11 +35,14 @@
 <h3>Portal-logins</h3>
 <% users.filter(u => !u.deleted_at).forEach(u => { %><div class="small"><% if (can('director','support')) { %><a href="/users/<%= u.id %>"><%= u.name %></a><% } else { %><%= u.name %><% } %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %><%= !u.active ? ' · deaktiveret' : u.locked ? ' · låst' : '' %></div><% }) %>
 <% if (!users.filter(u => !u.deleted_at).length) { %><p class="small muted">Kunden har intet login endnu.</p><% } %>
-<% if (can('director','support')) { %><p class="small"><a href="/logins/new?cid=<%= c.id %>">+ Opret kundelogin</a></p><% } %>
+<% if (can('director','support')) { %><p><a class="btn sm" href="/logins/new?cid=<%= c.id %>">+ Opret kundelogin</a></p><% } %>
 </div></div>
 <% } %>
 
 <% if (tab === 'devices') { %>
+<div class="tbar"><span class="small muted"><%= c.vendor === 'unifi' ? (c.unifi_host_id ? 'Hentes fra UniFi Site Manager' : 'Ikke knyttet til et UniFi-site endnu') : '' %></span>
+<div class="acts"><% if (c.vendor === 'unifi' && !c.unifi_host_id && can('director','support')) { %><a class="btn" href="/sites?f=free">Knyt til UniFi-site</a><% } %>
+<% if (c.vendor === 'unifi' && c.unifi_host_id && can('director','support')) { %><a class="btn sec" href="/sites/<%= c.ukey_mode === 'fabric' ? 'c' + c.id : 'g' %>/<%= encodeURIComponent(c.unifi_host_id) %><%= c.unifi_site_id ? '?site=' + encodeURIComponent(c.unifi_site_id) : '' %>">Live-visning af sitet</a><% } %></div></div>
 <div class="card">
 <% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
 <table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
@@ -53,44 +56,48 @@
 <% } %>
 
 <% if (tab === 'warranty') { %>
-<div class="card"><%- include('partials/warranty', { products, editable: can('director','support') }) %></div>
+<div class="tbar"><h2>Produkter</h2><% if (can('director','support','sales')) { %><div class="acts"><button class="btn" data-open="new-product">+ Tilføj produkt</button></div><% } %></div>
 <% if (can('director','support','sales')) { %>
-<details class="card"><summary>+ Tilføj produkt</summary>
+<div class="card formcard" id="new-product" hidden><h2>Nyt produkt</h2>
 <form method="post" action="/customers/<%= c.id %>/products"><%- include('partials/csrf') %>
 <div class="row"><div><label>Navn *</label><input name="name" required placeholder="fx Access point stue"></div><div><label>Leverandør</label><input name="vendor" list="vendors" placeholder="Ubiquiti"></div><div><label>Model</label><input name="model"></div><div><label>Serienr.</label><input name="serial"></div></div>
 <datalist id="vendors"><option>Ubiquiti</option><option>TP-Link</option><option>Cisco</option><option>Fortinet</option><option>HPE Aruba</option></datalist>
 <div class="row"><div><label>Købsdato *</label><input type="date" name="purchase_date" required></div><div><label>Garanti (mdr.)</label><input type="number" name="warranty_months" value="24"></div><div><label>Pris</label><input type="number" step="0.01" name="price"></div></div>
 <label><input type="checkbox" name="has_service" style="width:auto" onchange="svc.hidden=!this.checked"> Har serviceaftale (fx TP-Link, Cisco SmartNet – Ubiquiti tilbyder ikke service)</label>
 <div class="row" id="svc" hidden><div><label>Udbyder</label><input name="service_provider"></div><div><label>Niveau</label><input name="service_level" placeholder="Next Business Day"></div><div><label>Udløber</label><input type="date" name="service_end"></div></div>
-<p><button class="btn">Tilføj</button></p></form></details>
+<p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-product">Annullér</button></p></form></div>
 <% } %>
+<div class="card"><%- include('partials/warranty', { products, editable: can('director','support') }) %></div>
 <% } %>
 
 <% if (tab === 'docs') { %>
+<div class="tbar"><h2>Dokumenter</h2><% if (can('director','support')) { %><div class="acts"><button class="btn" data-open="new-doc">+ Upload dokument</button></div><% } %></div>
+<% if (can('director','support')) { %>
+<form class="card formcard" id="new-doc" hidden method="post" action="/customers/<%= c.id %>/docs?_csrf=<%= csrf %>" enctype="multipart/form-data"><h2>Upload dokument</h2>
+<div class="row"><div><label>Titel</label><input name="title" placeholder="fx Netværkstegning 2026"></div><div><label>Kategori</label><select name="category"><option>Netværkstegning</option><option>Dokumentation</option><option>IP-plan</option><option>Kontrakt</option><option>Andet</option></select></div></div>
+<div class="row"><div><label>Fil (Visio .vsdx/.vsd, PDF, billede, m.m.)</label><input type="file" name="file" required></div>
+<div><label>Valgfri forhåndsvisning (PDF/PNG/SVG eksporteret fra Visio)</label><input type="file" name="preview" accept=".pdf,.png,.jpg,.jpeg,.svg,.webp"></div></div>
+<p class="small muted">Visio-filer konverteres automatisk til PDF-visning, hvis LibreOffice er installeret på serveren. Ellers kan du uploade en PDF/SVG-eksport som forhåndsvisning.</p>
+<p><button class="btn">Upload</button> <button type="button" class="btn sec" data-open="new-doc">Annullér</button></p></form><% } %>
 <div class="card"><table><tr><th>Dokument</th><th>Kategori</th><th>Uploadet</th><th></th></tr>
 <% docs.forEach(d => { %><tr><td><a href="/docs/<%= d.id %>"><strong><%= d.title %></strong></a><div class="small muted"><%= d.original_name %> · <%= (d.size/1024).toFixed(0) %> KB</div></td>
 <td class="small"><%= d.category %></td><td class="small"><%= fmtDate(d.created_at) %><div class="muted"><%= d.uname || '' %></div></td>
 <td class="right nowrap"><% if (d.preview_name) { %><a class="btn sm sec" href="/docs/<%= d.id %>">Vis</a><% } %> <a class="btn sm sec" href="/docs/<%= d.id %>/download">Download</a>
 <% if (can('director','support')) { %><form class="inline" method="post" action="/docs/<%= d.id %>/delete" onsubmit="return confirm('Slet dokument?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form><% } %></td></tr><% }) %>
 <% if (!docs.length) { %><tr><td class="muted" colspan="4">Ingen dokumenter endnu.</td></tr><% } %></table></div>
-<% if (can('director','support')) { %>
-<form class="card" method="post" action="/customers/<%= c.id %>/docs?_csrf=<%= csrf %>" enctype="multipart/form-data"><h2>Upload</h2>
-<div class="row"><div><label>Titel</label><input name="title" placeholder="fx Netværkstegning 2026"></div><div><label>Kategori</label><select name="category"><option>Netværkstegning</option><option>Dokumentation</option><option>IP-plan</option><option>Kontrakt</option><option>Andet</option></select></div></div>
-<div class="row"><div><label>Fil (Visio .vsdx/.vsd, PDF, billede, m.m.)</label><input type="file" name="file" required></div>
-<div><label>Valgfri forhåndsvisning (PDF/PNG/SVG eksporteret fra Visio)</label><input type="file" name="preview" accept=".pdf,.png,.jpg,.jpeg,.svg,.webp"></div></div>
-<p class="small muted">Visio-filer konverteres automatisk til PDF-visning, hvis LibreOffice er installeret på serveren. Ellers kan du uploade en PDF/SVG-eksport som forhåndsvisning.</p>
-<p><button class="btn">Upload</button></p></form><% } %>
+
 <% } %>
 
 <% if (tab === 'tickets') { %>
-<div class="card"><table><tr><th>Sag</th><th>Prioritet</th><th>Status</th><th>SLA</th><th>Oprettet</th></tr>
-<% tickets.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= PRIORITIES[t.priority] %></td><td><%= TICKET_STATUS[t.status] %></td><td><span class="pill <%= t.sla %>"><%= t.sla %></span></td><td class="small"><%= fmtDate(t.created_at) %></td></tr><% }) %>
-<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table></div>
-<% if (can('director','support')) { %><details class="card"><summary>+ Ny sag</summary>
+<div class="tbar"><h2>Sager</h2><% if (can('director','support')) { %><div class="acts"><button class="btn" data-open="new-ticket">+ Ny sag</button></div><% } %></div>
+<% if (can('director','support')) { %><div class="card formcard" id="new-ticket" hidden><h2>Ny sag</h2>
 <form method="post" action="/tickets"><%- include('partials/csrf') %><input type="hidden" name="customer_id" value="<%= c.id %>">
 <label>Emne</label><input name="subject" required><label>Beskrivelse</label><textarea name="body"></textarea>
 <label>Prioritet</label><select name="priority"><% for (const [k,v] of Object.entries(PRIORITIES)) { %><option value="<%= k %>" <%= k==='normal'?'selected':'' %>><%= v %></option><% } %></select>
-<p><button class="btn">Opret</button></p></form></details><% } %>
+<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div><% } %>
+<div class="card"><table><tr><th>Sag</th><th>Prioritet</th><th>Status</th><th>SLA</th><th>Oprettet</th></tr>
+<% tickets.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= PRIORITIES[t.priority] %></td><td><%= TICKET_STATUS[t.status] %></td><td><span class="pill <%= t.sla %>"><%= t.sla %></span></td><td class="small"><%= fmtDate(t.created_at) %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table></div>
 <% } %>
 
 <% if (tab === 'access') { %>
