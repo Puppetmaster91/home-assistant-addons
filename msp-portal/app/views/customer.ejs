@@ -3,7 +3,7 @@
   <div><h1><%= c.name %></h1>
   <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
   <div>
-    <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a>
+    <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a><% if (protDevices.length) { %> <a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %>
     <% } else if (can('support')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
     <% if (can('director','sales')) { %><a class="btn sec" href="/customers/<%= c.id %>/edit">Rediger</a><% } %>
     <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a>
@@ -12,13 +12,16 @@
 <% if (myGrant) { %><div class="flash ok">Du har adgang til netværket indtil <strong><%= fmtDate(myGrant.expires_at) %></strong>.
   <form class="inline" method="post" action="/access/<%= myGrant.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Afslut nu</button></form></div><% } %>
 
-<% const tabs = { overview: 'Overblik', devices: 'Enheder (' + devices.length + ')', warranty: 'Garanti & service', docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' };
+<% const cams = protDevices.filter(d => ['camera','doorbell'].includes(d.type));
+   const tabs = { overview: 'Overblik', devices: 'Netværk (' + netDevices.length + ')' };
+   if (protDevices.length) tabs.cctv = 'Overvågning (' + cams.length + ')';
+   Object.assign(tabs, { warranty: 'Garanti & service', docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer'; %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
 
 <% if (tab === 'overview') { %>
 <div class="grid g4">
-  <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= st.online %>/<%= st.total %></div><div class="l">Enheder online</div></div>
+  <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= st.online %>/<%= st.total %></div><div class="l">Enheder online<% if (cams.length) { %> · heraf <a href="?tab=cctv"><%= cams.filter(d => d.status === 'online').length %>/<%= cams.length %> kameraer</a><% } %></div></div>
   <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage</div></div>
   <div class="card stat"><div class="n"><%= up7 != null ? up7.toFixed(2) : '–' %> %</div><div class="l">Oppetid 7 dage</div></div>
   <div class="card stat"><div class="n"><%= tickets.filter(t => t.status !== 'resolved').length %></div><div class="l">Åbne sager</div></div>
@@ -46,13 +49,50 @@
 <div class="card">
 <% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
 <table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
-<% devices.forEach(d => { %><tr>
+<% netDevices.forEach(d => { %><tr>
 <td><strong><%= d.name %></strong></td><td><%= d.model %></td><td class="small"><%= d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
 <td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td></tr><% }) %>
 </table></div>
+<% } %>
+
+<% if (tab === 'cctv') { %>
+<div class="tbar"><span class="small muted">UniFi Protect<%= protect && protect.info && protect.info.applicationVersion ? ' ' + protect.info.applicationVersion : '' %><%= protect && protect.demo ? ' · demo-data' : '' %></span>
+<div class="acts"><% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %></div></div>
+<% if (protectError) { %><div class="flash error small">Kunne ikke hente kameraer live fra consolen: <%= protectError %>. Status nedenfor er fra seneste synkronisering.</div><% } %>
+<% if (protect && protect.cameras.length) { %>
+<div class="camgrid">
+<% protect.cameras.forEach(k => { const on = k.state === 'CONNECTED'; %>
+<div class="card cam">
+  <% if (canNet) { %><a class="shot" data-src="/customers/<%= c.id %>/cameras/<%= encodeURIComponent(k.id) %>/snapshot" href="/customers/<%= c.id %>/cameras/<%= encodeURIComponent(k.id) %>/snapshot?hq=1" target="_blank" rel="noopener"><span>Vis stillbillede</span></a>
+  <% } else { %><div class="shot locked"><span>🔒 Kræver adgangsvindue</span></div><% } %>
+  <div class="row" style="align-items:center;margin-top:.5rem"><div><strong><%= k.name %></strong><div class="small muted"><%= k.model || '' %></div></div>
+  <span class="pill shrink <%= on ? 'online' : 'offline' %>"><%= on ? 'online' : 'offline' %></span></div>
+  <% if (k.smart && k.smart.length) { %><div class="small muted">Smart detection: <%= k.smart.join(', ') %></div><% } %>
+</div><% }) %>
+</div>
+<p class="small muted">Stillbilleder hentes først, når du klikker, og hver visning logges i kundens adgangslog, som kunden selv kan se.</p>
+<% } %>
+<div class="card"><h2>Protect-enheder</h2>
+<table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
+<% protDevices.forEach(d => { %><tr>
+<td><strong><%= d.name %></strong></td><td><%= d.model %></td><td class="small"><%= PROTECT_TYPES[d.type] || d.type %></td>
+<td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
+<td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
+<td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
+<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td></tr><% }) %>
+</table></div>
+<script>
+document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('click', (e) => {
+  if (a.querySelector('img')) return; // andet klik åbner fuld opløsning i ny fane
+  e.preventDefault();
+  const img = new Image(); img.alt = 'Stillbillede'; img.src = a.dataset.src + '?t=' + Date.now();
+  img.onerror = () => { a.innerHTML = '<span>Kameraet svarer ikke</span>'; };
+  a.innerHTML = ''; a.appendChild(img); a.title = 'Klik for fuld opløsning';
+}));
+</script>
 <% } %>
 
 <% if (tab === 'warranty') { %>

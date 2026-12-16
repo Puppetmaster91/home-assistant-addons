@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <div class="head"><div><div class="small"><a href="/sites">← UniFi-sites</a></div><h1><%= site.name %></h1>
 <div class="muted small"><%= site.hostName || '' %><%= site.model ? ' · ' + site.model : '' %><%= site.ip ? ' · ' + site.ip : '' %><%= site.srcLabel ? ' · ' + site.srcLabel : '' %></div></div>
-<div><% if (can('director')) { %><a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl %>">Åbn i unifi.ui.com ↗</a><% } %></div></div>
+<div><% if (can('director')) { %><a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl %>">Åbn i unifi.ui.com ↗</a><% if (live && live.devices.some(d => d.line === 'protect')) { %> <a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl.replace('/network/default/dashboard', '/protect/dashboard') %>">Åbn Protect ↗</a><% } %><% } %></div></div>
 <% if (error) { %><div class="flash error small">Kunne ikke hente enheder: <%= error %></div><% } %>
 
 <% if (site.customer) { %>
@@ -24,13 +24,14 @@
 <% } %>
 
 <div class="card"><div class="tbar"><h2>Enheder på consolen</h2><span class="small muted"><%= live ? live.devices.length + ' enheder' + (live.updatedAt ? ' · opdateret ' + fmtDate(live.updatedAt) : '') : '' %></span></div>
-<table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th></tr>
-<% (live ? live.devices : []).forEach(d => { %><tr>
+<table><tr><th>Enhed</th><th>System</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th></tr>
+<% (live ? live.devices.slice().sort((a, b) => (a.line === 'protect') - (b.line === 'protect')) : []).forEach(d => { %><tr>
 <td><strong><%= d.name || d.model %></strong><%= d.isConsole ? ' ' : '' %><% if (d.isConsole) { %><span class="pill">console</span><% } %></td>
+<td class="small"><%= d.line === 'protect' ? 'Protect' : d.line === 'network' ? 'Network' : d.line %></td>
 <td><%= d.model || d.shortname || '' %></td><td class="small"><%= d.type %></td>
 <td class="small mono"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
 <td class="small"><%= d.version || '–' %><% if (d.updateAvailable) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><span class="pill <%= d.status === 'online' ? 'online' : 'offline' %>"><%= d.status || 'ukendt' %></span></td></tr><% }) %>
-<% if (live && !live.devices.length) { %><tr><td colspan="6" class="muted">Ingen enheder på consolen.</td></tr><% } %>
+<% if (live && !live.devices.length) { %><tr><td colspan="7" class="muted">Ingen enheder på consolen.</td></tr><% } %>
 </table></div>
 <%- include('partials/footer') %>

@@ -98,7 +98,7 @@ router.post('/customers/:id/delete', requireRole('director'), (req, res) => {
   res.redirect('/customers');
 });
 
-router.get('/customers/:id', requireRole(...STAFF), (req, res) => {
+router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const tab = req.query.tab || 'overview';
@@ -120,7 +120,13 @@ router.get('/customers/:id', requireRole(...STAFF), (req, res) => {
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
     price: lib.driftPrice(c), rate: lib.hourlyRate(c),
   };
-  res.render('customer', { title: c.name, ...data });
+  data.netDevices = data.devices.filter((d) => (d.product_line || 'network') !== 'protect');
+  data.protDevices = data.devices.filter((d) => d.product_line === 'protect');
+  data.protect = null; data.protectError = null;
+  if (tab === 'cctv') {
+    try { data.protect = await unifi.protectCameras(c); } catch (e) { data.protectError = e.message; }
+  }
+  res.render('customer', { title: c.name, ...data, PROTECT_TYPES: unifi.PROTECT_TYPES });
 });
 
 // Åbn kundens netværk i unifi.ui.com (logges)
@@ -131,8 +137,34 @@ router.get('/customers/:id/open', requireRole('director', 'support'), (req, res)
     audit(req.user.id, 'network.open_denied', c.id, null, req.ip);
     return res.status(403).render('error', { title: 'Ingen adgang', message: 'Du har ikke et aktivt adgangsvindue til denne kunde. Start et fra en åben supportsag.' });
   }
-  audit(req.user.id, 'network.opened', c.id, unifi.consoleUrl(c), req.ip);
-  res.redirect(unifi.consoleUrl(c));
+  const app = req.query.app === 'protect' ? 'protect' : 'network';
+  audit(req.user.id, app === 'protect' ? 'protect.opened' : 'network.opened', c.id, unifi.consoleUrl(c, app), req.ip);
+  res.redirect(unifi.consoleUrl(c, app));
+});
+
+// Stillbillede fra et Protect-kamera. Kræver samme adgang som netværket (eller at det er kundens egen bruger). Logges.
+router.get('/customers/:id/cameras/:cam/snapshot', requireRole('director', 'support', 'customer'), async (req, res) => {
+  const c = getCustomer(req.params.id);
+  if (!c) return res.status(404).end();
+  const own = req.user.role === 'customer' && req.user.customer_id === c.id;
+  if (!own && !(req.user.role !== 'customer' && lib.canAccessNetwork(req.user, c.id))) {
+    audit(req.user.id, 'protect.snapshot_denied', c.id, req.params.cam, req.ip);
+    return res.status(403).end();
+  }
+  audit(req.user.id, 'protect.snapshot', c.id, req.params.cam, req.ip);
+  res.set('Cache-Control', 'no-store');
+  try {
+    const p = await unifi.protectCameras(c);
+    const cam = p.cameras.find((x) => x.id === req.params.cam);
+    if (!cam) return res.status(404).end();
+    if (p.demo) {
+      res.type('image/svg+xml');
+      const off = cam.state !== 'CONNECTED';
+      return res.send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="${off ? '#3a1d1d' : '#1d2b3a'}"/><text x="320" y="170" fill="#fff" font-family="sans-serif" font-size="28" text-anchor="middle">${cam.name.replace(/[<&>"]/g, '')}</text><text x="320" y="210" fill="#9fb3c8" font-family="sans-serif" font-size="18" text-anchor="middle">${off ? 'Offline' : 'Demo-billede ' + new Date().toLocaleTimeString('da-DK', { timeZone: 'Europe/Copenhagen' })}</text></svg>`);
+    }
+    const img = await unifi.protectSnapshot(c, req.params.cam, req.query.hq === '1');
+    res.type(img.type).send(img.body);
+  } catch (e) { res.status(e.status === 503 ? 503 : 502).type('text/plain').send(e.message); }
 });
 
 // ---------- Midlertidig adgang ----------

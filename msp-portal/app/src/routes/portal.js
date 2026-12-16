@@ -8,20 +8,26 @@ const { createTicket } = require('./tickets');
 
 const C = requireRole('customer');
 
-router.get('/portal', C, (req, res) => {
+router.get('/portal', C, async (req, res) => {
   const cid = req.user.customer_id;
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(cid);
   lib.expireGrants();
+  // Overvågning: kameraer live fra Protect, hvis kunden har Protect-enheder
+  let protect = null;
+  if (db.prepare("SELECT 1 FROM devices WHERE customer_id=? AND product_line='protect' LIMIT 1").get(cid)) {
+    try { protect = await require('../unifi').protectCameras(c); } catch (e) { protect = { error: true, cameras: [] }; }
+  }
   res.render('portal', {
+    protect,
     title: 'Mit netværk', c,
     st: lib.customerStatus(cid), up: lib.uptime(cid), daily: lib.dailyUptime(cid),
-    devices: db.prepare('SELECT * FROM devices WHERE customer_id=? ORDER BY type, name').all(cid),
+    devices: db.prepare("SELECT * FROM devices WHERE customer_id=? ORDER BY CASE WHEN product_line='protect' THEN 1 ELSE 0 END, type, name").all(cid),
     alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? AND resolved_at IS NULL').all(cid),
     products: db.prepare('SELECT * FROM products WHERE customer_id=? ORDER BY purchase_date DESC').all(cid).map((p) => ({ ...p, w: lib.warranty(p) })),
     docs: db.prepare('SELECT * FROM documents WHERE customer_id=? ORDER BY created_at DESC').all(cid),
     tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC LIMIT 10').all(cid),
     grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),
-    accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%') ORDER BY ts DESC LIMIT 15").all(cid),
+    accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%' OR a.action LIKE 'protect.%') ORDER BY ts DESC LIMIT 15").all(cid),
     invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status!='draft' ORDER BY period DESC").all(cid),
   });
 });

@@ -1,3 +1,11 @@
+## 0.5.0
+- UniFi Protect: kameraer, optagere (NVR) og andre Protect-enheder hentes med i synkroniseringen og holdes adskilt fra netværket. Et site kan have begge dele.
+- Ny fane "Overvågning" på kunden med kameraer, status, Protect-version og stillbilleder på klik. Stillbilleder kræver samme adgang som netværket og logges i kundens adgangslog.
+- "Åbn Protect"-knap, der åbner consolens Protect i unifi.ui.com.
+- Kundeportalen viser kunders kameraer med status og stillbillede.
+- Site-listen viser, hvilke sites der har Protect, og hvor mange kameraer der er online.
+- Kamera offline giver alarm som andre enheder.
+
 ## 0.4.0
 - Ny side "UniFi-sites" med alle sites, som API-nøglerne kan se (fælles nøgle og kunders fabric-nøgler), med enheder, klienter og hvilken kunde de hører til.
 - Opret en kunde direkte fra et site, eller knyt sitet til en eksisterende kunde. Enhederne hentes med det samme.

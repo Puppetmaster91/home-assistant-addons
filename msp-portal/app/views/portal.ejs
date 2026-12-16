@@ -13,7 +13,7 @@
 </div>
 <div class="grid g2">
 <div class="card"><h2>Udstyr</h2><%- include('partials/spark', { daily }) %>
-<table><% devices.forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
+<table><% devices.filter(d => d.product_line !== 'protect').forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
 <div>
 <div class="card"><div class="tbar"><h2>Supportsager</h2><div class="acts"><button class="btn sm" data-open="new-ticket">+ Opret sag</button></div></div>
 <div id="new-ticket" hidden style="margin-bottom:1rem"><form method="post" action="/tickets"><%- include('partials/csrf') %>
@@ -26,10 +26,27 @@
 <div class="card"><h2>Dokumentation</h2><table><% docs.forEach(d => { %><tr><td><a href="/docs/<%= d.id %>"><%= d.title %></a><div class="small muted"><%= d.category %></div></td><td class="right"><a class="btn sm sec" href="/docs/<%= d.id %>/download">Download</a></td></tr><% }) %>
 <% if (!docs.length) { %><tr><td class="muted">Ingen dokumenter endnu.</td></tr><% } %></table></div>
 </div></div>
+<% if (protect) { %>
+<div class="card"><div class="tbar"><h2>Overvågning</h2><span class="small muted"><%= protect.cameras.filter(k => k.state === 'CONNECTED').length %> af <%= protect.cameras.length %> kameraer online</span></div>
+<% if (protect.error) { %><p class="small muted">Kameraerne kunne ikke hentes lige nu.</p>
+<% devices.filter(d => d.product_line === 'protect').forEach(d => { %><div class="small"><span class="dot <%= d.status %>"></span><%= d.name %> · <%= d.status %></div><% }) %><% } %>
+<div class="camgrid"><% protect.cameras.forEach(k => { const on = k.state === 'CONNECTED'; %>
+<div class="card cam"><a class="shot" data-src="/customers/<%= c.id %>/cameras/<%= encodeURIComponent(k.id) %>/snapshot" href="/customers/<%= c.id %>/cameras/<%= encodeURIComponent(k.id) %>/snapshot?hq=1" target="_blank" rel="noopener"><span>Vis stillbillede</span></a>
+<div class="row" style="align-items:center;margin-top:.5rem"><strong><%= k.name %></strong><span class="pill shrink <%= on ? 'online' : 'offline' %>"><%= on ? 'online' : 'offline' %></span></div></div><% }) %></div>
+<p class="small muted">Optagelser ser du i UniFi Protect-appen. Her kan du se status og et stillbillede.</p></div>
+<script>
+document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('click', (e) => {
+  if (a.querySelector('img')) return; e.preventDefault();
+  const img = new Image(); img.alt = 'Stillbillede'; img.src = a.dataset.src + '?t=' + Date.now();
+  img.onerror = () => { a.innerHTML = '<span>Kameraet svarer ikke</span>'; };
+  a.innerHTML = ''; a.appendChild(img);
+}));
+</script>
+<% } %>
 <div class="card"><h2>Garanti og service</h2><%- include('partials/warranty', { products, editable: false }) %></div>
 <div class="grid g2">
 <div class="card"><h2>Hvem har været på dit netværk</h2><table>
-<% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist'}[a.action] || a.action %></td></tr><% }) %>
+<% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist','protect.opened':'åbnede overvågningen','protect.snapshot':'så et stillbillede fra et kamera','protect.snapshot_denied':'stillbillede afvist'}[a.action] || a.action %></td></tr><% }) %>
 <% if (!accessLog.length) { %><tr><td class="muted small">Ingen adgang registreret.</td></tr><% } %></table></div>
 <div class="card"><h2>Fakturaer</h2><table><% invoices.forEach(i => { %><tr><td><a href="/portal/invoices/<%= i.id %>"><%= i.period %></a></td><td class="right"><%= kr(i.total) %></td><td><%= i.status === 'paid' ? 'betalt' : '' %></td></tr><% }) %>
 <% if (!invoices.length) { %><tr><td class="muted small"><%= c.package === 'pilot' ? 'Du er pilotkunde og betaler ikke.' : 'Ingen fakturaer endnu.' %></td></tr><% } %></table></div></div>

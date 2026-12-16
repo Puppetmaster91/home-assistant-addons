@@ -19,9 +19,9 @@
 </form>
 <table><tr><th>Site</th><th>Console</th><th>Enheder</th><th>Kunde</th><th></th></tr>
 <% rows.forEach((r, i) => { %><tr>
-<td><a href="<%= href(r) %>"><strong><%= r.name %></strong></a><div class="small muted"><%= r.srcLabel %><%= r.sitesOnHost > 1 ? ' · ' + r.sitesOnHost + ' sites på consolen' : '' %></div></td>
+<td><a href="<%= href(r) %>"><strong><%= r.name %></strong></a><div class="small muted"><%= r.srcLabel %><%= (r.lines || []).includes('protect') ? ' · Protect' : '' %><%= r.sitesOnHost > 1 ? ' · ' + r.sitesOnHost + ' sites på consolen' : '' %></div></td>
 <td class="small"><%= r.hostName %><div class="muted mono"><%= [r.model, r.ip].filter(Boolean).join(' · ') %></div></td>
-<td class="nowrap"><span class="dot <%= !r.total ? 'unknown' : r.offline ? (r.offline >= r.total ? 'down' : 'degraded') : 'ok' %>"></span><%= r.total - r.offline %>/<%= r.total %><% if (r.clients != null) { %><div class="small muted"><%= r.clients %> klienter</div><% } %></td>
+<td class="nowrap"><span class="dot <%= !r.total ? 'unknown' : r.offline ? (r.offline >= r.total ? 'down' : 'degraded') : 'ok' %>"></span><%= r.total - r.offline %>/<%= r.total %><% if (r.clients != null) { %><div class="small muted"><%= r.clients %> klienter</div><% } %><% if (r.cams) { %><div class="small"><span class="dot <%= r.camsOff ? 'degraded' : 'ok' %>"></span><%= r.cams - r.camsOff %>/<%= r.cams %> kameraer</div><% } %></td>
 <td><% if (r.customer) { %><a href="/customers/<%= r.customer.id %>"><%= r.customer.name %></a><% } else { %><span class="pill warn">ingen kunde</span><% } %></td>
 <td class="right nowrap"><% if (!r.customer && can('director')) { %>
   <form class="inline" method="post" action="/sites/create"><%- include('partials/csrf') %><input type="hidden" name="src" value="<%= r.src %>"><input type="hidden" name="hostId" value="<%= r.hostId %>"><input type="hidden" name="siteId" value="<%= r.siteId || '' %>"><input type="hidden" name="name" value="<%= r.name %>"><button class="btn sm">+ Opret kunde</button></form>

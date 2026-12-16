@@ -10,6 +10,8 @@ const isLive = () => !!cfg('unifi_api_key');
 // Kunden kan kobles til et bestemt site på consolen (en console kan have flere sites)
 {
   const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name);
+  const dc = db.prepare('PRAGMA table_info(devices)').all().map((c) => c.name);
+  if (!dc.includes('product_line')) db.exec("ALTER TABLE devices ADD COLUMN product_line TEXT DEFAULT 'network'");
   for (const [n, d] of [['unifi_site_id', 'TEXT'], ['ukey_mode', "TEXT DEFAULT 'global'"], ['fabric_name', 'TEXT'], ['unifi_api_key', 'TEXT']]) if (!cc.includes(n)) db.exec(`ALTER TABLE customers ADD COLUMN ${n} ${d}`);
 }
 
@@ -53,14 +55,49 @@ async function listHosts(c) {
 }
 
 // URL til at åbne kundens console i unifi.ui.com (ny fane)
-function consoleUrl(c) {
+function consoleUrl(c, app = 'network') {
+  if (app === 'protect' && c.vendor === 'unifi' && c.unifi_host_id) return `https://unifi.ui.com/consoles/${encodeURIComponent(c.unifi_host_id)}/protect/dashboard`;
   if (c.console_url) return c.console_url;
   if (c.vendor === 'omada') return cfg('omada_url') || 'https://omada.tplinkcloud.com/';
   if (!c.unifi_host_id) return 'https://unifi.ui.com/';
   return `https://unifi.ui.com/consoles/${encodeURIComponent(c.unifi_host_id)}/network/default/dashboard`;
 }
 
+// Hvilket UniFi-system enheden hører til: network, protect, access, talk …
+function lineOf(d) {
+  const pl = String(d.productLine || '').toLowerCase();
+  if (pl) return pl;
+  const m = String(d.model || d.shortname || '').toUpperCase();
+  if (/^(UVC|UNVR|ENVR|UP-|UP |G[3-6][ -]|AI )/.test(m) || /DOORBELL|VIEWPORT|CHIME|SENSE/.test(m)) return 'protect';
+  return 'network';
+}
+const LINES = { network: 'Netværk', protect: 'Overvågning (Protect)', access: 'Adgangskontrol (Access)', talk: 'Telefoni (Talk)' };
+const PROTECT_TYPES = { camera: 'Kamera', nvr: 'Optager (NVR)', doorbell: 'Dørklokke', sensor: 'Sensor', chime: 'Chime', viewer: 'Viewport', light: 'Lys', protect: 'Protect-enhed' };
+
+// Demo: Protect-kameraer hos tandlægen, så fanen Overvågning kan ses uden rigtig nøgle (kun én gang)
+function seedDemoProtect() {
+  if (db.prepare("SELECT value FROM settings WHERE key='demo_protect_seeded'").get()) return;
+  db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('demo_protect_seeded','1')").run();
+  const c = db.prepare("SELECT id FROM customers WHERE unifi_host_id='demo-host-tand'").get();
+  if (!c) return;
+  const ins = db.prepare("INSERT INTO devices(customer_id,external_id,name,model,type,product_line,mac,ip,firmware,status,last_seen,source) VALUES (?,?,?,?,?,'protect',?,?,?,?,datetime('now'),'mock')");
+  ins.run(c.id, 'demo-nvr', 'Optager', 'UNVR', 'nvr', '74:ac:b9:00:00:10', '192.168.1.5', '4.1.7', 'online');
+  ins.run(c.id, 'demo-cam1', 'Indgang', 'G5 Bullet', 'camera', '74:ac:b9:00:00:11', '192.168.1.51', '5.1.80', 'online');
+  ins.run(c.id, 'demo-cam2', 'Venteværelse', 'G5 Dome', 'camera', '74:ac:b9:00:00:12', '192.168.1.52', '5.1.80', 'online');
+  ins.run(c.id, 'demo-cam3', 'Parkering', 'G4 Pro', 'camera', '74:ac:b9:00:00:13', '192.168.1.53', '4.73.98', 'offline');
+}
+
 function typeFromProductLine(d) {
+  if (lineOf(d) === 'protect') {
+    const m = String(d.model || d.shortname || d.name || '').toUpperCase();
+    if (/NVR|CLOUD ?KEY|UCK/.test(m) || (d.isConsole && !/UDM|UCG|UDR|UX/.test(m))) return 'nvr';
+    if (/DOORBELL/.test(m)) return 'doorbell';
+    if (/SENSE|SENSOR/.test(m)) return 'sensor';
+    if (/CHIME/.test(m)) return 'chime';
+    if (/VIEWPORT|VIEWER/.test(m)) return 'viewer';
+    if (/FLOODLIGHT|LIGHT/.test(m)) return 'light';
+    return 'camera';
+  }
   if (d.isConsole) return 'gateway';
   const m = (d.model || d.shortname || '').toUpperCase();
   if (m.startsWith('U') && /^(U6|U7|UAP|UAL|E7)/.test(m)) return 'ap';
@@ -85,14 +122,14 @@ async function sync() {
         const ext = d.id || d.mac;
         const existing = db.prepare('SELECT * FROM devices WHERE customer_id=? AND external_id=?').get(c.id, ext);
         const status = d.status === 'online' ? 'online' : 'offline';
-        const row = { name: d.name || d.model, model: d.model || d.shortname, type: typeFromProductLine(d), mac: d.mac, ip: d.ip, firmware: d.version, upd: d.updateAvailable ? 1 : 0, status };
+        const row = { name: d.name || d.model, model: d.model || d.shortname, type: typeFromProductLine(d), line: lineOf(d), mac: d.mac, ip: d.ip, firmware: d.version, upd: d.updateAvailable ? 1 : 0, status };
         if (existing) {
-          db.prepare(`UPDATE devices SET name=?,model=?,type=?,mac=?,ip=?,firmware=?,update_available=?,status=?,source='unifi',last_seen=CASE WHEN ?='online' THEN datetime('now') ELSE last_seen END WHERE id=?`)
-            .run(row.name, row.model, row.type, row.mac, row.ip, row.firmware, row.upd, status, status, existing.id);
+          db.prepare(`UPDATE devices SET name=?,model=?,type=?,product_line=?,mac=?,ip=?,firmware=?,update_available=?,status=?,source='unifi',last_seen=CASE WHEN ?='online' THEN datetime('now') ELSE last_seen END WHERE id=?`)
+            .run(row.name, row.model, row.type, row.line, row.mac, row.ip, row.firmware, row.upd, status, status, existing.id);
           recordState(c, { ...existing, ...row }, existing.status, status);
         } else {
-          db.prepare(`INSERT INTO devices(customer_id,external_id,name,model,type,mac,ip,firmware,update_available,status,last_seen,source) VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'),'unifi')`)
-            .run(c.id, ext, row.name, row.model, row.type, row.mac, row.ip, row.firmware, row.upd, status);
+          db.prepare(`INSERT INTO devices(customer_id,external_id,name,model,type,product_line,mac,ip,firmware,update_available,status,last_seen,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,datetime('now'),'unifi')`)
+            .run(c.id, ext, row.name, row.model, row.type, row.line, row.mac, row.ip, row.firmware, row.upd, status);
         }
       }
     }
@@ -184,6 +221,9 @@ async function listSites({ fresh = false } = {}) {
         hostName: hostName(h) || hostId, ip: hostIp(h), model: hostModel(h),
         total: counts?.total ?? devs.length,
         offline: counts?.offline ?? devs.filter((d) => d.status !== 'online').length,
+        cams: devs.filter((d) => lineOf(d) === 'protect' && ['camera', 'doorbell'].includes(typeFromProductLine(d))).length,
+        camsOff: devs.filter((d) => lineOf(d) === 'protect' && ['camera', 'doorbell'].includes(typeFromProductLine(d)) && d.status !== 'online').length,
+        lines: [...new Set(devs.map(lineOf))],
         clients: counts?.clients ?? null,
       });
     };
@@ -221,7 +261,47 @@ async function hostDevices(src, hostId) {
   const k = sourceBySrc(src); if (!k) throw new Error('Ukendt nøgle.');
   const groups = await paged(`/v1/devices?pageSize=100&hostIds[]=${encodeURIComponent(hostId)}`, k.key);
   const g = groups.find((x) => x.hostId === hostId) || { devices: [] };
-  return { hostName: g.hostName, updatedAt: g.updatedAt, devices: (g.devices || []).map((d) => ({ ...d, type: typeFromProductLine(d) })) };
+  return { hostName: g.hostName, updatedAt: g.updatedAt, devices: (g.devices || []).map((d) => ({ ...d, type: typeFromProductLine(d), line: lineOf(d) })) };
 }
 
-module.exports = { listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+// ---------- UniFi Protect via Site Managers connector ----------
+// /v1/connector/consoles/{hostId}/<sti> sendes videre til consolens lokale /proxy/<sti>.
+// Protect-integrations-API'et: /protect/integration/v1/cameras, /cameras/{id}/snapshot, /meta/info, /nvrs
+async function connector(c, path, { raw = false } = {}) {
+  const key = keyFor(c);
+  if (!key || !c.unifi_host_id) throw new Error('Kunden har ingen UniFi-nøgle eller console.');
+  const res = await fetch(`${API}/v1/connector/consoles/${encodeURIComponent(c.unifi_host_id)}${path}`, {
+    headers: { 'X-API-Key': key, Accept: raw ? 'image/jpeg' : 'application/json' }, signal: AbortSignal.timeout(20000),
+  });
+  if (res.status === 503 && raw) throw Object.assign(new Error('Kameraet er offline.'), { status: 503 });
+  if (!res.ok) throw Object.assign(new Error(`Consolen svarede ${res.status}`), { status: res.status });
+  if (raw) return { type: res.headers.get('content-type') || 'image/jpeg', body: Buffer.from(await res.arrayBuffer()) };
+  const j = await res.json();
+  return j && j.data !== undefined && !Array.isArray(j) ? j.data : j;
+}
+
+// Kameraer live fra Protect. Uden nøgle (demo) bygges listen af kundens Protect-enheder i databasen.
+async function protectCameras(c) {
+  if (!keyFor(c) || String(c.unifi_host_id || '').startsWith('demo-')) {
+    return { demo: true, info: null, cameras: db.prepare("SELECT * FROM devices WHERE customer_id=? AND product_line='protect' AND type IN ('camera','doorbell') ORDER BY name").all(c.id)
+      .map((d) => ({ id: 'dev' + d.id, name: d.name, model: d.model, state: d.status === 'online' ? 'CONNECTED' : 'DISCONNECTED', mac: d.mac })) };
+  }
+  const [cams, info] = await Promise.all([connector(c, '/protect/integration/v1/cameras'), connector(c, '/protect/integration/v1/meta/info').catch(() => null)]);
+  return {
+    demo: false, info,
+    cameras: (Array.isArray(cams) ? cams : []).map((x) => ({
+      id: x.id, name: x.name || x.displayName || x.id, model: x.modelKey === 'camera' ? (x.marketName || x.type || '') : (x.marketName || x.modelKey || ''),
+      state: String(x.state || '').toUpperCase() || 'UKENDT', mac: x.mac, mic: x.isMicEnabled, hdr: x.hdrType, videoMode: x.videoMode,
+      smart: x.featureFlags?.smartDetectTypes || [], hasPackage: !!x.featureFlags?.hasPackageCamera,
+    })),
+  };
+}
+async function protectSnapshot(c, camId, hq) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(camId)) throw new Error('Ugyldigt kamera.');
+  return connector(c, `/protect/integration/v1/cameras/${camId}/snapshot${hq ? '?highQuality=true' : ''}`, { raw: true });
+}
+
+
+try { seedDemoProtect(); } catch (e) { console.error('Demo-Protect:', e.message); }
+
+module.exports = { lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
