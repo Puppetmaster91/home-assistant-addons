@@ -1,6 +1,7 @@
 // Personale: afdelinger, ledere, organisationsdiagram, ugesedler, fravær, vagtplan og statistik.
 const { db, getSettings } = require('./db');
 const U = require('./users');
+const { is } = require('./auth');
 
 // ---------- Skema ----------
 const ucols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
@@ -50,7 +51,7 @@ const LEAVE = { ferie: 'Ferie', feriefri: 'Feriefridag', afspadsering: 'Afspadse
 const AUTO_LEAVE = ['sygdom', 'barnsyg']; // meldes, godkendes ikke
 const LEAVE_STATUS = { pending: ['warn', 'Afventer'], approved: ['ok', 'Godkendt'], rejected: ['bad', 'Afvist'], cancelled: ['', 'Annulleret'] };
 const ICATS = ['Administration', 'Møde', 'Kursus og uddannelse', 'Intern IT', 'Salg og tilbud', 'Transport', 'Andet'];
-const INTERNAL = ['director', 'sales', 'support', 'hr'];
+const INTERNAL = ['staff']; // alle medarbejdere, også uden roller
 const WD = ['Søn', 'Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør'];
 const WDL = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
 
@@ -128,7 +129,7 @@ function ctx() {
 const isManager = (uid) => !!(db.prepare('SELECT 1 FROM departments WHERE manager_id=? LIMIT 1').get(uid) || db.prepare("SELECT 1 FROM users WHERE reports_to=? AND deleted_at IS NULL AND role!='customer' LIMIT 1").get(uid));
 // Hvem må jeg se (ugesedler, fravær, statistik)? null = alle.
 function scopeOf(me, c = ctx()) {
-  if (me.role === 'director' || me.role === 'hr') return null;
+  if (is(me, 'director') || is(me, 'hr')) return null;
   return c.below(me.id);
 }
 const canSee = (me, uid, c) => me.id === uid || (() => { const s = scopeOf(me, c); return s === null || s.includes(uid); })();
@@ -174,49 +175,60 @@ function earned(u, Y, s) {
   }
   return r2(n * per);
 }
-function extraFor(u, Y) { // feriefridage: hele antallet fra ferieårets start, hvis man er ansat i året
-  if (u.start_date && u.start_date > fy(Y).earnTo) return 0;
-  if (u.end_date && u.end_date <= fy(Y).from) return 0;
+// Feriefridage er ikke en del af ferieloven men følger overenskomst eller personalepolitik.
+// De gælder for en periode (ferieåret 1/9–31/8 eller kalenderåret) og kan ikke overføres.
+db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('extra_days_period','feriear')").run();
+const xMode = () => db.prepare("SELECT value FROM settings WHERE key='extra_days_period'").get()?.value === 'kalender' ? 'kalender' : 'feriear';
+function xPeriod(d, mode = xMode()) {
+  if (mode === 'kalender') { const y = d.slice(0, 4); return { key: 'K' + y, from: `${y}-01-01`, to: `${y}-12-31`, label: y }; }
+  const Y = fyOf(d); return { key: 'F' + Y, from: `${Y}-09-01`, to: `${Y + 1}-08-31`, label: `${Y}/${String(Y + 1).slice(2)}` };
+}
+function extraFor(u, p) {
+  if (u.start_date && u.start_date > p.to) return 0;
+  if (u.end_date && u.end_date <= p.from) return 0;
   return Number(u.extra_days) || 0;
 }
 function vacation(u, today = U.today()) {
   const cur = fyOf(today), years = [cur - 1, cur, cur + 1];
   const T = db.prepare("SELECT * FROM vacation_transfers WHERE user_id=? AND status IN ('approved','pending')").all(u.id);
   const B = Object.fromEntries(years.map((Y) => [Y, {
-    ...fy(Y), earnedNow: earned(u, Y, today), earnedFull: earned(u, Y, null), extra: extraFor(u, Y),
+    ...fy(Y), earnedNow: earned(u, Y, today), earnedFull: earned(u, Y, null),
     tin: T.filter((t) => t.status === 'approved' && t.from_year === Y - 1).reduce((a, t) => a + t.days, 0),
     tout: T.filter((t) => t.status === 'approved' && t.from_year === Y).reduce((a, t) => a + t.days, 0),
     tpend: T.filter((t) => t.status === 'pending' && t.from_year === Y).reduce((a, t) => a + t.days, 0),
-    used: 0, planned: 0, pending: 0, xused: 0, xplanned: 0, xpending: 0, alloc: 0, xalloc: 0, forskud: 0,
+    used: 0, planned: 0, pending: 0, alloc: 0, forskud: 0,
   }]));
+  const mode = xMode(), X = {};
+  const xp = (d) => { const p = xPeriod(d, mode); return (X[p.key] ||= { ...p, total: extraFor(u, p), used: 0, planned: 0, pending: 0, alloc: 0 }); };
+  xp(today);
   // Fordel hver feriedag på det ældste ferieår, der har dage nok på den dato
   const reqs = db.prepare("SELECT * FROM leave_requests WHERE user_id=? AND type IN ('ferie','feriefri') AND status IN ('approved','pending') AND to_date>=? ORDER BY from_date").all(u.id, fy(cur - 1).from);
   for (const r of reqs) {
     for (let d = r.from_date; d <= r.to_date; d = addDays(d, 1)) {
       if (!normMinutes(u, d)) continue;
       const amt = r.half && r.from_date === r.to_date ? 0.5 : 1, x = r.type === 'feriefri';
+      if (x) { const p = xp(d); p.alloc += amt; p[r.status === 'pending' ? 'pending' : d < today ? 'used' : 'planned'] += amt; continue; }
       const elig = [fyOf(d) - 1, fyOf(d)].filter((Y) => B[Y] && d >= B[Y].from && d <= B[Y].useTo);
       if (!elig.length) continue;
-      const cap = (b) => (x ? b.extra - b.xalloc : earned(u, b.Y, d) + b.tin - b.tout - b.alloc);
+      const cap = (b) => earned(u, b.Y, d) + b.tin - b.tout - b.alloc;
       let b = elig.map((Y) => B[Y]).find((b) => cap(b) >= amt - 1e-9);
-      if (!b) { b = B[elig[elig.length - 1]]; if (!x) b.forskud += amt; }
-      if (x) b.xalloc += amt; else b.alloc += amt;
-      const k = r.status === 'pending' ? 'pending' : d < today ? 'used' : 'planned';
-      b[(x ? 'x' : '') + k] += amt;
+      if (!b) { b = B[elig[elig.length - 1]]; b.forskud += amt; }
+      b.alloc += amt;
+      b[r.status === 'pending' ? 'pending' : d < today ? 'used' : 'planned'] += amt;
     }
   }
   for (const b of Object.values(B)) {
     b.total = r2(b.earnedFull + b.tin - b.tout);
     b.left = r2(b.total - b.alloc);
     b.leftNow = r2(b.earnedNow + b.tin - b.tout - b.alloc);
-    b.xleft = r2(b.extra - b.xalloc);
     b.canTransfer = Math.max(0, Math.min(MAX_TRANSFER - b.tout - b.tpend, b.left - b.tpend));
     b.state = today < b.from ? 'future' : today > b.useTo ? 'expired' : today <= b.earnTo ? 'earning' : 'closing';
     b.daysToDeadline = Math.round((D(b.useTo) - D(today)) / 864e5);
   }
   // To bokse: sep–dec det gamle og det nye ferieår, jan–aug det nuværende og det kommende
   const boxes = today <= `${cur}-12-31` ? [B[cur - 1], B[cur]] : [B[cur], B[cur + 1]];
-  return { B, boxes, cur, perMonth: r2((Number(u.vacation_days) || 0) / 12) };
+  const extra = Object.values(X).filter((p) => p.to >= today).sort((a, b) => (a.from < b.from ? -1 : 1)).map((p) => ({ ...p, left: r2(p.total - p.alloc), daysToEnd: Math.round((D(p.to) - D(today)) / 864e5) }));
+  return { B, boxes, cur, extra, xmode: mode, perMonth: r2((Number(u.vacation_days) || 0) / 12) };
 }
 // Hvad trækker en periode? (til formularen)
 function leaveCalc(u, from, to, half) {
@@ -231,8 +243,8 @@ function leaveCalc(u, from, to, half) {
 }
 function approverFor(uid, c = ctx()) { return c.managerOf(uid); }
 function canDecide(me, r, c = ctx()) {
-  if (r.user_id === me.id) return !c.managerOf(me.id) && me.role === 'director'; // topchefen godkender sin egen
-  return me.role === 'director' || c.managerOf(r.user_id) === me.id;
+  if (r.user_id === me.id) return !c.managerOf(me.id) && is(me, 'director'); // topchefen godkender sin egen
+  return is(me, 'director') || c.managerOf(r.user_id) === me.id;
 }
 
 // ---------- Ugeseddel ----------
@@ -408,6 +420,6 @@ const ST = { ok: ['ok', 'Udfyldt'], missing: ['bad', 'Mangler'], short: ['warn',
 
 module.exports = {
   hm, h1, ST, LEAVE, AUTO_LEAVE, LEAVE_STATUS, ICATS, INTERNAL, WD, holiday, holidays, addDays, monday, dow, weekNo, validDate, fmtDay, monthLabel, lastMonths, nowLocal,
-  ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, approverFor, canDecide,
+  ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
   week, weekEntries, onCallNow, trend, customerStats, customerDetail, employeeStats, notify, seedDemo,
 };

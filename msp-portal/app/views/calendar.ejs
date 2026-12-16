@@ -76,7 +76,7 @@
 <% if (showMoney) { %><tr><th>Værdi</th><td><%= bank.rate ? kr(Math.max(0, bank.balance) * bank.rate) + ` (timeløn ${kr(bank.rate)})` : 'Løn er ikke registreret. Spørg HR.' %></td></tr><% } %>
 </table>
 <% if (self) { %><p style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn sm" data-open="pay-form" <%= bank.balance > 0 ? '' : 'disabled' %>>Anmod om udbetaling</button><button class="btn sm sec" data-open="lv-form" onclick="document.getElementById('lv-type').value='afspadsering'">Søg afspadsering</button></p><% } %></div>
-<div class="card"><h2>Ferie</h2><table class="kv small"><% vac.boxes.filter(b => b.state !== 'future').forEach(b => { %><tr><th><%= b.label %></th><td><strong><%= H.h1(b.state === 'earning' ? b.leftNow : b.left) %></strong> dage<%= b.state === 'closing' ? ' (inden 31/12)' : ' kan bruges nu' %><%= b.extra ? ` · ${H.h1(b.xleft)} feriefri` : '' %></td></tr><% }) %></table>
+<div class="card"><h2>Ferie</h2><table class="kv small"><% vac.boxes.filter(b => b.state !== 'future').forEach(b => { %><tr><th><%= b.label %></th><td><strong><%= H.h1(b.state === 'earning' ? b.leftNow : b.left) %></strong> dage<%= b.state === 'closing' ? ' (inden 31/12)' : ' kan bruges nu' %></td></tr><% }) %><% vac.extra.filter(p => p.total).forEach(p => { %><tr><th>Feriefri <%= p.label %></th><td><strong><%= H.h1(p.left) %></strong> af <%= H.h1(p.total) %> (til <%= p.to.slice(8) %>/<%= Number(p.to.slice(5, 7)) %>)</td></tr><% }) %></table>
 <p class="small"><a href="/leave">Ferieregnskab og overførsel</a></p></div>
 </div></div>
 

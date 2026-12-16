@@ -2,7 +2,7 @@
 const router = require('express').Router();
 const { db, audit, getSettings, setSetting } = require('../db');
 const shop = require('../shop');
-const { requireRole, flash } = require('../auth');
+const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const SALES = ['director', 'sales'];
 const items = (all) => db.prepare(`SELECT * FROM shop_items ${all ? '' : 'WHERE active=1'} ORDER BY category, name`).all();
@@ -57,7 +57,7 @@ router.get('/webshop', requireRole(...SALES), (req, res) => {
   const orders = db.prepare('SELECT o.*, c.name cname FROM orders o LEFT JOIN customers c ON c.id=o.customer_id ORDER BY o.created_at DESC LIMIT 300').all().map((o) => ({ ...o, total: shop.total(shop.lines(o.id)) }));
   res.render('webshop', { title: 'Webshop', tab, orders, items: items(true), S: shop });
 });
-router.post('/webshop/toggle', requireRole('director'), (req, res) => {
+router.post('/webshop/toggle', requirePerm('settings'), (req, res) => {
   const on = shop.on(); setSetting('shop_enabled', on ? '0' : '1');
   audit(req.user.id, on ? 'shop.closed' : 'shop.opened', null, null, req.ip);
   flash(req, 'ok', on ? 'Webshoppen er lukket.' : 'Webshoppen er åben.');

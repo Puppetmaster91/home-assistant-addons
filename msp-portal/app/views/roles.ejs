@@ -1,0 +1,47 @@
+<%- include('partials/header', { navOn: '/roles' }) %>
+<div class="head"><div><h1>Roller og AD</h1><div class="muted small">En rolle er et sæt områder og rettigheder. En medarbejder kan have flere roller. Stilling og afdeling har intet med adgang at gøre, så en direktør behøver ikke være administrator.</div></div>
+<a class="btn" href="/roles?edit=new">+ Ny rolle</a></div>
+
+<% if (edit) { const ea = RB.csv(edit.areas), ep = RB.csv(edit.perms), locked = edit.key === 'admin'; %>
+<form class="card" method="post" action="/roles<%= edit.id ? '/' + edit.id : '' %>" style="max-width:900px"><%- include('partials/csrf') %>
+<h2><%= edit.id ? 'Ret rollen ' + edit.name : 'Ny rolle' %></h2>
+<div class="row"><div><label for="r-name">Navn</label><input id="r-name" name="name" value="<%= edit.name %>" required maxlength="60" placeholder="fx Teamleder support"></div>
+<div><label for="r-desc">Beskrivelse</label><input id="r-desc" name="description" value="<%= edit.description || '' %>" maxlength="200"></div></div>
+<% if (locked) { %><p class="flash info small">Administrator har altid alle områder og rettigheder, så der altid er nogen, der kan rette roller. Du kan ændre navn, beskrivelse og AD-gruppe.</p><% } %>
+<h3>Områder</h3><p class="small muted">Hvilke dele af portalen rollen arbejder i. Alle medarbejdere har desuden deres egen kalender, ugeseddel og fravær.</p>
+<div class="rolepick"><% for (const [k, [n, d]] of Object.entries(RB.AREAS)) { %><label class="rp <%= ea.includes(k) ? 'on' : '' %> <%= locked ? 'off' : '' %>"><input type="checkbox" name="areas" value="<%= k %>" <%= ea.includes(k) ? 'checked' : '' %> <%= locked ? 'disabled' : '' %>><span><strong><%= n %></strong><br><span class="muted"><%= d %></span></span></label><% } %></div>
+<h3>Rettigheder</h3><p class="small muted">Følsomme handlinger, som ikke følger med et område.</p>
+<div class="rolepick"><% for (const [k, [n, d]] of Object.entries(RB.PERMS)) { %><label class="rp <%= ep.includes(k) ? 'on' : '' %> <%= locked ? 'off' : '' %>"><input type="checkbox" name="perms" value="<%= k %>" <%= ep.includes(k) ? 'checked' : '' %> <%= locked ? 'disabled' : '' %>><span><strong><%= n %></strong><br><span class="muted"><%= d %></span></span></label><% } %></div>
+<h3>AD-gruppe</h3>
+<label for="r-grp">Gruppens navn eller DN (flere adskilles med semikolon)</label><input id="r-grp" name="ldap_group" value="<%= edit.ldap_group || '' %>" placeholder="fx Portal-Support eller CN=Portal-Support,OU=Grupper,DC=firma,DC=local">
+<p class="small muted">Medlemmer af gruppen får rollen, når de logger ind med AD. Forlader de gruppen, mister de rollen ved næste login.</p>
+<p class="row"><button class="btn shrink">Gem</button><a class="btn sec shrink" href="/roles">Annullér</a></p></form>
+<% if (edit.id && !edit.builtin) { %><form method="post" action="/roles/<%= edit.id %>/delete" onsubmit="return confirm('Slet rollen <%= edit.name.replace(/'/g, '') %>? Brugerne mister de områder og rettigheder, rollen gav.')" style="margin:-.5rem 0 1rem"><%- include('partials/csrf') %><button class="btn sm bad">Slet rollen</button></form><% } %>
+<% } %>
+
+<div class="card"><table><tr><th>Rolle</th><th>Områder</th><th>Rettigheder</th><th>AD-gruppe</th><th>Brugere</th><th></th></tr>
+<% roles.forEach(r => { %><tr>
+<td><strong><%= r.name %></strong><% if (r.builtin) { %> <span class="pill">indbygget</span><% } %><% if (r.description) { %><div class="small muted"><%= r.description %></div><% } %></td>
+<td class="small"><%= RB.csv(r.areas).map(a => RB.AREAS[a]?.[0] || a).join(', ') || '–' %></td>
+<td class="small"><%= RB.csv(r.perms).map(p => RB.PERMS[p]?.[0] || p).join(', ') || '–' %></td>
+<td class="small mono"><%= r.ldap_group ? r.ldap_group.split(';').map(g => LDAP.cnOf(g.trim())).join(', ') : '–' %></td>
+<td class="small"><% if (!r.users.length) { %><span class="muted">ingen</span><% } %><% r.users.forEach((u, i) => { %><a href="/users/<%= u.id %>" title="<%= u.name %><%= u.source === 'ldap' ? ' (fra AD)' : '' %>"><span class="ini"><%= u.initials || u.name.slice(0, 2) %></span></a><% }) %></td>
+<td class="right"><a class="btn sm sec" href="/roles?edit=<%= r.id %>">Ret</a></td></tr><% }) %></table>
+<% if (without.length) { %><p class="small" style="margin-top:.75rem"><strong>Uden roller</strong> (kun personlige sider): <% without.forEach((u, i) => { %><a href="/users/<%= u.id %>"><%= u.name %></a><%= i < without.length - 1 ? ', ' : '' %><% }) %></p><% } %></div>
+
+<div class="card integ" id="ldap"><details<%= openLdap ? ' open' : '' %>><summary><span><strong><%= C.LDAP.name %></strong> <span class="pill <%= LDAP.on() ? 'ok' : '' %>"><%= LDAP.on() ? 'slået til' : C.cfg('ldap_url') ? 'sat op, slået fra' : 'ikke sat op' %></span></span><span class="edit">Ret</span></summary>
+<form method="post" action="/roles/ldap"><%- include('partials/csrf') %>
+<p class="small muted"><%= C.LDAP.help %></p>
+<% for (const [key, label, type] of C.LDAP.fields) { const src = C.source(key), v = C.cfg(key); %>
+  <% if (type === 'bool') { %><label><input type="checkbox" name="<%= key %>" style="width:auto" <%= v !== '0' ? 'checked' : '' %>> <%= label %></label>
+  <% } else if (type === 'secret') { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="password" autocomplete="off" placeholder="<%= v ? C.mask(v) + ', indsæt ny for at skifte' : 'Ikke sat' %>">
+    <% if (src === 'portal') { %><label class="small"><input type="checkbox" name="<%= key %>_clear" style="width:auto"> Fjern den gemte værdi</label><% } %>
+  <% } else { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="text" value="<%= src === 'portal' ? v : '' %>" placeholder="<%= src === 'portal' ? '' : v %>" autocomplete="off" spellcheck="false"><% } %>
+<% } %>
+<label for="i-test">Test med brugernavn (valgfrit)</label><input id="i-test" name="test_user" placeholder="fx nicklas eller nicklas@firma.dk" autocomplete="off">
+<p class="small muted">Testen forbinder med servicekontoen, finder brugeren og viser vedkommendes grupper og de roller, grupperne giver. Brug ldaps:// (port 636), så adgangskoder ikke sendes ukrypteret.</p>
+<p class="row"><button class="btn shrink">Gem</button><button class="btn sec shrink" formaction="/roles/ldap/test">Test forbindelsen</button></p>
+</form></details></div>
+<%- include('partials/footer') %>

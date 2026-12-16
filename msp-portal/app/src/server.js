@@ -13,6 +13,8 @@ const ai = require('./ai');
 const hr = require('./hr');
 hr.seedDemo();
 const OT = require('./overtime');
+const rbac = require('./rbac');
+const { is, may } = require('./auth');
 OT.seedDemo();
 
 const app = express();
@@ -59,11 +61,12 @@ app.use((req, res, next) => {
   // Sessionen gælder kun, hvis brugeren stadig må logge ind og ikke er logget ud overalt
   const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
   req.user = valid && req.session.twofaOk ? u : null;
+  if (req.user) { const R = rbac.resolve(req.user); Object.assign(req.user, { areas: R.areas, perms: R.perms, roles: R.roles }); }
   Object.assign(res.locals, lib, { CASES: require('./cases'), mailOn: require('./mail').on(),
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
-    can: (...roles) => req.user && roles.includes(req.user.role),
-    aiFeature: ai.on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF,
+    can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF,
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -76,13 +79,13 @@ app.use((req, res, next) => {
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
     const c = hr.ctx();
-    res.locals.isLeader = req.user.role === 'director' || req.user.role === 'hr' || c.below(req.user.id).length > 0;
+    res.locals.isLeader = is(req.user, 'director', 'hr') || c.below(req.user.id).length > 0;
     res.locals.hasOncall = c.depts.some((d) => d.has_oncall);
     res.locals.leaveToDecide = [...db.prepare("SELECT user_id FROM leave_requests WHERE status='pending'").all(), ...db.prepare("SELECT user_id FROM vacation_transfers WHERE status='pending'").all()].filter((r) => hr.canDecide(req.user, r, c)).length;
     const mine = c.users.filter((x) => c.managerOf(x.id) === req.user.id).map((x) => x.id);
     res.locals.calToDecide = mine.length ? db.prepare(`SELECT (SELECT COUNT(*) FROM overtime WHERE status='pending' AND user_id IN (${mine.join(',')})) + (SELECT COUNT(*) FROM payouts WHERE status='pending' AND user_id IN (${mine.join(',')})) n`).get().n : 0;
-    res.locals.payrollTodo = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM payouts WHERE status='approved'").get().n : 0;
-    res.locals.hrRequests = ['director', 'hr'].includes(req.user.role) ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
+    res.locals.payrollTodo = may(req.user, 'payroll') ? db.prepare("SELECT COUNT(*) n FROM payouts WHERE status='approved'").get().n : 0;
+    res.locals.hrRequests = is(req.user, 'director', 'hr') ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
   }
   next();
 });
@@ -90,6 +93,7 @@ app.use((req, res, next) => {
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
+app.use(require('./routes/roles'));
 app.use(require('./routes/hr'));
 app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));

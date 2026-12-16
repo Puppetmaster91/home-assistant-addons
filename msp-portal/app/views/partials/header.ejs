@@ -19,7 +19,7 @@
       <div class="sec">Salg</div>
       <%- nav('/quotes', 'Tilbud') %>
       <%- nav('/contacts', 'Henvendelser', locals.newContacts || '') %>
-      <% if (shopOn || can('director')) { %><%- nav('/webshop', 'Webshop', locals.newOrders || '') %><% } %>
+      <% if (shopOn || may('settings')) { %><%- nav('/webshop', 'Webshop', locals.newOrders || '') %><% } %>
     <% } %>
     <div class="sec">Personale</div>
     <%- nav('/calendar', 'Min kalender', locals.calToDecide || '') %>
@@ -29,21 +29,22 @@
     <% if (locals.isLeader) { %><%- nav('/stats', 'Statistik') %><% } %>
     <%- nav('/departments', 'Afdelinger', locals.hrRequests || '') %>
     <%- nav('/org', 'Organisation') %>
-    <% if (can('director','support','hr')) { %>
+    <% if (can('director','support','hr') || may('payroll')) { %>
       <div class="sec">Brugere</div>
-      <% if (can('director','hr')) { %><%- nav('/staff', 'Medarbejdere') %><%- nav('/payroll', 'Lønudbetaling', locals.payrollTodo || '') %><% } %>
+      <% if (can('director','hr')) { %><%- nav('/staff', 'Medarbejdere') %><% } %><% if (may('payroll')) { %><%- nav('/payroll', 'Lønudbetaling', locals.payrollTodo || '') %><% } %>
       <% if (can('director','support')) { %><%- nav('/logins', 'Kundelogins') %><% } %>
     <% } %>
-    <% if (can('director')) { %>
+    <% if (['billing','audit','settings','roles'].some(p => may(p))) { %>
       <div class="sec">Admin</div>
-      <%- nav('/billing', 'Fakturering') %>
-      <%- nav('/audit', 'Adgangslog') %>
-      <%- nav('/settings', 'Indstillinger') %>
+      <% if (may('billing')) { %><%- nav('/billing', 'Fakturering') %><% } %>
+      <% if (may('audit')) { %><%- nav('/audit', 'Adgangslog') %><% } %>
+      <% if (may('roles')) { %><%- nav('/roles', 'Roller og AD') %><% } %>
+      <% if (may('settings')) { %><%- nav('/settings', 'Indstillinger') %><% } %>
     <% } %>
   <% } %>
   <div class="me">
     <a href="/profile" style="padding:0;display:block"><% if (user.initials) { %><span class="ini"><%= user.initials %></span> <% } %><%= user.name %></a>
-    <div class="muted small"><%= ROLES[user.role] %><%= user.totp_enabled ? ' · 2FA' : '' %></div>
+    <div class="muted small"><%= user.roles?.length ? user.roles.map(r => r.name).join(', ') : ROLES[user.role] %><%= user.totp_enabled ? ' · 2FA' : '' %></div>
     <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Log ud</button></form>
   </div>
 </nav>

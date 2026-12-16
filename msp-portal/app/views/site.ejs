@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <div class="head"><div><div class="small"><a href="/sites">← UniFi-sites</a></div><h1><%= site.name %></h1>
 <div class="muted small"><%= site.hostName || '' %><%= site.model ? ' · ' + site.model : '' %><%= site.ip ? ' · ' + site.ip : '' %><%= site.srcLabel ? ' · ' + site.srcLabel : '' %></div></div>
-<div><% if (can('director')) { %><a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl %>">Åbn i unifi.ui.com ↗</a><% if (live && live.devices.some(d => d.line === 'protect')) { %> <a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl.replace('/network/default/dashboard', '/protect/dashboard') %>">Åbn Protect ↗</a><% } %><% } %></div></div>
+<div><% if (may('network.always')) { %><a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl %>">Åbn i unifi.ui.com ↗</a><% if (live && live.devices.some(d => d.line === 'protect')) { %> <a class="btn sec" target="_blank" rel="noopener" href="<%= consoleUrl.replace('/network/default/dashboard', '/protect/dashboard') %>">Åbn Protect ↗</a><% } %><% } %></div></div>
 <% if (error) { %><div class="flash error small">Kunne ikke hente enheder: <%= error %></div><% } %>
 
 <% if (site.customer) { %>

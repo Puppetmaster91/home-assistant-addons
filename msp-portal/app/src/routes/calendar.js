@@ -5,7 +5,7 @@ const { db } = require('../db');
 const H = require('../hr');
 const OT = require('../overtime');
 const U = require('../users');
-const { requireRole, flash } = require('../auth');
+const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const ANY = requireRole(...H.INTERNAL);
 const deny = (res, msg) => res.status(403).render('error', { title: 'Ingen adgang', message: msg || 'Kun medarbejderen selv og den nærmeste leder kan se kalenderen.' });
@@ -115,7 +115,7 @@ router.post('/payouts/:id/decide', ANY, (req, res) => {
   const u = full(p.user_id);
   U.log(req.user.id, u, ok ? 'payout.approved' : 'payout.rejected', `${p.hours} timer`, req.ip);
   H.notify(u.email, `Udbetaling af ${H.h1(p.hours)} timer er ${ok ? 'godkendt' : 'afvist'}`, `${req.user.name} har ${ok ? 'godkendt' : 'afvist'} din anmodning om udbetaling af ${H.h1(p.hours)} timers overarbejde.${ok ? ' Den kommer med ved næste lønkørsel.' : ''}${req.body.note ? '\n\n' + req.body.note : ''}\n\n{url}/calendar`);
-  if (ok) H.notify(db.prepare("SELECT email FROM users WHERE role='hr' AND active=1 AND deleted_at IS NULL").all().map((x) => x.email), `Udbetaling til lønkørsel: ${u.name}`, `${req.user.name} har godkendt udbetaling af ${H.h1(p.hours)} timers overarbejde til ${u.name}.\n\n{url}/payroll`);
+  if (ok) H.notify(require('../rbac').usersWith({ perm: 'payroll' }).filter((x) => x.id !== req.user.id).map((x) => x.email), `Udbetaling til lønkørsel: ${u.name}`, `${req.user.name} har godkendt udbetaling af ${H.h1(p.hours)} timers overarbejde til ${u.name}.\n\n{url}/payroll`);
   flash(req, 'ok', `Udbetalingen til ${u.name} er ${ok ? 'godkendt og sendt til lønkørsel' : 'afvist'}.`);
   res.redirect('/calendar');
 });
@@ -126,13 +126,13 @@ router.post('/payouts/:id/cancel', ANY, (req, res) => {
 });
 
 // ---------- Lønkørsel (direktør og HR) ----------
-router.get('/payroll', requireRole('director', 'hr'), (req, res) => {
+router.get('/payroll', requirePerm('payroll'), (req, res) => {
   const rows = db.prepare(`SELECT p.*, u.name, u.initials, u.hourly_wage, u.monthly_salary, x.name decider, y.name payer FROM payouts p JOIN users u ON u.id=p.user_id
     LEFT JOIN users x ON x.id=p.decided_by LEFT JOIN users y ON y.id=p.paid_by WHERE p.status IN ('approved','paid') ORDER BY p.status='approved' DESC, p.decided_at DESC LIMIT 100`).all();
   for (const r of rows) if (r.status === 'approved' && r.amount == null) { const rate = OT.rateOf(r); if (rate) { r.rate = rate; r.amount = Math.round(r.hours * rate * 100) / 100; } }
   res.render('payroll', { title: 'Lønudbetaling', rows, kr, H });
 });
-router.post('/payouts/:id/paid', requireRole('director', 'hr'), (req, res) => {
+router.post('/payouts/:id/paid', requirePerm('payroll'), (req, res) => {
   const p = db.prepare("SELECT p.*, u.hourly_wage, u.monthly_salary FROM payouts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.status='approved'").get(req.params.id);
   if (p) {
     const rate = p.rate || OT.rateOf(p), amount = p.amount ?? (rate ? Math.round(p.hours * rate * 100) / 100 : null);

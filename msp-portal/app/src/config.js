@@ -23,7 +23,18 @@ const INTEG = {
     fields: [['alert_webhook_url', 'Webhook-adresse', 'secret', 'ALERT_WEBHOOK_URL']] },
 };
 
-const FIELDS = Object.fromEntries(Object.values(INTEG).flatMap((g) => g.fields.map((f) => [f[0], { label: f[1], type: f[2], env: f[3], def: f[4] }])));
+// AD/LDAP styres fra siden Roller og AD (kræver rettigheden "roles"), så den står ikke under Integrationer
+const LDAP = { name: 'Active Directory / LDAP', help: 'Medarbejdere logger ind med deres AD-bruger. Adgang gives ud fra AD-grupper, som du kobler til roller herunder. Lokale brugere (fx din egen administrator) logger fortsat ind med deres portal-adgangskode, også hvis AD er nede. Kunder logger altid ind lokalt.',
+  fields: [['ldap_enabled', 'Log ind med AD slået til', 'bool', null, '0'],
+    ['ldap_url', 'Server (ldaps://dc01.firma.local:636 eller ldap://...:389)', 'text', 'LDAP_URL'],
+    ['ldap_bind_dn', 'Servicekonto (DN eller bruger@domæne)', 'text', 'LDAP_BIND_DN'], ['ldap_bind_pw', 'Servicekontoens adgangskode', 'secret', 'LDAP_BIND_PW'],
+    ['ldap_base_dn', 'Søg brugere under (base DN), fx DC=firma,DC=local', 'text', 'LDAP_BASE_DN'],
+    ['ldap_user_filter', 'Brugerfilter ({u} er det indtastede brugernavn)', 'text', 'LDAP_USER_FILTER', '(&(objectClass=user)(|(sAMAccountName={u})(userPrincipalName={u})(mail={u})))'],
+    ['ldap_nested', 'Medtag indlejrede grupper (Active Directory)', 'bool', null, '1'],
+    ['ldap_create_users', 'Opret medarbejderen automatisk ved første login', 'bool', null, '1'],
+    ['ldap_tls_insecure', 'Acceptér selvsigneret certifikat (kun til test)', 'bool', null, '0']] };
+
+const FIELDS = Object.fromEntries([...Object.values(INTEG), LDAP].flatMap((g) => g.fields.map((f) => [f[0], { label: f[1], type: f[2], env: f[3], def: f[4] }])));
 
 function raw(key) { return db.prepare('SELECT value FROM settings WHERE key=?').get('integ.' + key)?.value; }
 // Værdi: database → miljøvariabel → standard
@@ -47,4 +58,4 @@ function set(key, value) {
 }
 const mask = (v) => (v ? '•••• ' + String(v).slice(-4) : '');
 
-module.exports = { INTEG, FIELDS, cfg, source, set, mask };
+module.exports = { LDAP, INTEG, FIELDS, cfg, source, set, mask };

@@ -49,6 +49,8 @@
 <form class="card" method="post" action="/settings/daysoff"><%- include('partials/csrf') %><h2>Fridage ud over helligdagene</h2>
 <p class="small muted">Danske helligdage er altid fri. Vælg firmaets ekstra fridage. De trækker ikke feriedage og tæller som udfyldt på ugesedlen.</p>
 <p><% for (const [k, [md, n]] of Object.entries(DAYS_OFF)) { %><label class="small" style="margin-right:1rem"><input type="checkbox" name="off" value="<%= k %>" style="width:auto" <%= offOn.includes(k) ? 'checked' : '' %>> <%= n %> (<%= Number(md.slice(3)) %>/<%= Number(md.slice(0, 2)) %>)</label><% } %></p>
+<label for="xdp">Feriefridage følger</label><select id="xdp" name="extra_days_period" style="max-width:22rem"><option value="feriear" <%= settings.extra_days_period !== 'kalender' ? 'selected' : '' %>>Ferieåret (1/9–31/8)</option><option value="kalender" <%= settings.extra_days_period === 'kalender' ? 'selected' : '' %>>Kalenderåret (1/1–31/12)</option></select>
+<p class="small muted">Feriefridage er ikke en del af ferieloven men følger overenskomsten eller personalepolitikken. De kan normalt ikke overføres og udbetales, hvis de ikke holdes.</p>
 <button class="btn sec">Gem fridage</button></form>
 <div class="card"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>
 </div>

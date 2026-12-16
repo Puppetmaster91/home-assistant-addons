@@ -3,7 +3,7 @@ const router = require('express').Router();
 const { db, audit } = require('../db');
 const lib = require('../lib');
 const K = require('../cases');
-const { requireRole, requireLogin, flash } = require('../auth');
+const { requireRole, requirePerm, is, requireLogin, flash } = require('../auth');
 const mail = () => require('../mail');
 const bg = (pr) => Promise.resolve(pr).catch((e) => console.error('Mail:', e.message)); // mails må aldrig blokere eller vælte en side
 
@@ -41,7 +41,7 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
 }
 
 function canSee(user, t) {
-  return user.role === 'director' || user.role === 'support' || (user.role === 'customer' && user.customer_id === t.customer_id);
+  return is(user, 'director') || is(user, 'support') || (user.role === 'customer' && user.customer_id === t.customer_id);
 }
 const getT = (id) => db.prepare('SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id=?').get(id);
 
@@ -102,7 +102,7 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
   const t = getT(req.params.id);
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? ORDER BY created_at').all(t.id);
-  const supporters = db.prepare("SELECT * FROM users WHERE role IN ('support','director') AND active=1 AND deleted_at IS NULL").all().filter((u) => require('../users').canLogin(u) || u.id === t.assigned_to);
+  const supporters = [...require('../rbac').usersWith({ area: 'support' }), ...require('../rbac').usersWith({ area: 'director' })].filter((u, i, a) => a.findIndex((x) => x.id === u.id) === i).filter((u) => require('../users').canLogin(u) || u.id === t.assigned_to);
   const times = db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE ticket_id=? ORDER BY date').all(t.id);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(t.customer_id);
   const related = db.prepare('SELECT * FROM tickets WHERE id=? OR related_id=?').all(t.related_id || -1, t.id).filter((x) => x.id !== t.id);
@@ -178,7 +178,7 @@ router.post('/tickets/:id/approve', requireLogin, (req, res) => {
   if (!t || t.kind !== 'change' || !canSee(req.user, t)) return res.status(404).end();
   const isCust = req.user.role === 'customer';
   if (isCust && t.status !== 'awaiting_approval') { flash(req, 'error', 'Changen afventer ikke godkendelse.'); return res.redirect(`/portal/tickets/${t.id}`); }
-  if (!isCust && !['director', 'support'].includes(req.user.role)) return res.status(403).end();
+  if (!isCust && !is(req.user, 'director', 'support')) return res.status(403).end();
   const ok = req.body.decision !== 'reject';
   const name = isCust ? req.user.name : txt(req.body.approved_name, 120) || 'kunden';
   const how = isCust ? 'i portalen' : (txt(req.body.how, 60) || 'telefonisk') + `, registreret af ${req.user.name}`;

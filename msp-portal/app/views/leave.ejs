@@ -4,7 +4,7 @@
 
 <% const dk = (x) => fmtDate(x); %>
 <div class="grid g2">
-<% vac.boxes.forEach(b => { const pct = b.total > 0 ? Math.min(100, (b.alloc + b.xalloc) / (b.total + b.extra) * 100) : 0; %>
+<% vac.boxes.forEach(b => { const pct = b.total > 0 ? Math.min(100, b.alloc / b.total * 100) : 0; %>
 <div class="card vbox <%= b.state %>"><div class="tbar"><h2>Ferieår <%= b.label %></h2>
 <span class="pill <%= b.state === 'closing' ? (b.left > 0 ? 'warn' : 'ok') : b.state === 'earning' ? 'info' : '' %>"><%= b.state === 'closing' ? 'Skal bruges inden ' + dk(b.useTo) : b.state === 'earning' ? 'Optjenes nu' : 'Starter ' + dk(b.from) %></span></div>
 <div class="small muted">Optjenes <%= dk(b.from) %> til <%= dk(b.earnTo) %> · kan holdes til og med <%= dk(b.useTo) %></div>
@@ -18,12 +18,16 @@
 <tr><th>Planlagt</th><td><%= H.h1(b.planned) %> dage<%= b.pending ? ` · ${H.h1(b.pending)} afventer godkendelse` : '' %></td></tr>
 <% if (b.state === 'earning') { %><tr><th>Tilbage i alt</th><td><%= H.h1(b.left) %> dage, når hele året er optjent</td></tr><% } %>
 <% if (b.forskud) { %><tr><th>Forskud</th><td style="color:var(--bad)"><%= H.h1(b.forskud) %> dage holdt før de var optjent</td></tr><% } %>
-<tr><th>Feriefridage</th><td><% if (b.extra) { %><strong><%= H.h1(b.xleft) %></strong> af <%= H.h1(b.extra) %> tilbage<%= b.xused ? ` · ${H.h1(b.xused)} afholdt` : '' %><%= b.xplanned + b.xpending ? ` · ${H.h1(b.xplanned + b.xpending)} planlagt` : '' %><% } else { %><span class="muted">ingen</span><% } %></td></tr>
 </table>
-<% if (b.state === 'closing' && (b.left > 0 || b.xleft > 0)) { %><p class="small" style="color:var(--warn)"><strong><%= [b.left > 0 ? H.h1(b.left) + ' feriedage' : '', b.xleft > 0 ? H.h1(b.xleft) + ' feriefridage' : ''].filter(Boolean).join(' og ') %> skal holdes inden <%= dk(b.useTo) %></strong> (om <%= b.daysToDeadline %> dage). Ellers bortfalder de eller udbetales via Feriefonden.<%= b.canTransfer > 0 ? ' Du kan anmode om at flytte op til ' + H.h1(b.canTransfer) + ' dage til næste ferieår.' : '' %></p><% } %>
+<% if (b.state === 'closing' && b.left > 0) { %><p class="small" style="color:var(--warn)"><strong><%= H.h1(b.left) %> feriedage skal holdes inden <%= dk(b.useTo) %></strong> (om <%= b.daysToDeadline %> dage). Ellers bortfalder de eller udbetales via Feriefonden.<%= b.canTransfer > 0 ? ' Du kan anmode om at flytte op til ' + H.h1(b.canTransfer) + ' dage til næste ferieår.' : '' %></p><% } %>
 <% if (b.canTransfer > 0 && ['closing', 'earning'].includes(b.state)) { %><button class="btn sm sec" data-open="tr-form" onclick="document.getElementById('tr-year').value='<%= b.Y %>'">Flyt feriedage til <%= H.fy(b.Y + 1).label %></button><% } %>
 </div><% }) %>
 </div>
+
+<% const xs = vac.extra.filter(p => p.total || p.alloc); if (xs.length) { %><div class="card"><div class="tbar"><h2>Feriefridage</h2><span class="small muted">Følger <%= vac.xmode === 'kalender' ? 'kalenderåret (1/1–31/12)' : 'ferieåret (1/9–31/8)' %> og kan ikke flyttes</span></div>
+<table class="small"><tr><th>Periode</th><th>Ret til</th><th>Afholdt</th><th>Planlagt</th><th>Afventer</th><th>Tilbage</th><th></th></tr>
+<% xs.forEach(p => { %><tr><td><%= p.label %> <span class="muted">(<%= dk(p.from) %> til <%= dk(p.to) %>)</span></td><td><%= H.h1(p.total) %></td><td><%= H.h1(p.used) %></td><td><%= H.h1(p.planned) %></td><td><%= H.h1(p.pending) %></td><td><strong style="<%= p.left < 0 ? 'color:var(--bad)' : '' %>"><%= H.h1(p.left) %></strong></td>
+<td class="small"><% if (p.left > 0 && p.daysToEnd <= 120 && p.from <= today) { %><span style="color:var(--warn)">skal holdes inden <%= dk(p.to) %> (om <%= p.daysToEnd %> dage), ellers udbetales de normalt</span><% } %></td></tr><% }) %></table></div><% } %>
 
 <form class="card formcard" id="tr-form" method="post" action="/leave/transfer" hidden><%- include('partials/csrf') %>
 <h2>Flyt feriedage til næste ferieår</h2><p class="small muted">Efter ferieloven kan højst <%= H.MAX_TRANSFER %> dage (den 5. ferieuge) flyttes, og det skal aftales med din leder inden 31. december. Kun dage, du ikke har brugt eller planlagt, kan flyttes.</p>
@@ -56,7 +60,7 @@
 <tr><th>Medarbejder</th><th>Type</th><th>Periode</th><th>Arbejdsdage</th><th>Tilbage efter</th><th></th></tr>
 <% pending.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
 <td><%= H.LEAVE[r.type] %></td><td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %><%= r.half ? ' (½)' : '' %></td><td><%= H.h1(r.days) %></td>
-<td class="small"><%= r.vac && ['ferie','feriefri'].includes(r.type) ? r.vac.boxes.filter(b => b.state !== 'future').map(b => b.label + ': ' + H.h1(r.type === 'ferie' ? b.left : b.xleft)).join(' · ') : '' %><% if (r.vac && Object.values(r.vac.B).some(b => b.forskud) && r.type === 'ferie') { %><div style="color:var(--bad)">går i forskud</div><% } %></td>
+<td class="small"><%= r.vac && ['ferie','feriefri'].includes(r.type) ? (r.type === 'ferie' ? r.vac.boxes.filter(b => b.state !== 'future').map(b => b.label + ': ' + H.h1(b.left)) : r.vac.extra.map(p => 'feriefri ' + p.label + ': ' + H.h1(p.left))).join(' · ') : '' %><% if (r.vac && Object.values(r.vac.B).some(b => b.forskud) && r.type === 'ferie') { %><div style="color:var(--bad)">går i forskud</div><% } %></td>
 <td class="right nowrap"><form class="inline" method="post" action="/leave/<%= r.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
 <% transfers.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
 <td>Flyt ferie</td><td class="nowrap"><%= H.fy(r.from_year).label %> → <%= H.fy(r.from_year + 1).label %></td><td><%= H.h1(r.days) %></td><td></td>
@@ -89,6 +93,6 @@
 <% myTransfers.forEach(t => { const st = H.LEAVE_STATUS[t.status]; %><tr id="t<%= t.id %>"><td><%= H.fy(t.from_year).label %> → <%= H.fy(t.from_year + 1).label %></td><td><%= H.h1(t.days) %></td><td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (t.decision_note) { %><div class="small muted"><%= t.decision_note %></div><% } %></td>
 <td class="right"><% if (t.status === 'pending') { %><form class="inline" method="post" action="/leave/transfer/<%= t.id %>/cancel"><%- include('partials/csrf') %><button class="btn sm sec">Annullér</button></form><% } %></td></tr><% }) %></table></div><% } %>
 <div class="card"><h2>Kommende helligdage og fridage</h2><table class="small"><% hols.forEach(([d, n]) => { %><tr><td class="nowrap"><%= H.fmtDay(d) %> <span class="muted"><%= d.slice(0, 4) %></span></td><td><%= n %></td></tr><% }) %></table>
-<p class="small muted">Helligdage og firmaets fridage trækker ikke feriedage og tæller som udfyldt på ugesedlen.<%= can('director') ? ' Fridagene vælges under Indstillinger.' : '' %></p></div>
+<p class="small muted">Helligdage og firmaets fridage trækker ikke feriedage og tæller som udfyldt på ugesedlen.<%= may('settings') ? ' Fridagene vælges under Indstillinger.' : '' %></p></div>
 </div>
 <%- include('partials/footer') %>

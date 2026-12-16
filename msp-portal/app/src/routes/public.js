@@ -1,9 +1,10 @@
 const router = require('express').Router();
 const { db, getSettings } = require('../db');
 const { driftPrice } = require('../lib');
+const { is } = require('../auth');
 
 router.get('/', (req, res) => {
-  if (req.user) return res.redirect(req.user.role === 'customer' ? '/portal' : req.user.role === 'hr' ? '/staff' : '/dashboard');
+  if (req.user) return res.redirect(req.user.role === 'customer' ? '/portal' : is(req.user, 'director', 'sales', 'support') ? '/dashboard' : is(req.user, 'hr') ? '/staff' : '/calendar');
   const s = getSettings();
   res.render('landing', { title: s.company_name, sent: req.query.sent });
 });

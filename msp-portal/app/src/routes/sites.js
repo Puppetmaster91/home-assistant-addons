@@ -2,7 +2,7 @@
 const router = require('express').Router();
 const { db, audit } = require('../db');
 const unifi = require('../unifi');
-const { requireRole, flash } = require('../auth');
+const { requireRole, requirePerm, is, flash } = require('../auth');
 
 function findRow(rows, src, hostId, siteId) {
   const same = (r) => r.hostId === hostId && (!siteId || (r.siteId || '') === siteId);

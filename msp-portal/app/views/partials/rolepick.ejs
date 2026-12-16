@@ -1,0 +1,7 @@
+<% const allR = RB.all(), mine = locals.uroles || [], ok = new Set((locals.roles || []).map(r => r.id)), lock = !!locals.self; %>
+<input type="hidden" name="roles_sent" value="1">
+<label>Roller i portalen</label>
+<div class="rolepick"><% allR.forEach(r => { const has = mine.find(x => x.id === r.id); const off = lock || !ok.has(r.id); %>
+<label class="rp <%= has ? 'on' : '' %> <%= off ? 'off' : '' %>"><input type="checkbox" name="roles" value="<%= r.id %>" <%= has ? 'checked' : '' %> <%= off ? 'disabled' : '' %>>
+<span><strong><%= r.name %></strong><% if (has && has.source === 'ldap') { %> <span class="pill info">AD</span><% } %><br><span class="muted"><%= RB.describe(r) %></span></span></label><% }) %></div>
+<p class="small muted">Adgang styres af roller, ikke af stilling eller afdeling. En medarbejder uden roller har kun de personlige sider (kalender, ugeseddel, fravær).<%= lock ? ' Du kan ikke ændre dine egne roller.' : ok.size < allR.length ? ' Grå roller kan du ikke give, fordi de har rettigheder, du ikke selv har.' : '' %><% if (mine.some(x => x.source === 'ldap')) { %> Roller mærket AD kommer fra Active Directory og sættes igen ved næste login.<% } %></p>

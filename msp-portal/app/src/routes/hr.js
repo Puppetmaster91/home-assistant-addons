@@ -3,13 +3,13 @@ const router = require('express').Router();
 const { db } = require('../db');
 const H = require('../hr');
 const U = require('../users');
-const { requireRole, flash } = require('../auth');
+const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const ANY = requireRole(...H.INTERNAL);
 const HRADM = requireRole('director', 'hr');
 const deny = (res, msg) => res.status(403).render('error', { title: 'Ingen adgang', message: msg || 'Du har ikke adgang til denne medarbejder.' });
 const hoursIn = (b) => Math.round(Number(String(b.hours || '0').replace(',', '.')) * 60) + Number(b.minutes || 0);
-const isLeader = (me, c) => me.role === 'director' || me.role === 'hr' || c.below(me.id).length > 0;
+const isLeader = (me, c) => is(me, 'director') || is(me, 'hr') || c.below(me.id).length > 0;
 
 // ---------- Ugeseddel ----------
 router.get('/timesheet', ANY, (req, res) => {
@@ -19,7 +19,7 @@ router.get('/timesheet', ANY, (req, res) => {
   if (!u) return deny(res);
   const d = H.validDate(req.query.d) ? req.query.d : U.today();
   const w = H.week(u, d), entries = H.weekEntries(u.id, w.mon);
-  const customers = ['director', 'support'].includes(req.user.role) ? db.prepare('SELECT id,name FROM customers ORDER BY name').all() : [];
+  const customers = is(req.user, 'director', 'support') ? db.prepare('SELECT id,name FROM customers ORDER BY name').all() : [];
   const tickets = customers.length ? db.prepare("SELECT id, customer_id, subject, kind FROM tickets WHERE status NOT IN ('resolved','completed','failed','rejected','cancelled','done') ORDER BY id DESC LIMIT 200").all() : [];
   res.render('timesheet', { title: 'Ugeseddel', u, w, entries, self: uid === req.user.id, customers, tickets, H, today: U.today(), leader: isLeader(req.user, c), manager: c.byId.get(c.managerOf(u.id)) });
 });
@@ -29,7 +29,7 @@ router.post('/timesheet/entry', ANY, (req, res) => {
   const back = `/timesheet?d=${date}`;
   if (minutes <= 0 || minutes > 24 * 60) { flash(req, 'error', 'Angiv tid mellem 0 og 24 timer.'); return res.redirect(back); }
   if (b.kind === 'customer') {
-    if (!['director', 'support'].includes(req.user.role)) return deny(res, 'Kun supportere og direktøren registrerer tid på kunder.');
+    if (!is(req.user, 'director', 'support')) return deny(res, 'Kun supportere og direktøren registrerer tid på kunder.');
     const cust = db.prepare('SELECT id FROM customers WHERE id=?').get(b.customer_id);
     if (!cust) { flash(req, 'error', 'Vælg en kunde.'); return res.redirect(back); }
     const tk = b.ticket_id ? db.prepare('SELECT id FROM tickets WHERE id=? AND customer_id=?').get(b.ticket_id, cust.id) : null;
@@ -44,7 +44,7 @@ router.post('/timesheet/entry', ANY, (req, res) => {
 });
 router.post('/timesheet/internal/:id/delete', ANY, (req, res) => {
   const r = db.prepare('SELECT * FROM internal_time WHERE id=?').get(req.params.id);
-  if (!r || (r.user_id !== req.user.id && req.user.role !== 'director')) return deny(res);
+  if (!r || (r.user_id !== req.user.id && !is(req.user, 'director'))) return deny(res);
   db.prepare('DELETE FROM internal_time WHERE id=?').run(r.id);
   U.log(req.user.id, { id: r.user_id }, 'time.internal_deleted', `${(r.minutes / 60).toFixed(2)} t, ${r.date}`, req.ip);
   flash(req, 'ok', 'Registreringen er slettet.');
@@ -103,9 +103,9 @@ router.post('/leave', ANY, (req, res, next) => {
     `${me.name} har ${auto ? 'meldt' : 'anmodet om'} ${H.LEAVE[b.type].toLowerCase()} fra ${from} til ${to}.${b.note ? '\n\nNote: ' + b.note : ''}\n\n${auto ? 'Det kræver ikke godkendelse.' : 'Godkend eller afvis her:'} {url}/leave`);
   let warn = '';
   if (['ferie', 'feriefri'].includes(b.type)) {
-    const v = H.vacation(me), fs = Object.values(v.B).reduce((a, x) => a + x.forskud, 0), xneg = Object.values(v.B).some((x) => x.xleft < 0);
+    const v = H.vacation(me), fs = Object.values(v.B).reduce((a, x) => a + x.forskud, 0), xneg = v.extra.some((x) => x.left < 0);
     if (b.type === 'ferie' && fs > 0) warn = ` Bemærk: du har ikke optjent ferie nok på det tidspunkt og går ${H.h1(fs)} dag${fs === 1 ? '' : 'e'} i forskud.`;
-    if (b.type === 'feriefri' && xneg) warn = ' Bemærk: du har ikke flere feriefridage i ferieåret.';
+    if (b.type === 'feriefri' && xneg) warn = ' Bemærk: du har ikke flere feriefridage i perioden.';
   }
   if (b.type === 'afspadsering') {
     const bk = require('../overtime').bank(db.prepare('SELECT * FROM users WHERE id=?').get(me.id));
@@ -163,13 +163,13 @@ router.post('/leave/transfer/:id/decide', ANY, (req, res) => {
 });
 router.post('/leave/transfer/:id/cancel', ANY, (req, res) => {
   const r = db.prepare("SELECT * FROM vacation_transfers WHERE id=? AND status='pending'").get(req.params.id);
-  if (r && (r.user_id === req.user.id || ['director', 'hr'].includes(req.user.role))) db.prepare("UPDATE vacation_transfers SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, r.id);
+  if (r && (r.user_id === req.user.id || is(req.user, 'director', 'hr'))) db.prepare("UPDATE vacation_transfers SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, r.id);
   res.redirect('/leave');
 });
 
 router.post('/leave/:id/cancel', ANY, (req, res) => {
   const r = db.prepare('SELECT * FROM leave_requests WHERE id=?').get(req.params.id);
-  const mayAdmin = ['director', 'hr'].includes(req.user.role);
+  const mayAdmin = is(req.user, 'director', 'hr');
   if (!r || (r.user_id !== req.user.id && !mayAdmin) || !['pending', 'approved'].includes(r.status)) return res.redirect('/leave');
   if (r.user_id === req.user.id && r.status === 'approved' && r.from_date <= U.today() && !H.AUTO_LEAVE.includes(r.type)) { flash(req, 'error', 'Fravær, der er gået i gang, kan kun annulleres af HR eller direktøren.'); return res.redirect('/leave'); }
   db.prepare("UPDATE leave_requests SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, r.id);
@@ -178,16 +178,17 @@ router.post('/leave/:id/cancel', ANY, (req, res) => {
   res.redirect('/leave');
 });
 
-router.post('/settings/daysoff', requireRole('director'), (req, res) => {
+router.post('/settings/daysoff', requirePerm('settings'), (req, res) => {
   const v = [].concat(req.body.off || []).filter((k) => H.DAYS_OFF[k]).join(',');
   db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('days_off',?)").run(v);
+  db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('extra_days_period',?)").run(req.body.extra_days_period === 'kalender' ? 'kalender' : 'feriear');
   H.resetHolidays();
   U.log(req.user.id, null, 'settings.days_off', v || 'ingen', req.ip);
   flash(req, 'ok', 'Fridagene er gemt.'); res.redirect('/settings');
 });
 
 // ---------- Vagtplan ----------
-const canPlan = (me, d) => ['director', 'hr'].includes(me.role) || d.manager_id === me.id;
+const canPlan = (me, d) => is(me, 'director', 'hr') || d.manager_id === me.id;
 const validDT = (s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(s || ''));
 router.get('/oncall', ANY, (req, res) => {
   const c = H.ctx(), now = H.nowLocal();
@@ -242,9 +243,9 @@ router.get('/departments', ANY, (req, res) => {
   const tree = (pid, lvl) => list.filter((d) => (d.parent_id || null) === pid && (pid !== null || !d.parent_id || !c.dById.has(d.parent_id))).flatMap((d) => [{ ...d, lvl }, ...tree(d.id, lvl + 1)]);
   const requests = db.prepare(`SELECT r.*, u.name byname, m.name mname, p.name pname, x.name decider FROM hr_requests r LEFT JOIN users u ON u.id=r.requested_by LEFT JOIN users m ON m.id=r.manager_id
     LEFT JOIN departments p ON p.id=r.parent_id LEFT JOIN users x ON x.id=r.decided_by WHERE r.status='pending' OR r.requested_by=? OR ? ORDER BY r.status='pending' DESC, r.created_at DESC LIMIT 30`)
-    .all(req.user.id, ['director', 'hr'].includes(req.user.role) ? 1 : 0);
+    .all(req.user.id, is(req.user, 'director', 'hr') ? 1 : 0);
   const without = c.users.filter((u) => !u.department_id);
-  res.render('departments', { title: 'Afdelinger', list: tree(null, 0), requests, without, users: c.users, depts: c.depts, admin: ['director', 'hr'].includes(req.user.role) });
+  res.render('departments', { title: 'Afdelinger', list: tree(null, 0), requests, without, users: c.users, depts: c.depts, admin: is(req.user, 'director', 'hr') });
 });
 router.post('/departments', HRADM, (req, res) => {
   const c = H.ctx(), f = deptForm(req.body, c);
@@ -260,7 +261,7 @@ router.get('/departments/:id', ANY, (req, res) => {
   if (!d) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Afdelingen findes ikke.' });
   const members = c.users.filter((u) => u.department_id === d.id).map((u) => ({ ...u, mgr: c.byId.get(c.managerOf(u.id)) }));
   const subs = c.depts.filter((x) => x.parent_id === d.id);
-  res.render('department', { title: d.name, d, path: H.deptPath(c, d.id), manager: c.byId.get(d.manager_id), reportsTo: c.byId.get(d.manager_id ? c.managerOf(d.manager_id) : null), members, subs, c, users: c.users, depts: c.depts.filter((x) => x.id !== d.id), admin: ['director', 'hr'].includes(req.user.role) });
+  res.render('department', { title: d.name, d, path: H.deptPath(c, d.id), manager: c.byId.get(d.manager_id), reportsTo: c.byId.get(d.manager_id ? c.managerOf(d.manager_id) : null), members, subs, c, users: c.users, depts: c.depts.filter((x) => x.id !== d.id), admin: is(req.user, 'director', 'hr') });
 });
 router.post('/departments/:id', HRADM, (req, res) => {
   const c = H.ctx(), d = c.dById.get(Number(req.params.id)); if (!d) return res.redirect('/departments');
@@ -300,8 +301,9 @@ router.post('/hr-requests', ANY, (req, res) => {
   db.prepare('INSERT INTO hr_requests(type,name,parent_id,manager_id,reason,requested_by) VALUES (?,?,?,?,?,?)')
     .run('department', name.slice(0, 80), Number(b.parent_id) || null, Number(b.manager_id) || null, (b.reason || '').slice(0, 1000) || null, req.user.id);
   U.log(req.user.id, null, 'hr_request.created', 'Ny afdeling: ' + name, req.ip);
-  const to = db.prepare("SELECT email FROM users WHERE role='hr' AND active=1 AND deleted_at IS NULL").all().map((x) => x.email);
-  const fallback = to.length ? to : db.prepare("SELECT email FROM users WHERE role='director' AND active=1 AND deleted_at IS NULL").all().map((x) => x.email);
+  const RB = require('../rbac');
+  const to = RB.usersWith({ area: 'hr' }).map((x) => x.email);
+  const fallback = to.length ? to : RB.usersWith({ area: 'director' }).map((x) => x.email);
   H.notify(fallback, `Anmodning om ny afdeling: ${name}`, `${req.user.name} har anmodet om en ny afdeling: ${name}.${b.reason ? '\n\nBegrundelse: ' + b.reason : ''}\n\nBehandl den her: {url}/departments`);
   flash(req, 'ok', 'Anmodningen er sendt til HR.');
   res.redirect('/departments');
@@ -341,8 +343,8 @@ router.get('/org', ANY, (req, res) => {
 // ---------- Statistik ----------
 router.get('/stats', ANY, (req, res) => {
   const c = H.ctx(), me = req.user, scope = H.scopeOf(me, c);
-  const custAllowed = me.role === 'director' || (me.role !== 'hr' && scope && scope.length > 0);
-  if (me.role !== 'director' && me.role !== 'hr' && !(scope && scope.length)) return res.redirect('/timesheet');
+  const custAllowed = is(me, 'director') || (!is(me, 'hr') && scope && scope.length > 0);
+  if (!is(me, 'director') && !is(me, 'hr') && !(scope && scope.length)) return res.redirect('/timesheet');
   const tab = req.query.tab === 'medarbejdere' || !custAllowed ? 'medarbejdere' : 'kunder';
   const months = [3, 6, 12, 24].includes(Number(req.query.m)) ? Number(req.query.m) : 12;
   const ids = scope === null ? null : [me.id, ...scope];
@@ -354,7 +356,7 @@ router.get('/stats', ANY, (req, res) => {
 });
 router.get('/stats/customers/:id', requireRole('director', 'support', 'sales'), (req, res) => {
   const c = H.ctx(), scope = H.scopeOf(req.user, c);
-  if (req.user.role !== 'director' && !(scope && scope.length)) return deny(res, 'Statistik kræver, at du er leder.');
+  if (!is(req.user, 'director') && !(scope && scope.length)) return deny(res, 'Statistik kræver, at du er leder.');
   const cust = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
   if (!cust) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const months = [6, 12, 24].includes(Number(req.query.m)) ? Number(req.query.m) : 12;

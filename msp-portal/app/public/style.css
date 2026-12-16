@@ -110,3 +110,8 @@ tr.st-missing td{background:#fff5f5}tr.st-short td{background:#fffaf0}tr.st-off 
 .mcal .ev{border-radius:4px;padding:0 .3rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.72rem}
 .ev.lv-ferie{background:#7fa8f5;color:#fff}.ev.lv-feriefri,.ev.lv-afspadsering{background:#9fd8c4}.ev.lv-sygdom,.ev.lv-barnsyg{background:#f6c8c8}.ev.lv-kursus,.ev.lv-fri,.ev.lv-andet{background:#dfe3ea}.ev.lv-pend{background:#e4e7ee;color:var(--muted);border:1px dashed #b8c0cf}
 .ev.ot{background:#ffd99a}.ev.ot.pending{background:#fff1d6;border:1px dashed #e0b25a}.ev.ot.rejected{text-decoration:line-through;background:#eee}.ev.oc{background:#e3edff;color:#1f5fd1}
+.rolepick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.45rem;margin:.2rem 0 .4rem}
+.rolepick .rp{display:flex;gap:.5rem;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;margin:0;font-weight:400;font-size:.85rem;cursor:pointer}
+.rolepick .rp input{width:auto;margin-top:.2rem}.rolepick .rp.on{border-color:var(--brand);background:#f3f7ff}.rolepick .rp.off{opacity:.6;cursor:default}
+.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.45rem}
+.flash.info{background:#dde9ff;color:#1f4fb0}

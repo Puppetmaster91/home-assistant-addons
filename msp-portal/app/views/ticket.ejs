@@ -86,7 +86,7 @@
 <% if (related.length) { %><div class="card"><h2>Relaterede sager</h2><% related.forEach(r => { %><div class="small"><span class="pill k-<%= K.kindOf(r) %>"><%= K.ref(r) %></span> <a href="/tickets/<%= r.id %>"><%= r.subject %></a> · <%= K.statusLabel(r) %></div><% }) %></div><% } %>
 
 <div class="card <%= myGrant ? 'access' : '' %>"><h2>Netværksadgang</h2>
-<% if (user.role === 'director') { %><p class="small">Du har altid adgang som direktør.</p>
+<% if (may('network.always')) { %><p class="small">Du har altid netværksadgang.</p>
 <% } else if (myGrant) { %><p class="small">Aktiv til <strong><%= fmtDate(myGrant.expires_at) %></strong>.</p>
 <form method="post" action="/access/<%= myGrant.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Afslut adgang</button></form>
 <% } else if (!closed) { %>
@@ -101,6 +101,6 @@
 <label>Beskrivelse</label><input name="description"><label><input type="checkbox" name="billable" <%= c.package === 'tm' || k === 'project' ? 'checked' : '' %> style="width:auto"> Fakturerbar</label>
 <p><button class="btn sm">Registrér</button></p>
 <% times.forEach(x => { %><div class="small"><%= x.date %> · <%= (x.minutes/60).toFixed(2) %> t · <%= x.uname %> · <%= x.description || '' %><%= x.invoice_id ? ' · faktureret' : '' %>
-<% if (can('director') && !x.invoice_id) { %><button class="btn sm bad" formaction="/time/<%= x.id %>/delete" formnovalidate onclick="return confirm('Slet tidsregistreringen?')">Slet</button><% } %></div><% }) %></form>
+<% if (may('time.delete') && !x.invoice_id) { %><button class="btn sm bad" formaction="/time/<%= x.id %>/delete" formnovalidate onclick="return confirm('Slet tidsregistreringen?')">Slet</button><% } %></div><% }) %></form>
 </div></div>
 <%- include('partials/footer') %>

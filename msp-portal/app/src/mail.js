@@ -95,7 +95,7 @@ async function notifyStaff(ticketId, body, who) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
   if (!t) return null;
   const to = t.assigned_to ? db.prepare('SELECT email FROM users WHERE id=? AND active=1').all(t.assigned_to)
-    : db.prepare("SELECT email FROM users WHERE role='director' AND active=1 AND deleted_at IS NULL").all();
+    : require('./rbac').usersWith({ area: 'director' });
   const c = db.prepare('SELECT name FROM customers WHERE id=?').get(t.customer_id);
   return send({ to: to.map((u) => u.email), subject: `${subjectFor(t)} · svar fra ${c?.name || 'kunden'}`, text: `${who} skrev:\n\n${body}${footer(t, false)}`, ticketId: null });
 }

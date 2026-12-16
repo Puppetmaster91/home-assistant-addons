@@ -1,3 +1,13 @@
+## 0.11.0
+- Roller og rettigheder: adgang styres nu af roller, ikke af titel eller afdeling. En rolle er et sæt områder (Ledelse, Support, Salg, HR) og rettigheder (Indstillinger og integrationer, Fakturering, Adgangslog, Roller og LDAP, Slette brugere, Altid netværksadgang, Slette tid, Løn). En medarbejder kan have flere roller.
+- Indbyggede roller: Administrator (alt), Direktør (ledelse, fakturering, løn og netværk, men ingen indstillinger, adgangslog eller roller), HR, Supporter og Sælger. Ved opdatering bliver eksisterende direktører til Administrator, så ingen mister adgang.
+- Ny side Roller og AD under Admin: opret og ret roller, se hvem der har dem, og kobl roller til AD-grupper. Administrator-rollen kan ikke miste rettigheder, og portalen sikrer, at der altid er mindst én aktiv bruger, der kan rette roller.
+- Roller vælges med afkrydsning på medarbejderen. Man kan kun give roller uden rettigheder, man ikke selv har, og kan ikke rette brugere, der har flere rettigheder end en selv. Ingen kan ændre sine egne roller.
+- Medarbejdere uden roller har kun de personlige sider: kalender, ugeseddel, fravær, vagtplan og organisation.
+- Lønfelter og Lønudbetaling kræver rettigheden Løn.
+- Login med Active Directory / LDAP (valgfrit): medarbejdere logger ind med AD-brugernavn eller e-mail, rollerne sættes ud fra AD-grupper (også indlejrede grupper) ved hvert login, og nye medarbejdere oprettes automatisk. Brugere uden en koblet gruppe og deaktiverede AD-brugere afvises. Lokale brugere og kunder logger fortsat ind lokalt, også hvis AD er nede. Med knap til at teste forbindelsen og se en brugers grupper og roller.
+- Feriefridage følger nu deres egen periode og vises for sig. Standard er ferieåret (1/9–31/8). Kan sættes til kalenderåret under Indstillinger, hvis overenskomsten eller personalepolitikken siger det.
+
 ## 0.10.1
 - Aktive alarmer opretter automatisk en incident med høj prioritet (kritisk for gateway, NVR og controller). Kommer der en ny alarm på samme enhed, mens sagen er åben, lægges den på samme sag. Eksisterende åbne alarmer får også en sag.
 - Sættes udstyret i PME, lukkes alarmen og incidenten automatisk, og sagen tæller ikke i SLA. Det gælder både PME fra kunden, fra udstyrslisten og fra sagen.

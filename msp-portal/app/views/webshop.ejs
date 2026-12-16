@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <div class="head"><div><h1>Webshop</h1><div class="small muted">Butikken er <strong><%= S.on() ? 'åben' : 'lukket' %></strong>. <a href="/shop" target="_blank" rel="noopener">Se butikken ↗</a></div></div>
-<% if (can('director')) { %><form method="post" action="/webshop/toggle"><%- include('partials/csrf') %><button class="btn <%= S.on() ? 'sec' : '' %>"><%= S.on() ? 'Luk webshoppen' : 'Åbn webshoppen' %></button></form><% } %></div>
+<% if (may('settings')) { %><form method="post" action="/webshop/toggle"><%- include('partials/csrf') %><button class="btn <%= S.on() ? 'sec' : '' %>"><%= S.on() ? 'Luk webshoppen' : 'Åbn webshoppen' %></button></form><% } %></div>
 <nav class="tabs"><a href="/webshop" class="<%= tab === 'ordrer' ? 'on' : '' %>">Ordrer (<%= orders.filter(o => o.status === 'new').length %> nye)</a><a href="/webshop?tab=varer" class="<%= tab === 'varer' ? 'on' : '' %>">Varer (<%= items.length %>)</a></nav>
 <% if (tab === 'ordrer') { %>
 <div class="card"><table><tr><th>#</th><th>Kunde</th><th>Dato</th><th>Betaling</th><th>Status</th><th class="right">Beløb</th></tr>

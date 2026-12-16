@@ -8,7 +8,7 @@ const { db, audit, getSettings, setSetting, DATA_DIR } = require('../db');
 const lib = require('../lib');
 const unifi = require('../unifi');
 const preview = require('../preview');
-const { requireRole, STAFF, flash } = require('../auth');
+const { requireRole, requirePerm, is, STAFF, flash } = require('../auth');
 
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 const upload = multer({
@@ -115,7 +115,7 @@ function customerFields(b, user) {
   f.fabric_name = b.fabric_name || null;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
+  if (!is(user, 'director')) { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
@@ -157,7 +157,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     myGrant: lib.activeGrant(req.user, c.id),
     canNet: lib.canAccessNetwork(req.user, c.id),
     users: db.prepare("SELECT id,name,email,totp_enabled,active,locked,deleted_at FROM users WHERE customer_id=?").all(c.id),
-    supporters: db.prepare("SELECT * FROM users WHERE role='support' AND active=1 AND deleted_at IS NULL").all().filter((u) => require('../users').canLogin(u)),
+    supporters: require('../rbac').usersWith({ area: 'support' }).filter((u) => require('../users').canLogin(u)),
     times: db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=? ORDER BY t.date DESC LIMIT 50').all(c.id),
     materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
@@ -243,9 +243,9 @@ router.post('/customers/:id/access', requireRole('director', 'support'), async (
   const c = getCustomer(req.params.id);
   const s = getSettings();
   const hours = Math.min(Math.max(Number(req.body.hours || s.default_access_hours), 0.5), Number(s.max_access_hours));
-  const supportId = req.user.role === 'director' && req.body.support_user_id ? Number(req.body.support_user_id) : req.user.id;
+  const supportId = is(req.user, 'director') && req.body.support_user_id ? Number(req.body.support_user_id) : req.user.id;
   const ticketId = req.body.ticket_id ? Number(req.body.ticket_id) : null;
-  if (req.user.role === 'support') {
+  if (!is(req.user, 'director')) {
     // Supportere kræver en åben sag fra kunden
     const t = ticketId && db.prepare("SELECT * FROM tickets WHERE id=? AND customer_id=? AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").get(ticketId, c.id);
     if (!t) { flash(req, 'error', 'Vælg en åben sag for at få adgang.'); return res.redirect(`/customers/${c.id}?tab=access`); }
@@ -262,7 +262,7 @@ router.post('/access/:id/revoke', requireRole('director', 'support', 'customer')
   const g = db.prepare('SELECT * FROM access_grants WHERE id=?').get(req.params.id);
   if (!g) return res.status(404).end();
   if (req.user.role === 'customer' && req.user.customer_id !== g.customer_id) return res.status(403).end();
-  if (req.user.role === 'support' && g.support_user_id !== req.user.id) return res.status(403).end();
+  if (!is(req.user, 'director') && req.user.role !== 'customer' && g.support_user_id !== req.user.id) return res.status(403).end();
   db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE id=?").run(req.user.id, g.id);
   await unifi.revokeTempAccess(g).catch(() => {});
   audit(req.user.id, 'access.revoked', g.customer_id, `Vindue #${g.id}`, req.ip);
@@ -362,7 +362,7 @@ router.post('/customers/:id/materials', requireRole('director', 'support'), (req
 
 // Sletning af tid og materialer: kun direktøren/admin. Faktureret kan ikke slettes.
 for (const [kind, table, label] of [['time', 'time_entries', 'Tidsregistreringen'], ['materials', 'materials', 'Materialet']]) {
-  router.post(`/${kind}/:id/delete`, requireRole('director'), (req, res) => {
+  router.post(`/${kind}/:id/delete`, requirePerm('time.delete'), (req, res) => {
     const row = db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(req.params.id);
     if (!row) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Registreringen findes ikke.' });
     if (row.invoice_id) flash(req, 'error', `${label} er faktureret og kan ikke slettes. Slet først fakturakladden under Fakturering.`);
@@ -394,7 +394,7 @@ router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res
 // ---------- Brugere, indstillinger, log, henvendelser ----------
 router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff'));
 
-router.get('/settings', requireRole('director'), (req, res) => {
+router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
   res.render('settings', { mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
@@ -410,7 +410,7 @@ function saveInteg(req, g) {
     else C.set(key, (v || '').trim());
   }
 }
-router.post('/settings/integrations/:k', requireRole('director'), (req, res) => {
+router.post('/settings/integrations/:k', requirePerm('settings'), (req, res) => {
   const C = require('../config'), g = C.INTEG[req.params.k];
   if (!g) return res.redirect('/settings');
   saveInteg(req, g);
@@ -418,7 +418,7 @@ router.post('/settings/integrations/:k', requireRole('director'), (req, res) => 
   flash(req, 'ok', `${g.name} er gemt.`);
   res.redirect(`/settings?edit=${req.params.k}#integ-${req.params.k}`);
 });
-router.post('/settings/integrations/:k/test', requireRole('director'), async (req, res) => {
+router.post('/settings/integrations/:k/test', requirePerm('settings'), async (req, res) => {
   const C = require('../config'), k = req.params.k;
   if (C.INTEG[k]) saveInteg(req, C.INTEG[k]); // gem det indtastede, før der testes
   try {
@@ -447,14 +447,14 @@ router.post('/settings/integrations/:k/test', requireRole('director'), async (re
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);
 });
-router.post('/settings', requireRole('director'), (req, res) => {
+router.post('/settings', requirePerm('settings'), (req, res) => {
   const s = getSettings();
   for (const k of Object.keys(s)) if (k in req.body && !k.startsWith('integ.') && k !== 'shop_enabled' && k !== 'shop_seeded') { const v = req.body[k]; setSetting(k, Array.isArray(v) ? v[v.length - 1] : v); }
   audit(req.user.id, 'settings.updated', null, null, req.ip);
   flash(req, 'ok', 'Indstillinger gemt.');
   res.redirect('/settings');
 });
-router.post('/settings/mail/poll', requireRole('director'), async (req, res) => {
+router.post('/settings/mail/poll', requirePerm('settings'), async (req, res) => {
   const C = require('../config');
   if (C.INTEG.mail) saveInteg(req, C.INTEG.mail);
   const r = await require('../mail').poll({ force: true });
@@ -463,12 +463,12 @@ router.post('/settings/mail/poll', requireRole('director'), async (req, res) => 
   else flash(req, 'ok', `Hentet ${r.fetched} ny${r.fetched === 1 ? '' : 'e'} mail${r.fetched === 1 ? '' : 's'}. ${r.results.filter((x) => x.status === 'added').length} lagt i sager, ${r.results.filter((x) => x.status === 'created').length} nye sager.`);
   res.redirect('/settings?edit=mail#integ-mail');
 });
-router.post('/settings/sync', requireRole('director'), async (req, res) => {
+router.post('/settings/sync', requirePerm('settings'), async (req, res) => {
   try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
   res.redirect('/settings?edit=unifi#integ-unifi');
 });
 
-router.get('/audit', requireRole('director'), (req, res) => {
+router.get('/audit', requirePerm('audit'), (req, res) => {
   const rows = db.prepare('SELECT a.*, u.name uname, c.name cname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id LEFT JOIN customers c ON c.id=a.customer_id ORDER BY a.ts DESC LIMIT 500').all();
   res.render('audit', { title: 'Adgangslog', rows });
 });

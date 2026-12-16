@@ -2,7 +2,7 @@
 <h1><% if (user.initials) { %><span class="ini"><%= user.initials %></span> <% } %>Min profil</h1>
 <% if (user.end_date) { %><div class="flash <%= user.end_date <= U.today() ? 'error' : 'ok' %>">Din sidste arbejdsdag er <%= fmtDate(user.end_date) %>. Hent de dokumenter, du vil gemme, inden da.</div><% } %>
 <div class="grid g2">
-<div class="card"><h2>Mine oplysninger</h2><p class="small"><%= user.name %> · <%= user.email %><br><span class="muted"><%= ROLES[user.role] %><%= user.title ? ' · ' + user.title : '' %></span></p>
+<div class="card"><h2>Mine oplysninger</h2><p class="small"><%= user.name %> · <%= user.email %><br><span class="muted"><%= user.roles?.length ? user.roles.map(r => r.name).join(', ') : ROLES[user.role] %><%= user.title ? ' · ' + user.title : '' %></span></p>
 <form method="post" action="/profile/info"><%- include('partials/csrf') %><label for="p-ph">Telefon</label><div class="row"><input id="p-ph" name="phone" type="tel" value="<%= user.phone || '' %>"><button class="btn shrink">Gem</button></div></form>
 <p class="small muted">Kontakt din leder for at ændre navn, e-mail eller rolle.</p></div>
 <% if (user.role !== 'customer') { %><div class="card"><h2>Mine dokumenter</h2><% if (!docs.length) { %><p class="muted">Ingen dokumenter.</p><% } else { %><table><% docs.forEach(d => { %><tr><td><strong><%= d.title %></strong><div class="small muted"><%= d.category %> · <%= fmtDate(d.created_at) %></div></td><td class="right"><a class="btn sm sec" href="/user-docs/<%= d.id %>">Hent</a></td></tr><% }) %></table><% } %></div><% } %>
@@ -17,11 +17,11 @@
   <form method="post" action="/profile/2fa/enable"><%- include('partials/csrf') %><div class="row"><input name="code" placeholder="123456" required><button class="btn shrink">Slå til</button></div></form>
 <% } %>
 </div>
-<div class="card"><h2>Skift adgangskode</h2>
+<% if (user.auth_source === 'ldap') { %><div class="card"><h2>Adgangskode</h2><p class="small muted">Du logger ind med din AD-bruger. Adgangskoden skiftes i Windows eller hos din IT-afdeling, og dine roller følger dine AD-grupper.</p></div><% } else { %><div class="card"><h2>Skift adgangskode</h2>
 <form method="post" action="/profile/password"><%- include('partials/csrf') %>
 <label>Nuværende</label><input type="password" name="current" required>
 <label>Ny (mindst 12 tegn)</label><input type="password" name="password" minlength="12" required autocomplete="new-password">
 <label>Gentag ny</label><input type="password" name="password2" minlength="12" required autocomplete="new-password">
-<p><button class="btn">Skift</button></p></form></div>
+<p><button class="btn">Skift</button></p></form></div><% } %>
 </div>
 <%- include('partials/footer') %>

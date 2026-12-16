@@ -4,7 +4,7 @@
   <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
   <div>
     <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a><% if (protDevices.length) { %> <a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %>
-    <% } else if (can('support')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
+    <% } else if (can('support','director')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
     <% if (can('director','sales')) { %><a class="btn sec" href="/customers/<%= c.id %>/edit">Rediger</a><% } %>
     <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a>
   </div>
@@ -167,16 +167,16 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <% if (tab === 'access') { %>
 <div class="grid g2">
 <div class="card"><h2>Midlertidig netværksadgang</h2>
-<p class="small muted">Direktøren har altid adgang. Supportere får et tidsbegrænset adgangsvindue, når kunden har en åben sag. Alt logges, og kunden kan se og lukke adgangen fra sin portal.</p>
+<p class="small muted">Brugere med rettigheden Altid netværksadgang kommer altid ind. Andre får et tidsbegrænset adgangsvindue, når kunden har en åben sag. Alt logges, og kunden kan se og lukke adgangen fra sin portal.</p>
 <% const openT = tickets.filter(t => !CASES.isClosed(t)); %>
-<% if (can('support') && !myGrant) { %>
+<% if (can('support','director') && !may('network.always') && !myGrant) { %>
   <% if (!openT.length) { %><p class="flash error small">Kunden har ingen åbne sager, så du kan ikke få adgang. Opret en sag under "Sager", hvis kunden har bedt om hjælp.</p><% } else { %>
   <form method="post" action="/customers/<%= c.id %>/access"><%- include('partials/csrf') %>
     <label>Sag</label><select name="ticket_id"><% openT.forEach(t => { %><option value="<%= t.id %>">#<%= t.id %> <%= t.subject %></option><% }) %></select>
     <div class="row"><div><label>Varighed (timer, max <%= settings.max_access_hours %>)</label><input type="number" name="hours" step="0.5" min="0.5" max="<%= settings.max_access_hours %>" value="<%= settings.default_access_hours %>"></div></div>
     <label>Hvad skal du lave?</label><input name="reason" placeholder="fx Fejlsøge AP i personalestuen">
     <p><button class="btn ok">Start adgangsvindue</button></p></form><% } %>
-<% } else if (can('director')) { %>
+<% } %><% if (can('director')) { %>
   <form method="post" action="/customers/<%= c.id %>/access"><%- include('partials/csrf') %>
     <div class="row"><div><label>Giv adgang til</label><select name="support_user_id"><% supporters.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></div>
     <div><label>Timer</label><input type="number" name="hours" step="0.5" min="0.5" max="<%= settings.max_access_hours %>" value="<%= settings.default_access_hours %>"></div></div>
@@ -207,8 +207,8 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div class="row"><div><label>Beskrivelse</label><input name="description" required></div><div style="max-width:90px"><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div style="max-width:130px"><label>Stykpris</label><input type="number" step="0.01" name="unit_price" required></div><button class="btn shrink">Tilføj</button></div></form>
 </div>
 <div class="card"><h2>Registreret</h2><table>
-<% times.forEach(t => { %><tr><td class="small nowrap"><%= t.date %></td><td class="small"><%= t.description || '' %><div class="muted"><%= t.uname %><%= t.ticket_id ? ' · #' + t.ticket_id : '' %></div></td><td class="right nowrap"><%= (t.minutes/60).toFixed(2) %> t</td><td class="nowrap"><span class="pill <%= t.invoice_id ? 'ok' : '' %>"><%= t.invoice_id ? 'faktureret' : t.billable ? 'åben' : 'ikke fakt.' %></span><% if (can('director') && !t.invoice_id) { %> <form class="inline" method="post" action="/time/<%= t.id %>/delete" onsubmit="return confirm('Slet tidsregistreringen?')"><%- include('partials/csrf') %><button class="btn sm bad" title="Slet">Slet</button></form><% } %></td></tr><% }) %>
-<% materials.forEach(m => { %><tr><td class="small nowrap"><%= m.date %></td><td class="small"><%= m.description %></td><td class="right nowrap"><%= m.qty %> × <%= kr(m.unit_price) %></td><td class="nowrap"><span class="pill <%= m.invoice_id ? 'ok' : '' %>"><%= m.invoice_id ? 'faktureret' : 'åben' %></span><% if (can('director') && !m.invoice_id) { %> <form class="inline" method="post" action="/materials/<%= m.id %>/delete" onsubmit="return confirm('Slet materialet?')"><%- include('partials/csrf') %><button class="btn sm bad" title="Slet">Slet</button></form><% } %></td></tr><% }) %>
+<% times.forEach(t => { %><tr><td class="small nowrap"><%= t.date %></td><td class="small"><%= t.description || '' %><div class="muted"><%= t.uname %><%= t.ticket_id ? ' · #' + t.ticket_id : '' %></div></td><td class="right nowrap"><%= (t.minutes/60).toFixed(2) %> t</td><td class="nowrap"><span class="pill <%= t.invoice_id ? 'ok' : '' %>"><%= t.invoice_id ? 'faktureret' : t.billable ? 'åben' : 'ikke fakt.' %></span><% if (may('time.delete') && !t.invoice_id) { %> <form class="inline" method="post" action="/time/<%= t.id %>/delete" onsubmit="return confirm('Slet tidsregistreringen?')"><%- include('partials/csrf') %><button class="btn sm bad" title="Slet">Slet</button></form><% } %></td></tr><% }) %>
+<% materials.forEach(m => { %><tr><td class="small nowrap"><%= m.date %></td><td class="small"><%= m.description %></td><td class="right nowrap"><%= m.qty %> × <%= kr(m.unit_price) %></td><td class="nowrap"><span class="pill <%= m.invoice_id ? 'ok' : '' %>"><%= m.invoice_id ? 'faktureret' : 'åben' %></span><% if (may('time.delete') && !m.invoice_id) { %> <form class="inline" method="post" action="/materials/<%= m.id %>/delete" onsubmit="return confirm('Slet materialet?')"><%- include('partials/csrf') %><button class="btn sm bad" title="Slet">Slet</button></form><% } %></td></tr><% }) %>
 </table></div></div>
 <% } %>
 <%- include('partials/footer') %>

@@ -5,6 +5,7 @@ const otp = require('otplib');
 const { db, audit, getSettings } = require('../db');
 const { requireLogin, flash } = require('../auth');
 const U = require('../users');
+const LDAP = require('../ldap');
 
 const attempts = new Map(); // simpel brute-force-beskyttelse pr. IP
 function limited(ip) {
@@ -18,20 +19,33 @@ router.get('/login', (req, res) => {
   res.render('login', { title: 'Log ind', error: null, next: req.query.next || '', demo: process.env.SEED_DEMO !== 'false' });
 });
 
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const a = limited(req.ip);
   if (a.n >= 10) return res.render('login', { title: 'Log ind', error: 'For mange forsøg. Vent 15 minutter.', next: '', demo: false });
-  const u = db.prepare('SELECT * FROM users WHERE email=? AND deleted_at IS NULL').get((req.body.email || '').trim().toLowerCase());
+  const input = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
+  let u = db.prepare('SELECT * FROM users WHERE email=? AND deleted_at IS NULL').get(input);
   const fail = (msg) => res.render('login', { title: 'Log ind', error: msg, next: req.body.next || '', demo: process.env.SEED_DEMO !== 'false' });
-  if (!u || !bcrypt.compareSync(req.body.password || '', u.password_hash)) {
+  // AD/LDAP: for AD-brugere og ukendte brugernavne. Lokale brugere og kunder logger altid ind lokalt.
+  if (LDAP.on() && input && (!u || u.auth_source === 'ldap')) {
+    let r = null;
+    try { r = await LDAP.login(input, password); } catch (e) {
+      if (!e.expose) console.error('LDAP-fejl:', e.message);
+      a.n++; attempts.set(req.ip, a);
+      audit(u?.id, 'login.failed', null, `${input} (AD: ${e.expose ? e.message : 'fejl'})`, req.ip);
+      return fail(e.expose ? e.message : 'Kunne ikke kontakte AD. Prøv igen om lidt.');
+    }
+    if (r?.error) { a.n++; attempts.set(req.ip, a); audit(u?.id, 'login.denied', null, `${input}: ${r.error}`, req.ip); return fail(r.error); }
+    if (!r) { a.n++; attempts.set(req.ip, a); audit(u?.id, 'login.failed', null, input + ' (AD)', req.ip); return fail('Forkert brugernavn eller adgangskode.'); }
+    u = r.user;
+  } else if (!u || u.auth_source === 'ldap' || !bcrypt.compareSync(password, u.password_hash)) {
     a.n++; attempts.set(req.ip, a);
-    if (u && U.canLogin(u)) {
+    if (u && u.auth_source !== 'ldap' && U.canLogin(u)) {
       const n = u.failed_logins + 1;
       db.prepare('UPDATE users SET failed_logins=?, locked=? WHERE id=?').run(n, n >= 5 ? 1 : 0, u.id);
       if (n >= 5) U.log(null, u, 'user.locked', '5 fejlede loginforsøg', req.ip);
     }
     audit(u?.id, 'login.failed', null, req.body.email, req.ip);
-    return fail('Forkert e-mail eller adgangskode.');
+    return fail(u?.auth_source === 'ldap' ? 'Log ind med din AD-bruger. AD-login er slået fra lige nu.' : 'Forkert e-mail eller adgangskode.');
   }
   const st = U.status(u);
   if (st !== 'active') {
@@ -103,6 +117,7 @@ router.post('/profile/2fa/disable', requireLogin, (req, res) => {
 });
 router.post('/profile/password', requireLogin, (req, res) => {
   const { current, password } = req.body;
+  if (req.user.auth_source === 'ldap') { flash(req, 'error', 'Din adgangskode styres i Active Directory.'); return res.redirect('/profile'); }
   if (!bcrypt.compareSync(current || '', req.user.password_hash) || !password || password.length < 12) {
     flash(req, 'error', 'Nuværende adgangskode er forkert, eller den nye er under 12 tegn.');
     return res.redirect('/profile');

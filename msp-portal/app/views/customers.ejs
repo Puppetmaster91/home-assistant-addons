@@ -18,7 +18,7 @@
 <div class="shrink"><button class="btn sm">Gem navn</button> <button class="btn sm sec" name="move" value="up" <%= gi === 0 ? 'disabled' : '' %>>↑ Op</button> <button class="btn sm sec" name="move" value="down" <%= !sections[gi + 1] || !sections[gi + 1].id ? 'disabled' : '' %>>↓ Ned</button>
 <button class="btn sm bad" formaction="/groups/<%= g.id %>/delete" onclick="return confirm('Slet gruppen? Kunderne bliver ikke slettet.')">Slet gruppe</button></div></form></div><% } %>
 <table>
-<tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><% } %><% if (edit && groups.length) { %><th>Gruppe</th><% } %><% if (can('director')) { %><th></th><% } %></tr>
+<tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><% } %><% if (edit && groups.length) { %><th>Gruppe</th><% } %><% if (may('network.always')) { %><th></th><% } %></tr>
 <% g.customers.forEach(c => { %><tr>
 <td><a href="/customers/<%= c.id %>"><strong><%= c.name %></strong></a><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
 <td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
@@ -28,7 +28,7 @@
 <% if (can('director')) { %><td class="right nowrap"><%= c.package === 'drift' ? kr(c.price) : c.package === 'tm' ? 'efter forbrug' : 'gratis' %></td><% } %>
 <% if (edit && groups.length) { %><td><form method="post" action="/customers/<%= c.id %>/group"><%- include('partials/csrf') %><input type="hidden" name="q" value="<%= q %>">
 <select name="group_id" onchange="this.form.submit()" aria-label="Flyt til gruppe" class="sm"><option value="">Uden gruppe</option><% groups.forEach(x => { %><option value="<%= x.id %>" <%= c.group_id === x.id ? 'selected' : '' %>><%= x.name %></option><% }) %></select></form></td><% } %>
-<% if (can('director')) { %><td class="right"><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a></td><% } %>
+<% if (may('network.always')) { %><td class="right"><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a></td><% } %>
 </tr><% }) %>
 <% if (!g.customers.length) { %><tr><td colspan="8" class="muted small"><%= q ? 'Ingen kunder matcher søgningen.' : 'Ingen kunder i gruppen endnu.' %><% if (edit && g.id && !q) { %> <a href="/customers/new?group=<%= g.id %>">Opret en kunde her</a> eller flyt en fra en anden gruppe.<% } %></td></tr><% } %>
 </table></details>

@@ -4,7 +4,7 @@ require('./cases'); // sikrer kolonnen device_samples.maint
 
 const PACKAGES = { drift: 'Drift', tm: 'Time and material', pilot: 'Pilot / gratis' };
 const SIZES = { small: 'Lille (1–5 enheder)', medium: 'Mellem (6–20 enheder)', large: 'Stor (20+ enheder)' };
-const ROLES = { director: 'Direktør / admin', sales: 'Sælger', support: 'Supporter', hr: 'HR', customer: 'Kunde' };
+const ROLES = { director: 'Ledelse', staff: 'Medarbejder', sales: 'Sælger', support: 'Supporter', hr: 'HR', customer: 'Kunde' };
 const PRIORITIES = { low: 'Lav', normal: 'Normal', high: 'Høj', critical: 'Kritisk' };
 const TICKET_STATUS = { open: 'Åben', in_progress: 'I gang', waiting: 'Afventer kunde', resolved: 'Løst' };
 
@@ -86,8 +86,8 @@ function activeGrant(user, customerId) {
     .get(customerId, user.id, sqlNow());
 }
 function canAccessNetwork(user, customerId) {
-  if (user.role === 'director') return true;
-  if (user.role === 'support') return !!activeGrant(user, customerId);
+  if (user.perms ? user.perms.has('network.always') : user.role === 'director') return true;
+  if (user.areas ? user.areas.has('support') || user.areas.has('director') : user.role === 'support') return !!activeGrant(user, customerId);
   return false;
 }
 function expireGrants() {
