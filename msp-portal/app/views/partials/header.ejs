@@ -12,6 +12,7 @@
     <%- nav('/dashboard', 'Overblik') %>
     <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
+    <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
     <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><% } %>
     <% } %>

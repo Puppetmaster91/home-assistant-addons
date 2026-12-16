@@ -28,6 +28,8 @@
   <div><label>Afstand (km)</label><input type="number" step="0.1" name="distance_km" value="<%= c.distance_km %>"></div>
 </div>
 <% if (can('director')) { %>
+<label><input type="checkbox" name="no_sla" value="1" style="width:auto" <%= c.no_sla ? 'checked' : '' %>> Ingen SLA: ingen svar- og løsningstider på sager og ingen garanti for oppetid</label>
+<p class="small muted" style="margin-top:0">Til kunder, der ikke betaler for drift. Sager oprettes og alarmer kommer stadig, men uden frister. Ændringen gælder også kundens åbne sager.</p>
 <div class="row">
   <div><label>Fast månedspris (overstyrer beregning)</label><input type="number" step="0.01" name="monthly_price_override" value="<%= c.monthly_price_override ?? '' %>" placeholder="Beregnes automatisk"></div>
   <div><label>Timepris (tom = standard <%= settings.hourly_rate %> kr.)</label><input type="number" step="0.01" name="hourly_rate" value="<%= c.hourly_rate ?? '' %>"></div>

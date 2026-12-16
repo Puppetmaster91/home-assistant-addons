@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<div class="head"><div><h1><%= c.name %></h1><div class="small muted"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></div></div>
+<div class="head"><div><h1><%= c.name %></h1><div class="small muted"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill">Uden SLA</span><% } %></div></div>
 <div><% if (aiFeature) { %><a class="btn" href="/portal/chat">💬 Få hjælp</a><% } %> <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a></div></div>
 
 <% if (grants.length) { %><div class="card access"><h2>Aktiv supportadgang til dit netværk</h2>
@@ -53,6 +53,8 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 </script>
 <% } %>
 <div class="card"><h2>Garanti og service</h2><%- include('partials/warranty', { products, editable: false }) %></div>
+<% if (renewals.length) { %><div class="card"><h2>Licenser og aftaler</h2><table><tr><th>Navn</th><th>Type</th><th>Udløber</th></tr>
+<% renewals.forEach(r => { %><tr><td><%= r.name %><%= r.quantity ? ' · ' + r.quantity + ' stk.' : '' %><div class="small muted"><%= r.vendor || '' %></div></td><td class="small"><%= RNK.KINDS[r.kind] %></td><td class="nowrap"><%= fmtDate(r.expires_on) %> <span class="pill <%= r.s.state %>"><%= r.s.daysLeft < 0 ? 'udløbet' : r.s.daysLeft + ' dage' %></span><% if (r.auto_renew) { %><div class="small muted">fornyes automatisk</div><% } %></td></tr><% }) %></table></div><% } %>
 <div class="grid g2">
 <div class="card"><h2>Hvem har været på dit netværk</h2><table>
 <% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist','protect.opened':'åbnede overvågningen','protect.snapshot':'så et stillbillede fra et kamera','protect.snapshot_denied':'stillbillede afvist'}[a.action] || a.action %></td></tr><% }) %>

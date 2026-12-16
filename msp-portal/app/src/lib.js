@@ -65,6 +65,9 @@ function warranty(p) {
 function sqlNow(offsetHours = 0) {
   return new Date(Date.now() + offsetHours * 3600e3).toISOString().replace('T', ' ').slice(0, 19);
 }
+// Kunder uden SLA (fx gratis eller ikke-betalende) får ingen svar- og løsningstider og ingen oppetidsgaranti
+{ const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name); if (!cc.includes('no_sla')) db.exec('ALTER TABLE customers ADD COLUMN no_sla INTEGER NOT NULL DEFAULT 0');
+  const tc = db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name); if (!tc.includes('sla_excluded')) db.exec('ALTER TABLE tickets ADD COLUMN sla_excluded INTEGER NOT NULL DEFAULT 0'); }
 function slaFor(pkg, s = getSettings()) {
   return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };
 }

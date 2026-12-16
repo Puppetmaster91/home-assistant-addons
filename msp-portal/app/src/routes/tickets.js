@@ -26,7 +26,8 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(customerId);
   if (!K.KINDS[kind]) kind = 'incident';
   let due = { response_due: null, resolve_due: null };
-  if (kind === 'incident') {
+  if (kind === 'incident' && c.no_sla) fields = { sla_excluded: 1, ...fields };
+  else if (kind === 'incident') {
     const sla = lib.slaFor(c.package);
     const mult = priority === 'critical' ? 0.25 : priority === 'high' ? 0.5 : 1;
     due = { response_due: lib.sqlNow(sla.response * mult), resolve_due: lib.sqlNow(sla.resolve * mult) };

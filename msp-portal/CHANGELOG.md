@@ -1,3 +1,11 @@
+## 0.15.0
+- Ingen SLA: Direktøren kan markere en kunde som "Ingen SLA" under Rediger kunde. Det er til kunder, der ikke betaler for drift. Deres sager får ingen svar- eller løsningstider, og der er ingen oppetidsgaranti. Alarmer og sager kommer stadig. Ændringen gælder også kundens åbne sager. Kunden kan se "Uden SLA" i portalen.
+- Licenser, abonnementer, domæner, certifikater og aftaler kan registreres under kunden (fanen Garanti og licenser) med udløbsdato, fornyelsesperiode, antal, kost- og salgspris.
+- Ny side, Udløb, samler alt, der udløber, på tværs af kunder, inklusive garanti og serviceaftaler på produkter. En knap fornyer en periode frem.
+- Hver morgen kl. 7 sendes én samlet mail om det, der når advarselsgrænsen, 30 dage, 7 dage eller udløb. Modtagerne vælges under Indstillinger → Udløbsadvarsler. Det, der er sat til at fornyes automatisk, rykkes selv frem.
+- Kunden kan få en mail, når en licens eller aftale nærmer sig udløb, og kan se sine licenser i portalen (uden priser).
+- Overblikket viser nu alt, der udløber snart, ikke kun garanti.
+
 ## 0.14.0
 - Abonnér på Min kalender i Outlook, Google Kalender eller på telefonen. Kalenderen viser ferie og fravær, overarbejde og vagter og opdaterer sig selv. Det, der afventer godkendelse, står som foreløbigt.
 - Ledere får også en kalender med deres medarbejderes godkendte fravær.

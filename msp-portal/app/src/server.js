@@ -68,7 +68,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
-    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, siteNav: require('./website').nav(),
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), siteNav: require('./website').nav(),
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -106,6 +106,7 @@ app.use(require('./routes/hr'));
 app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
+app.use(require('./routes/renewals'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
@@ -125,6 +126,7 @@ let lastSync = 0;
 async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   require('./backup').tick();
+  require('./renewals').tick();
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }

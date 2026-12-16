@@ -21,7 +21,7 @@
 <tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><% } %><% if (edit && groups.length) { %><th>Gruppe</th><% } %><% if (may('network.always')) { %><th></th><% } %></tr>
 <% g.customers.forEach(c => { %><tr>
 <td><a href="/customers/<%= c.id %>"><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><strong><%= c.name %></strong></a><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
-<td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+<td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill small">Ingen SLA</span><% } %></td>
 <td class="small"><%= c.vendor === 'omada' ? 'TP-Link Omada' : 'UniFi' %></td>
 <td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %></td>
 <td class="right"><%= c.up != null ? c.up.toFixed(2) + ' %' : '–' %></td>

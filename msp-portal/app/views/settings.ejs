@@ -4,7 +4,7 @@
 <form class="card" method="post" action="/settings"><%- include('partials/csrf') %>
 <h2>Firma og priser (ekskl. moms)</h2>
 <label>Firmanavn</label><input name="company_name" value="<%= settings.company_name %>">
-<label>Portalens offentlige adresse (bruges i links i mails)</label><input name="public_url" type="url" value="<%= settings.public_url || '' %>" placeholder="https://portal.dit-domæne.dk">
+<label>Portalens offentlige adresse (bruges i links i mails og kalenderabonnementer)</label><input name="public_url" type="url" value="<%= settings.public_url || '' %>" placeholder="https://portal.dit-domæne.dk">
 <div class="row"><div><label>Drift lille / md.</label><input type="number" name="price_small" value="<%= settings.price_small %>"></div><div><label>Drift mellem / md.</label><input type="number" name="price_medium" value="<%= settings.price_medium %>"></div><div><label>Drift stor / md.</label><input type="number" name="price_large" value="<%= settings.price_large %>"></div></div>
 <div class="row"><div><label>Kr. pr. km / md.</label><input type="number" step="0.1" name="price_per_km" value="<%= settings.price_per_km %>"></div><div><label>Gratis km</label><input type="number" name="free_km" value="<%= settings.free_km %>"></div><div><label>Timepris</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>"></div></div>
 <p class="small muted">Drift-pris = grundpris for størrelse + (km − gratis km) × kr. pr. km. Kan overstyres pr. kunde.</p>
@@ -46,6 +46,12 @@
 <p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
 <div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
 <% const BK = locals.backups || [], bl = locals.backupLast; const mb = (n) => (n / 1048576).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' MB'; %>
+<form class="card" id="renewals" method="post" action="/settings/renewals"><%- include('partials/csrf') %><h2>Udløbsadvarsler</h2>
+<p class="small muted">Hver morgen kl. 7 sendes én samlet mail om licenser, aftaler, garanti og service, der når advarselsgrænsen, 30 dage, 7 dage eller udløb. Hver ting nævnes kun én gang pr. trin.</p>
+<label><input type="checkbox" name="renew_mail_enabled" value="1" style="width:auto" <%= settings.renew_mail_enabled !== '0' ? 'checked' : '' %>> Send udløbsmails</label>
+<label for="rn-to">Modtagere</label><input id="rn-to" name="renew_mail_to" value="<%= settings.renew_mail_to || '' %>" placeholder="fx drift@dit-domæne.dk, salg@dit-domæne.dk">
+<p class="small muted">Tom betyder alle med direktør-rollen.<%= mailOn ? '' : ' Mail er ikke slået til endnu, så der sendes intet.' %></p>
+<p><button class="btn">Gem</button> <button class="btn sec" formaction="/settings/renewals/run">Send oversigt nu</button></p></form>
 <form class="card" id="backup" method="post" action="/settings/backup"><%- include('partials/csrf') %><h2>Backup</h2>
 <p class="small">Seneste: <% if (!bl) { %><span class="muted">ingen endnu</span><% } else if (bl.ok) { %><span class="pill ok">ok</span> <%= fmtDate(bl.at) %> · <%= mb(bl.size) %><%= bl.copied ? (String(bl.copied).startsWith('fejl') ? ' · kopi ' + bl.copied : ' · kopieret til ' + bl.copied) : '' %><% } else { %><span class="pill bad">fejlede</span> <%= fmtDate(bl.at) %>: <%= bl.error %><% } %></p>
 <label><input type="checkbox" name="backup_enabled" value="1" style="width:auto" <%= settings.backup_enabled !== '0' ? 'checked' : '' %>> Tag backup automatisk hver nat</label>

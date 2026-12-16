@@ -1,0 +1,11 @@
+<%- include('partials/header', { navOn: '/renewals' }) %>
+<div class="head"><div><h1>Udløb</h1><div class="muted small">Licenser, abonnementer, domæner, certifikater og aftaler samt garanti og service på produkter. Udløbet inden for de sidste 30 dage vises også.</div></div>
+<form method="get" style="display:flex;gap:.5rem;align-items:end"><div><label for="f-days">Periode</label><select id="f-days" name="days" onchange="this.form.submit()"><% [30, 90, 180, 365].forEach(d => { %><option value="<%= d %>" <%= d === days ? 'selected' : '' %>>Næste <%= d %> dage</option><% }) %></select></div>
+<div><label for="f-type">Type</label><select id="f-type" name="type" onchange="this.form.submit()"><option value="">Alle</option><% types.forEach(t => { %><option <%= t === type ? 'selected' : '' %>><%= t %></option><% }) %></select></div></form></div>
+<div class="card"><% if (!items.length) { %><p class="muted">Intet udløber i perioden.</p><% } else { %>
+<table><tr><th>Kunde</th><th>Hvad</th><th>Type</th><th>Udløber</th><th></th></tr>
+<% items.forEach(x => { %><tr><td><a href="/customers/<%= x.cid %>?tab=warranty"><%= x.cname %></a><% if (x.ccode) { %> <span class="muted small"><%= x.ccode %></span><% } %></td><td><%= x.name %><%= x.auto ? ' · fornyes automatisk' : '' %></td><td class="small"><%= x.type %></td>
+<td class="nowrap"><%= fmtDate(x.date) %> <span class="pill <%= x.state %>"><%= x.daysLeft < 0 ? 'udløbet' : x.daysLeft === 0 ? 'i dag' : x.daysLeft + ' dage' %></span></td>
+<td class="right"><% if (x.id && x.renewal.period_months) { %><form class="inline" method="post" action="/renewals/<%= x.id %>/renew"><%- include('partials/csrf') %><input type="hidden" name="back" value="list"><button class="btn sm sec">Forny</button></form><% } %></td></tr><% }) %></table><% } %></div>
+<p class="small muted">Der sendes en samlet mail hver morgen kl. 7, når noget når advarselsgrænsen, 30 dage, 7 dage og udløb.<% if (last) { %> Seneste kørsel <%= fmtDate(last.at) %>: <%= last.items %> på listen<%= last.mailed ? ', mail sendt' : '' %>.<% } %><%= may('settings') ? ' Modtagerne vælges under Indstillinger.' : '' %></p>
+<%- include('partials/footer') %>

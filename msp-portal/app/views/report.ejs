@@ -2,7 +2,7 @@
 <body style="background:#fff"><div style="max-width:820px;margin:2rem auto;padding:0 1rem">
 <div class="head noprint"><form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form><button class="btn" onclick="print()">Udskriv / gem som PDF</button></div>
 <h1>Driftsrapport <%= month %></h1>
-<p><strong><%= c.name %></strong><br><span class="muted"><%= settings.company_name %> · <%= PACKAGES[c.package] %></span></p>
+<p><strong><%= c.name %></strong><br><span class="muted"><%= settings.company_name %> · <%= PACKAGES[c.package] %><%= c.no_sla ? ' · uden SLA og oppetidsgaranti' : '' %></span></p>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Samlet oppetid</div></div>
 <div class="card stat"><div class="n"><%= alerts.length %></div><div class="l">Hændelser</div></div>

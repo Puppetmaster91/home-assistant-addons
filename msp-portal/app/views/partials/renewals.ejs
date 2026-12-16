@@ -1,0 +1,30 @@
+<% const edit = can('director','support','sales'), mny = (x) => x == null ? '' : Number(x).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+<% const rform = (r, px) => { r = r || {}; %>
+<div class="row"><div><label for="<%= px %>-kind">Type</label><select id="<%= px %>-kind" name="kind"><% for (const [k, v] of Object.entries(RNK.KINDS)) { %><option value="<%= k %>" <%= (r.kind || 'license') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label for="<%= px %>-name">Navn *</label><input id="<%= px %>-name" name="name" required maxlength="120" value="<%= r.name || '' %>" placeholder="fx Microsoft 365 Business Premium"></div></div>
+<div class="row"><div><label for="<%= px %>-vendor">Leverandør</label><input id="<%= px %>-vendor" name="vendor" maxlength="60" value="<%= r.vendor || '' %>" list="rn-vendors"></div>
+<div class="shrink"><label for="<%= px %>-qty">Antal</label><input id="<%= px %>-qty" type="number" min="0" name="quantity" value="<%= r.quantity ?? '' %>" style="width:6rem"></div>
+<div><label for="<%= px %>-ref">Reference</label><input id="<%= px %>-ref" name="reference" maxlength="120" value="<%= r.reference || '' %>" placeholder="fx licensnøgle-id, domænenavn eller aftalenr."></div></div>
+<div class="row"><div><label for="<%= px %>-exp">Udløber *</label><input id="<%= px %>-exp" type="date" name="expires_on" required value="<%= r.expires_on || '' %>"></div>
+<div><label for="<%= px %>-per">Fornyes</label><select id="<%= px %>-per" name="period_months"><% for (const [k, v] of Object.entries(RNK.PERIODS)) { %><option value="<%= k %>" <%= String(r.period_months ?? 12) === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label for="<%= px %>-nd">Advar dage før</label><input id="<%= px %>-nd" type="number" min="0" max="365" name="notify_days" value="<%= r.notify_days ?? 60 %>"></div></div>
+<div class="row"><div><label for="<%= px %>-cost">Kostpris pr. periode</label><input id="<%= px %>-cost" type="number" step="0.01" name="cost" value="<%= r.cost ?? '' %>"></div>
+<div><label for="<%= px %>-price">Salgspris pr. periode</label><input id="<%= px %>-price" type="number" step="0.01" name="price" value="<%= r.price ?? '' %>"></div></div>
+<label><input type="checkbox" name="auto_renew" value="1" style="width:auto" <%= r.auto_renew ? 'checked' : '' %>> Fornyes automatisk (datoen rykkes en periode frem, når den er passeret)</label>
+<label><input type="checkbox" name="notify_customer" value="1" style="width:auto" <%= r.notify_customer ? 'checked' : '' %>> Giv kunden besked på mail, når den nærmer sig udløb</label>
+<label for="<%= px %>-notes">Noter</label><textarea id="<%= px %>-notes" name="notes" maxlength="1000" style="min-height:50px"><%= r.notes || '' %></textarea>
+<% } %>
+<datalist id="rn-vendors"><option>Microsoft</option><option>Google</option><option>Ubiquiti</option><option>TP-Link</option><option>Fortinet</option><option>Sophos</option><option>ESET</option><option>Synology</option><option>One.com</option><option>Simply.com</option><option>Let's Encrypt</option></datalist>
+<div class="tbar" id="licenser"><h2>Licenser, abonnementer og aftaler</h2><% if (edit) { %><div class="acts"><button class="btn" data-open="new-rn">+ Tilføj</button></div><% } %></div>
+<% if (edit) { %><form class="card formcard" id="new-rn" hidden method="post" action="/customers/<%= c.id %>/renewals"><%- include('csrf') %><h2>Ny licens, abonnement eller aftale</h2><% rform(null, 'rn') %>
+<p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-rn">Annullér</button></p></form><% } %>
+<div class="card"><% if (!renewals.length) { %><p class="muted">Intet registreret. Tilføj fx Microsoft 365-licenser, domæner, SSL-certifikater, antivirus, UniFi- eller Omada-licenser og kundens serviceaftale, så du får besked, før de udløber.</p><% } else { %>
+<table><tr><th>Navn</th><th>Type</th><th>Udløber</th><th>Fornyes</th><% if (edit) { %><th class="right">Pris</th><th></th><% } %></tr>
+<% renewals.forEach(r => { %><tr id="rn-<%= r.id %>"><td><strong><%= r.name %></strong><%= r.quantity ? ' · ' + r.quantity + ' stk.' : '' %><div class="small muted"><%= [r.vendor, r.reference].filter(Boolean).join(' · ') %></div></td>
+<td class="small"><%= RNK.KINDS[r.kind] %></td>
+<td class="nowrap"><%= fmtDate(r.expires_on) %> <span class="pill <%= r.s.state %>"><%= r.s.daysLeft < 0 ? 'udløbet' : r.s.daysLeft === 0 ? 'i dag' : r.s.daysLeft + ' dage' %></span></td>
+<td class="small"><%= RNK.PERIODS[r.period_months] %><%= r.auto_renew ? ', automatisk' : '' %><% if (r.notify_customer) { %><br>kunden får besked<% } %></td>
+<% if (edit) { %><td class="right small nowrap"><%= mny(r.price) %><% if (r.cost != null) { %><div class="muted">kost <%= mny(r.cost) %></div><% } %></td>
+<td class="right nowrap"><% if (r.period_months) { %><form class="inline" method="post" action="/renewals/<%= r.id %>/renew"><%- include('csrf') %><button class="btn sm sec" title="Ryk udløbsdatoen en periode frem">Forny</button></form><% } %>
+<details style="display:inline-block"><summary class="small">Ret</summary><form method="post" action="/customers/<%= c.id %>/renewals" style="min-width:320px;text-align:left"><%- include('csrf') %><input type="hidden" name="renewal_id" value="<%= r.id %>"><% rform(r, 'rn' + r.id) %><p><button class="btn sm">Gem</button></p></form>
+<% if (can('director','support')) { %><form method="post" action="/renewals/<%= r.id %>/delete" onsubmit="return confirm('Slet <%= r.name.replace(/'/g, '') %>?')"><%- include('csrf') %><button class="btn sm sec">Slet</button></form><% } %></details></td><% } %></tr><% }) %></table><% } %></div>

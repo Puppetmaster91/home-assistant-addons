@@ -31,8 +31,7 @@ router.get('/dashboard', requireRole(...STAFF), (req, res) => {
   const tickets = db.prepare(`SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.status NOT IN ('resolved','completed','failed','rejected','cancelled','done') ORDER BY t.created_at`).all().map((t) => ({ ...t, sla: lib.slaState(t) }));
   const s = getSettings();
   const mrr = customers.reduce((a, c) => a + lib.driftPrice(c, s), 0);
-  const expiring = db.prepare('SELECT p.*, c.name cname FROM products p JOIN customers c ON c.id=p.customer_id').all()
-    .map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state === 'soon' || (p.w.service && p.w.service.state === 'soon'));
+  const expiring = require('../renewals').upcoming(90).filter((x) => x.state !== 'ok');
   const grants = db.prepare(`SELECT g.*, c.name cname, u.name uname FROM access_grants g JOIN customers c ON c.id=g.customer_id JOIN users u ON u.id=g.support_user_id WHERE g.status='active' AND g.expires_at > ?`).all(lib.sqlNow());
   res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants });
 });
@@ -113,9 +112,10 @@ function customerFields(b, user) {
   f.mtr_enabled = b.mtr_enabled ? 1 : 0;
   f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
   f.fabric_name = b.fabric_name || null;
+  f.no_sla = b.no_sla ? 1 : 0;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (!is(user, 'director')) { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
+  if (!is(user, 'director')) { for (const k of ['no_sla', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
 const CC = require('../custcode');
@@ -141,8 +141,19 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
     if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect(`/customers/${req.params.id}/edit`); }
     f.code = cc.code;
   }
+  const before = db.prepare('SELECT no_sla FROM customers WHERE id=?').get(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
+  if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
+    // Åbne incidents følger kunden: uden SLA fjernes fristerne, med SLA beregnes de fra nu
+    const open = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='incident' AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").all(req.params.id);
+    const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id), sla = lib.slaFor(c.package);
+    for (const t of open) {
+      if (f.no_sla) db.prepare('UPDATE tickets SET sla_excluded=1, response_due=NULL, resolve_due=NULL WHERE id=?').run(t.id);
+      else { const m = t.priority === 'critical' ? 0.25 : t.priority === 'high' ? 0.5 : 1; db.prepare('UPDATE tickets SET sla_excluded=0, response_due=?, resolve_due=? WHERE id=?').run(t.first_response_at ? t.response_due : lib.sqlNow(sla.response * m), lib.sqlNow(sla.resolve * m), t.id); }
+    }
+    audit(req.user.id, f.no_sla ? 'customer.sla_off' : 'customer.sla_on', req.params.id, `${open.length} åbne sager`, req.ip);
+  }
   flash(req, 'ok', 'Gemt.');
   res.redirect('/customers/' + req.params.id);
 });
@@ -164,6 +175,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     devices: db.prepare('SELECT * FROM devices WHERE customer_id=? ORDER BY type, name').all(c.id).map((d) => ({ ...d, up: lib.deviceUptime(d.id) })),
     alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? ORDER BY created_at DESC LIMIT 20').all(c.id),
     products: db.prepare('SELECT * FROM products WHERE customer_id=? ORDER BY purchase_date DESC').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })),
+    renewals: require('../renewals').forCustomer(c.id),
     docs: db.prepare('SELECT d.*, u.name uname FROM documents d LEFT JOIN users u ON u.id=d.uploaded_by WHERE d.customer_id=? ORDER BY d.created_at DESC').all(c.id),
     tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC').all(c.id).map((t) => ({ ...t, sla: lib.slaState(t) })),
     grants: db.prepare('SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? ORDER BY g.starts_at DESC LIMIT 20').all(c.id),

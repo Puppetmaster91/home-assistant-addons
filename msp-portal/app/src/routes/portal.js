@@ -28,6 +28,7 @@ router.get('/portal', C, async (req, res) => {
     devices: db.prepare("SELECT * FROM devices WHERE customer_id=? ORDER BY CASE WHEN product_line='protect' THEN 1 ELSE 0 END, type, name").all(cid),
     alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? AND resolved_at IS NULL').all(cid),
     products: db.prepare('SELECT * FROM products WHERE customer_id=? ORDER BY purchase_date DESC').all(cid).map((p) => ({ ...p, w: lib.warranty(p) })),
+    renewals: require('../renewals').forCustomer(cid),
     docs: db.prepare('SELECT * FROM documents WHERE customer_id=? ORDER BY created_at DESC').all(cid),
     tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC LIMIT 10').all(cid),
     grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),

@@ -31,8 +31,8 @@
 <% tickets.slice(0, 8).forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %></div></td><td><% if (t.sla !== 'none') { %><span class="pill <%= t.sla %>">SLA <%= {ok:'ok',warning:'snart',breached:'overskredet',met:'ok'}[t.sla] %></span><% } else { %><span class="pill <%= CASES.statusPill(t.status) %>"><%= CASES.statusLabel(t) %></span><% } %></td></tr><% }) %>
 <% if (!tickets.length) { %><tr><td class="muted">Ingen åbne sager.</td></tr><% } %></table></div>
 
-<% if (expiring.length) { %><div class="card"><h2>Garanti / service udløber snart</h2><table>
-<% expiring.forEach(p => { %><tr><td><a href="/customers/<%= p.customer_id %>?tab=warranty"><%= p.cname %></a>: <%= p.name %></td><td class="small"><%= p.w.state === 'soon' ? 'Garanti ' + p.w.daysLeft + ' dage' : '' %> <%= p.w.service && p.w.service.state === 'soon' ? 'Service ' + p.w.service.daysLeft + ' dage' : '' %></td></tr><% }) %></table></div><% } %>
+<% if (expiring.length) { %><div class="card"><div class="tbar"><h2>Udløber snart</h2><a class="small" href="/renewals">Se alle</a></div><table>
+<% expiring.slice(0, 8).forEach(x => { %><tr><td><a href="/customers/<%= x.cid %>?tab=warranty"><%= x.cname %></a>: <%= x.name %><div class="small muted"><%= x.type %></div></td><td class="small nowrap"><span class="pill <%= x.state %>"><%= x.daysLeft < 0 ? 'udløbet' : x.daysLeft === 0 ? 'i dag' : x.daysLeft + ' dage' %></span></td></tr><% }) %></table></div><% } %>
 </div>
 </div>
 <%- include('partials/footer') %>

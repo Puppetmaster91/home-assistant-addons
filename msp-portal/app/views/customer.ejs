@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <div class="head">
   <div><h1><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><%= c.name %></h1>
-  <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
+  <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill">Ingen SLA</span><% } %> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
   <div>
     <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a><% if (protDevices.length) { %> <a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %>
     <% } else if (can('support','director')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
@@ -18,14 +18,14 @@
    if (can('director','support')) tabs.net = 'Internet';
    const activeMaint = maint.filter(m => CASES.maintState(m)[1] !== 'afsluttet');
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
-   Object.assign(tabs, { warranty: 'Garanti & service', docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
+   Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer'; %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
 
 <% if (tab === 'overview') { %>
 <div class="grid g4">
   <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= st.online %>/<%= st.total %></div><div class="l">Enheder online<% if (cams.length) { %> · heraf <a href="?tab=cctv"><%= cams.filter(d => d.status === 'online').length %>/<%= cams.length %> kameraer</a><% } %></div></div>
-  <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage</div></div>
+  <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage<%= c.no_sla ? ' · ingen garanti' : '' %></div></div>
   <div class="card stat"><div class="n"><%= up7 != null ? up7.toFixed(2) : '–' %> %</div><div class="l">Oppetid 7 dage</div></div>
   <div class="card stat"><div class="n"><%= tickets.filter(t => !CASES.isClosed(t)).length %></div><div class="l">Åbne sager</div></div>
 </div>
@@ -125,6 +125,7 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-product">Annullér</button></p></form></div>
 <% } %>
 <div class="card"><%- include('partials/warranty', { products, editable: can('director','support') }) %></div>
+<%- include('partials/renewals', { c, renewals }) %>
 <% } %>
 
 <% if (tab === 'docs') { %>
