@@ -10,7 +10,7 @@
    - SSL: Let's Encrypt, Force SSL
 4. Log ind på dit domæne, slå 2FA til, og skift adgangskoden.
 
-Sæt **Kun HTTPS-cookies** til fra, hvis du tester direkte på `http://<ip>:8742` uden proxy. Ellers kan du ikke logge ind.
+Du kan både logge ind via dit domæne (HTTPS) og direkte på `http://<ip>:8742`. Portalen bruger automatisk sikre cookies, når forbindelsen er HTTPS.
 
 ## Data og backup
 Database, uploads og session-nøgle ligger i appens `/data`. Den kommer med i Home Assistants egne backups.

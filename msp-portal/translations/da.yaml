@@ -6,8 +6,8 @@ configuration:
     name: Direktør-adgangskode
     description: Kun ved første start. Skift den bagefter inde i portalen.
   cookie_secure:
-    name: Kun HTTPS-cookies
-    description: Slå til, når portalen kører bag Nginx Proxy Manager med Let's Encrypt.
+    name: Sikre cookies over HTTPS
+    description: Til betyder sikre cookies, når portalen åbnes via HTTPS, og almindelige ved direkte http://ip:8742. Lad den stå til.
   seed_demo:
     name: Demo-data
     description: Opret demo-kunder ved første start. Slå fra til rigtig drift.

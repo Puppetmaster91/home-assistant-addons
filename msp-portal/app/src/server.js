@@ -11,7 +11,7 @@ const unifi = require('./unifi');
 const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
-app.set('trust proxy', 1); // bag Nginx Proxy Manager
+app.set('trust proxy', 'loopback, linklocal, uniquelocal'); // bag Nginx Proxy Manager på lokalnettet
 app.disable('x-powered-by');
 
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
@@ -23,7 +23,8 @@ app.use(session({
   store: new SqliteStore({ client: sessDb, expired: { clear: true, intervalMs: 15 * 60e3 } }),
   secret: process.env.SESSION_SECRET || 'skift-mig-' + crypto.randomBytes(8).toString('hex'),
   resave: false, saveUninitialized: false, name: 'msp.sid',
-  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', maxAge: 12 * 3600e3 },
+  cookie: { httpOnly: true, sameSite: 'lax', // 'auto': sikker cookie over HTTPS (via proxy), almindelig cookie ved direkte http://ip:port
+    secure: process.env.COOKIE_SECURE === 'false' ? false : 'auto', maxAge: 12 * 3600e3 },
 }));
 
 // Sikkerhedsheadere
@@ -40,7 +41,7 @@ app.use((req, res, next) => {
   res.locals.csrf = req.session.csrf;
   if (req.method === 'POST') {
     const t = req.body?._csrf || req.get('x-csrf-token') || req.query._csrf;
-    if (t !== req.session.csrf) return res.status(403).send('Ugyldig formular (CSRF). Gå tilbage og prøv igen.');
+    if (t !== req.session.csrf) return res.status(403).send('Ugyldig formular (CSRF). Gå tilbage og prøv igen. Sker det hver gang, så tjek at browseren tillader cookies, og at du bruger samme adresse hele vejen (enten domænet eller IP-adressen).');
   }
   next();
 });
