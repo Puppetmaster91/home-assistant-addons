@@ -1,0 +1,80 @@
+<%- include('partials/header', { navOn: staff ? '/staff' : '/logins' }) %>
+<div class="head"><div><h1><% if (staff) { %><span class="ini"><%= u.initials %></span> <% } %><%= u.name %></h1>
+<div class="muted small"><%= staff ? ROLES[u.role] : U.CROLES[u.cust_role || 'user'] + ' hos ' %><% if (!staff) { %><a href="/customers/<%= u.customer_id %>"><%= u.cname %></a><% } %> · <%- include('partials/ustatus', { u }) %> · <%= u.email %></div></div>
+<a class="btn sec" href="<%= staff ? '/staff' : '/logins' %>">Tilbage</a></div>
+<% if (u.st === 'ended') { %><div class="flash error">Fratrådt <%= fmtDate(u.end_date) %>. Kan ikke logge ind. Bruger og dokumenter slettes automatisk <%= fmtDate(u.del) %>.</div><% } %>
+<nav class="tabs"><% for (const [k, v] of Object.entries({ stamdata: 'Stamdata', sikkerhed: 'Login og sikkerhed', ...(staff ? { dok: `Dokumenter (${docs.length})` } : {}), teknisk: 'Teknisk' })) { %><a href="/users/<%= u.id %>?tab=<%= k %>" class="<%= tab === k ? 'on' : '' %>"><%= v %></a><% } %></nav>
+
+<% if (tab === 'stamdata') { const self = u.id === user.id; %>
+<form class="card" method="post" action="/users/<%= u.id %>" style="max-width:780px"><%- include('partials/csrf') %>
+<div class="row"><div><label for="u-name">Fulde navn</label><input id="u-name" name="name" value="<%= u.name %>" required></div><% if (staff) { %><div class="shrink"><%- include('partials/inifield', { ini: u.initials, uid: u.id }) %></div><% } %></div>
+<div class="row"><div><label for="u-email">E-mail (login)</label><input id="u-email" type="email" name="email" value="<%= u.email %>" required></div><div><label for="u-phone">Telefon</label><input id="u-phone" type="tel" name="phone" value="<%= u.phone || '' %>"></div></div>
+<% if (staff) { %>
+<div class="row"><div><label for="u-title">Stilling</label><input id="u-title" name="title" value="<%= u.title || '' %>"></div>
+<div><label for="u-role">Rolle i portalen</label><% if (self) { %><input id="u-role" value="<%= ROLES[u.role] %>" disabled><% } else { %><select id="u-role" name="role"><% for (const r of ['support','sales','director']) { %><option value="<%= r %>" <%= u.role === r ? 'selected' : '' %>><%= ROLES[r] %></option><% } %></select><% } %></div></div>
+<div class="row"><div><label for="u-start">Ansættelsesdato</label><input id="u-start" type="date" name="start_date" value="<%= u.start_date || '' %>"></div>
+<div><label for="u-end">Fratrædelsesdato</label><input id="u-end" type="date" name="end_date" value="<%= u.end_date || '' %>" <%= self ? 'disabled' : '' %>></div></div>
+<p class="small muted"><% if (!u.end_date) { %>Sæt en fratrædelsesdato, så lukkes login og alle adgange automatisk den dag. Bruger og dokumenter slettes automatisk 2 år efter.<% } else { %><%= u.st === 'ended' ? 'Adgangen blev lukket ' + fmtDate(u.end_date) + '.' : 'Adgangen lukkes automatisk ' + fmtDate(u.end_date) + ' (om ' + U.daysTo(u.end_date) + ' dage).' %> Bruger og dokumenter slettes automatisk <strong><%= fmtDate(u.del) %></strong>.<% } %><%= self ? ' Du kan ikke ændre din egen rolle eller fratrædelse.' : '' %></p>
+<% } else { %>
+<div class="row"><div><label for="u-cid">Kunde</label><select id="u-cid" name="customer_id"><% customers.forEach(c => { %><option value="<%= c.id %>" <%= c.id === u.customer_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
+<div><label for="u-crole">Rolle hos kunden</label><select id="u-crole" name="cust_role"><% for (const [k, v] of Object.entries(U.CROLES)) { %><option value="<%= k %>" <%= (u.cust_role || 'user') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
+<label for="u-title">Stilling</label><input id="u-title" name="title" value="<%= u.title || '' %>">
+<% } %>
+<label for="u-notes">Interne noter</label><textarea id="u-notes" name="notes" style="min-height:70px"><%= u.notes || '' %></textarea>
+<p><button class="btn">Gem ændringer</button></p></form>
+<% } %>
+
+<% if (tab === 'sikkerhed') { const self = u.id === user.id; %>
+<div class="grid g2"><div class="card"><h2>Status</h2><p><%- include('partials/ustatus', { u }) %></p>
+<% if (u.st === 'ended') { %><p class="small muted">Fratrådte genaktiveres ved at fjerne fratrædelsesdatoen under Stamdata.</p>
+<% } else if (self) { %><p class="small muted">Du kan ikke deaktivere dig selv.</p>
+<% } else { %><p class="small muted"><%= u.active ? 'Deaktivering lukker login, sessioner og netværksadgang med det samme. Data bevares.' : 'Brugeren kan ikke logge ind.' %></p>
+<form method="post" action="/users/<%= u.id %>/toggle"><%- include('partials/csrf') %><button class="btn <%= u.active ? 'sec' : 'ok' %>"><%= u.active ? 'Deaktivér' : 'Aktivér igen' %></button></form><% } %>
+<h3>Loginforsøg</h3>
+<% if (u.locked) { %><p class="small">Låst efter <%= u.failed_logins %> forkerte forsøg.</p><form method="post" action="/users/<%= u.id %>/unlock"><%- include('partials/csrf') %><button class="btn">Lås op</button></form>
+<% } else { %><p class="small muted">Forkerte forsøg siden sidste login: <%= u.failed_logins %> (låses ved 5).</p><% } %>
+<h3>Sessioner</h3><p class="small">Sidste login: <%= fmtDate(u.last_login) %><%= u.last_ip ? ' fra ' + u.last_ip : '' %></p>
+<form method="post" action="/users/<%= u.id %>/logout-all"><%- include('partials/csrf') %><button class="btn sm sec">Log ud på alle enheder</button></form>
+<h3>To-faktor (2FA)</h3><p><span class="pill <%= u.totp_enabled ? 'ok' : staff ? 'bad' : '' %>"><%= u.totp_enabled ? 'slået til' : 'ikke slået til' %></span></p>
+<% if (u.totp_enabled && !self) { %><p class="small muted">Nulstil, hvis brugeren har mistet sin telefon. 2FA sættes op igen under Min profil.</p><form method="post" action="/users/<%= u.id %>/reset2fa"><%- include('partials/csrf') %><button class="btn sm sec">Nulstil 2FA</button></form><% } %>
+</div>
+<div><form class="card" method="post" action="/users/<%= u.id %>/password"><%- include('partials/csrf') %><h2>Adgangskode</h2>
+<p class="small muted">Sidst sat <%= fmtDate(u.pw_set_at) %><%= u.must_change ? ' · skal skiftes ved næste login' : '' %></p>
+<label for="u-pw">Ny adgangskode (mindst 12 tegn)</label><input id="u-pw" name="password" type="password" minlength="12" autocomplete="new-password" placeholder="Tom = generér en tilfældig">
+<label class="small"><input type="checkbox" name="must" style="width:auto" <%= self ? '' : 'checked' %>> Skal skiftes ved næste login</label>
+<p><button class="btn">Sæt adgangskode</button></p>
+<p class="small muted">En genereret adgangskode vises én gang. Brugeren logges ud overalt. Portalen sender ikke e-mail endnu, så giv koden videre selv.</p></form>
+<% if (can('director') && !self) { %><form class="card" method="post" action="/users/<%= u.id %>/delete" onsubmit="return confirm('Slet <%= u.name.replace(/'/g, '') %> permanent?')"><%- include('partials/csrf') %><h2>Slet bruger</h2>
+<p class="small muted"><%= staff ? `Sletter personoplysninger og alle ${docs.length} dokumenter med det samme. Initialerne ${u.initials} kan ikke bruges igen.` : 'Sletter kundeloginet. Kunden og dens data bevares.' %> Sager og tidsregistreringer bevares uden navn.</p>
+<button class="btn bad">Slet permanent</button></form><% } %></div></div>
+<% } %>
+
+<% if (tab === 'dok') { %>
+<div class="card"><h2>Ansættelsesdokumenter</h2>
+<% if (!docs.length) { %><p class="muted">Ingen dokumenter endnu.</p><% } else { %>
+<table><tr><th>Dokument</th><th>Kategori</th><th>Uploadet</th><th>Synlig for medarbejderen</th><th></th></tr>
+<% docs.forEach(d => { %><tr><td><strong><%= d.title %></strong><div class="small muted"><%= d.original_name %> · <%= Math.max(1, Math.round(d.size / 1024)) %> kB</div></td><td><%= d.category %></td><td class="small nowrap"><%= fmtDate(d.created_at) %><div class="muted"><%= d.byname || '' %></div></td>
+<td><form class="inline" method="post" action="/user-docs/<%= d.id %>/visible"><%- include('partials/csrf') %><button class="btn sm sec"><%= d.visible ? 'Ja, skjul' : 'Nej, vis' %></button></form></td>
+<td class="right nowrap"><a class="btn sm sec" href="/user-docs/<%= d.id %>">Hent</a> <form class="inline" method="post" action="/user-docs/<%= d.id %>/delete" onsubmit="return confirm('Slet dokumentet?')"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form></td></tr><% }) %></table><% } %>
+<p class="small muted">Synlige dokumenter kan medarbejderen hente under Min profil. <%= u.end_date ? 'Alle dokumenter slettes automatisk ' + fmtDate(u.del) + '.' : 'De slettes automatisk 2 år efter fratrædelse.' %></p></div>
+<form class="card" method="post" action="/users/<%= u.id %>/docs?_csrf=<%= csrf %>" enctype="multipart/form-data" style="max-width:780px"><h2>Upload dokument</h2>
+<div class="row"><div><label for="d-t">Titel</label><input id="d-t" name="title" placeholder="fx Ansættelseskontrakt"></div><div><label for="d-c">Kategori</label><select id="d-c" name="category"><% U.DOCCATS.forEach(c => { %><option><%= c %></option><% }) %></select></div></div>
+<label for="d-f">Fil</label><input id="d-f" type="file" name="file" required>
+<label class="small"><input type="checkbox" name="visible" checked style="width:auto"> Synlig for medarbejderen</label>
+<p><button class="btn">Upload</button></p></form>
+<% } %>
+
+<% if (tab === 'teknisk') { %>
+<div class="grid g2"><div class="card"><h2>Konto</h2><table class="kv">
+<% const rows = [['Bruger-ID', u.id], ['Rolle (nøgle)', u.role + (staff ? '' : ' / ' + (u.cust_role || 'user'))], ...(staff ? [['Initialer', u.initials], ['Tidligere initialer', prevIni.join(', ') || '–']] : [['Kunde-ID', u.customer_id]]),
+ ['Oprettet', fmtDate(u.created_at)], ['Sidst ændret', fmtDate(u.updated_at)], ['Sidste login', fmtDate(u.last_login)], ['Sidste IP', u.last_ip || '–'], ['Fejlede logins', u.failed_logins], ['Session-version', u.session_version],
+ ['Adgangskode sat', fmtDate(u.pw_set_at)], ['Skal skifte adgangskode', u.must_change ? 'ja' : 'nej'], ['2FA', u.totp_enabled ? 'TOTP' : 'nej'],
+ ...(staff ? [['Ansat', fmtDate(u.start_date)], ['Fratræder', fmtDate(u.end_date)], ['Slettes automatisk', u.del ? fmtDate(u.del) : '–'], ['Aktive netværksvinduer', extra.grants], ['Tildelte åbne sager', extra.tickets]] : [])]; %>
+<% rows.forEach(([k, v]) => { %><tr><th scope="row"><%= k %></th><td class="mono"><%= v %></td></tr><% }) %></table>
+<% if (can('director')) { %><p><a class="btn sm sec" href="/users/<%= u.id %>/export.json">Eksportér data (JSON)</a></p><p class="small muted">Til indsigtsanmodninger efter GDPR. Dokumenternes indhold er ikke med.</p><% } %></div>
+<div class="card"><h2>Rettigheder</h2><p class="small muted">Ud fra rollen <%= staff ? ROLES[u.role] : U.CROLES[u.cust_role || 'user'] %>:</p><ul class="small"><% U.PERMS[u.role].forEach(p => { %><li><%= p %></li><% }) %></ul></div></div>
+<div class="card"><h2>Hændelser</h2><% if (!events.length) { %><p class="muted">Ingen hændelser endnu.</p><% } else { %>
+<table><tr><th>Tid</th><th>Udført af</th><th>Handling</th><th>Detaljer</th><th>IP</th></tr>
+<% events.forEach(e => { %><tr><td class="small nowrap mono"><%= fmtDate(e.ts) %></td><td class="small"><%= e.uname || 'System' %></td><td><span class="pill"><%= e.action %></span></td><td class="small"><%= e.details || '' %></td><td class="small muted"><%= e.ip || '' %></td></tr><% }) %></table><% } %></div>
+<% } %>
+<%- include('partials/footer') %>

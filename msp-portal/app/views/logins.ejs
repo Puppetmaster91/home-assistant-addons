@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1>Kundelogins</h1><div class="muted small">Kunders adgang til portalen. Holdes adskilt fra medarbejdere.</div></div><a class="btn" href="/logins/new">+ Nyt kundelogin</a></div>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= stats.active %></div><div class="l">aktive logins</div></div>
+<div class="card stat"><div class="n"><%= stats.locked %></div><div class="l">låst efter fejlede forsøg</div></div>
+<div class="card stat"><div class="n"><%= stats.without %></div><div class="l">kunder uden login</div></div>
+<div class="card stat"><div class="n"><%= stats.idle %></div><div class="l">ikke logget ind i 30 dage</div></div>
+</div>
+<div class="card">
+<form class="filters" method="get" action="/logins">
+<div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= f.q %>" placeholder="Navn, e-mail, telefon, firma"></div>
+<div><label for="cid">Kunde</label><select id="cid" name="cid" onchange="this.form.submit()"><option value="">Alle kunder</option><% customers.forEach(c => { %><option value="<%= c.id %>" <%= f.cid == c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
+<div><label for="st">Status</label><select id="st" name="st" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ '': 'Alle', active: 'Aktive', disabled: 'Deaktiverede', locked: 'Låste', no2fa: 'Uden 2FA' })) { %><option value="<%= k %>" <%= f.st === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><button class="btn sec">Søg</button></div>
+</form>
+<p class="small muted">Viser <%= rows.length %> af <%= total %></p>
+<table><tr><th>Navn</th><th>Kunde</th><th>Rolle hos kunden</th><th>Telefon</th><th>Status</th><th>2FA</th><th>Sidste login</th></tr>
+<% rows.forEach(u => { %><tr>
+<td><a href="/users/<%= u.id %>"><strong><%= u.name %></strong></a><div class="small muted"><%= u.email %><%= u.title ? ' · ' + u.title : '' %></div></td>
+<td><a href="/customers/<%= u.customer_id %>"><%= u.cname %></a></td><td><%= U.CROLES[u.cust_role || 'user'] %></td><td class="nowrap"><%= u.phone || '–' %></td>
+<td><%- include('partials/ustatus', { u }) %><% if (u.failed_logins) { %><div class="small muted"><%= u.failed_logins %> fejlede forsøg</div><% } %></td>
+<td><span class="pill <%= u.totp_enabled ? 'ok' : '' %>"><%= u.totp_enabled ? 'til' : 'fra' %></span></td>
+<td class="small nowrap"><%- include('partials/lastlogin', { u }) %></td></tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="7" class="muted">Ingen logins matcher.</td></tr><% } %></table></div>
+<%- include('partials/footer') %>

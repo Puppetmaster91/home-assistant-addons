@@ -48,7 +48,7 @@ function toCsv(invoiceIds) {
 
 // Dinero API (kræver API-adgang/udvikler-app hos Dinero). Krog til senere:
 // POST https://api.dinero.dk/v1/{organizationId}/invoices med OAuth-token.
-const dineroConfigured = () => !!(process.env.DINERO_CLIENT_ID && process.env.DINERO_API_KEY && process.env.DINERO_ORG_ID);
+const dineroConfigured = () => { const { cfg } = require('./config'); return !!(cfg('dinero_client_id') && cfg('dinero_api_key') && cfg('dinero_org_id')); };
 async function pushToDinero(/* invoiceId */) {
   throw new Error('Dinero API er ikke sat op endnu. Brug CSV-eksport.');
 }

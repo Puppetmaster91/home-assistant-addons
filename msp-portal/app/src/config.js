@@ -1,0 +1,42 @@
+// Integrationer: gemmes i databasen (settings med præfikset "integ."), så de kan rettes i portalen.
+// Er et felt tomt i databasen, bruges værdien fra Home Assistant-konfigurationen / miljøvariablen.
+const { db } = require('./db');
+
+const INTEG = {
+  unifi: { name: 'UniFi Site Manager API', help: 'Hentes på unifi.ui.com under Settings → API. Nøglen gælder for alle sites uden for en fabric. Kunder i en fabric får deres egen nøgle under kunden.',
+    fields: [['unifi_api_key', 'API-nøgle', 'secret', 'UNIFI_API_KEY'], ['sync_interval_minutes', 'Synkronisering hvert (minutter)', 'number', 'SYNC_INTERVAL_MINUTES', '5']] },
+  ai: { name: 'AI-support (Claude)', help: 'Nøglen hentes på platform.claude.com. Uden nøgle svarer AI-supporten med simple demo-svar. Slås AI fra, forsvinder chatten for kunderne.',
+    fields: [['ai_enabled', 'AI-support slået til', 'bool', null, '1'], ['anthropic_api_key', 'Claude API-nøgle', 'secret', 'ANTHROPIC_API_KEY'], ['ai_model', 'Model', 'text', 'AI_MODEL', 'claude-opus-5-5']] },
+  dinero: { name: 'Dinero', help: 'Dineros gratis plan har ikke API-adgang. Så eksporterer portalen fakturaer som CSV, som du importerer i Dinero. Med API-adgang udfyldes felterne her.',
+    fields: [['dinero_client_id', 'Client ID', 'text', 'DINERO_CLIENT_ID'], ['dinero_api_key', 'API-nøgle', 'secret', 'DINERO_API_KEY'], ['dinero_org_id', 'Organisations-ID', 'text', 'DINERO_ORG_ID']] },
+  omada: { name: 'TP-Link Omada (Open API)', help: 'Fra Omada Cloud under Settings → Platform Integration. Integrationen er ikke bygget endnu, men felterne gemmes.',
+    fields: [['omada_url', 'Interface-adresse', 'text', 'OMADA_CLOUD_URL'], ['omada_id', 'Omada ID', 'text'], ['omada_client_id', 'Client ID', 'text'], ['omada_client_secret', 'Client secret', 'secret']] },
+  hook: { name: 'Alarmer via webhook', help: 'Discord, Teams, Slack eller ntfy. Der sendes en besked, når en enhed går offline.',
+    fields: [['alert_webhook_url', 'Webhook-adresse', 'secret', 'ALERT_WEBHOOK_URL']] },
+};
+
+const FIELDS = Object.fromEntries(Object.values(INTEG).flatMap((g) => g.fields.map((f) => [f[0], { label: f[1], type: f[2], env: f[3], def: f[4] }])));
+
+function raw(key) { return db.prepare('SELECT value FROM settings WHERE key=?').get('integ.' + key)?.value; }
+// Værdi: database → miljøvariabel → standard
+function cfg(key) {
+  const f = FIELDS[key] || {};
+  const v = raw(key);
+  if (v !== undefined && v !== null && v !== '') return v;
+  if (f.env && process.env[f.env]) return process.env[f.env];
+  return f.def ?? '';
+}
+function source(key) {
+  const v = raw(key);
+  if (v !== undefined && v !== null && v !== '') return 'portal';
+  const f = FIELDS[key] || {};
+  if (f.env && process.env[f.env]) return 'ha';
+  return '';
+}
+function set(key, value) {
+  if (value === null || value === undefined || value === '') db.prepare('DELETE FROM settings WHERE key=?').run('integ.' + key);
+  else db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('integ.' + key, String(value));
+}
+const mask = (v) => (v ? '•••• ' + String(v).slice(-4) : '');
+
+module.exports = { INTEG, FIELDS, cfg, source, set, mask };

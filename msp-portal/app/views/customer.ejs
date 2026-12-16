@@ -32,10 +32,9 @@
 <% if (can('director')) { %><p class="small">Pris: <strong><%= c.package === 'drift' ? kr(price) + ' / md.' : c.package === 'tm' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
 <% if (c.notes) { %><h3>Noter</h3><p class="small" style="white-space:pre-wrap"><%= c.notes %></p><% } %>
 <h3>Portal-logins</h3>
-<% users.forEach(u => { %><div class="small"><%= u.name %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %></div><% }) %>
-<% if (!users.length) { %><p class="small muted">Kunden har intet login endnu.</p><% } %>
-<% if (can('director','sales')) { %><details><summary class="small">+ Opret kunde-login</summary>
-<form method="post" action="/customers/<%= c.id %>/users"><%- include('partials/csrf') %><div class="row"><input name="name" placeholder="Navn" required><input type="email" name="email" placeholder="E-mail" required><button class="btn sm shrink">Opret</button></div><p class="small muted">Der laves en midlertidig adgangskode, som vises efter oprettelse.</p></form></details><% } %>
+<% users.filter(u => !u.deleted_at).forEach(u => { %><div class="small"><% if (can('director','support')) { %><a href="/users/<%= u.id %>"><%= u.name %></a><% } else { %><%= u.name %><% } %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %><%= !u.active ? ' · deaktiveret' : u.locked ? ' · låst' : '' %></div><% }) %>
+<% if (!users.filter(u => !u.deleted_at).length) { %><p class="small muted">Kunden har intet login endnu.</p><% } %>
+<% if (can('director','support')) { %><p class="small"><a href="/logins/new?cid=<%= c.id %>">+ Opret kundelogin</a></p><% } %>
 </div></div>
 <% } %>
 

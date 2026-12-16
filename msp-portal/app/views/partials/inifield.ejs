@@ -1,0 +1,17 @@
+<label for="u-ini">Initialer</label>
+<input id="u-ini" name="initials" value="<%= locals.ini || '' %>" maxlength="5" autocomplete="off" style="text-transform:uppercase;max-width:10em" data-uid="<%= locals.uid || '' %>">
+<div class="small muted" id="u-inichk"><%= locals.ini ? '' : 'Efterlades feltet tomt, laves initialerne automatisk ud fra navnet.' %></div>
+<script>
+(() => {
+  const ini = document.getElementById('u-ini'), name = document.getElementById('u-name'), out = document.getElementById('u-inichk');
+  let t;
+  const check = () => { clearTimeout(t); t = setTimeout(async () => {
+    const q = new URLSearchParams({ name: name.value, ini: ini.value, uid: ini.dataset.uid });
+    const r = await fetch('/api/initials?' + q).then((x) => x.json()).catch(() => null); if (!r) return;
+    ini.placeholder = r.suggestion || '';
+    out.className = 'small ' + (!ini.value ? 'muted' : r.ok ? 'ok-text' : 'bad-text');
+    out.textContent = ini.value ? r.text : (r.suggestion ? 'Forslag: ' + r.suggestion + '. Efterlades feltet tomt, bruges forslaget.' : 'Efterlades feltet tomt, laves initialerne automatisk ud fra navnet.');
+  }, 250); };
+  ini.addEventListener('input', check); name.addEventListener('input', check); check();
+})();
+</script>

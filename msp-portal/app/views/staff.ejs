@@ -1,0 +1,26 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1>Medarbejdere</h1><div class="muted small">Fratrådte mister adgangen på fratrædelsesdatoen og slettes automatisk 2 år efter.</div></div><a class="btn" href="/staff/new">+ Ny medarbejder</a></div>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= stats.active %></div><div class="l">aktive</div></div>
+<div class="card stat"><div class="n"><%= stats.no2fa %></div><div class="l">aktive uden 2FA</div></div>
+<div class="card stat"><div class="n"><%= stats.leaving %></div><div class="l">fratræder inden 30 dage</div></div>
+<div class="card stat"><div class="n"><%= stats.purging %></div><div class="l">slettes inden 90 dage</div></div>
+</div>
+<div class="card">
+<form class="filters" method="get" action="/staff">
+<div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= f.q %>" placeholder="Navn, initialer, e-mail, telefon"></div>
+<div><label for="role">Rolle</label><select id="role" name="role" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ '': 'Alle roller', director: 'Direktør', sales: 'Sælger', support: 'Supporter' })) { %><option value="<%= k %>" <%= f.role === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label for="st">Status</label><select id="st" name="st" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ current: 'Nuværende', active: 'Aktive', future: 'Starter senere', disabled: 'Deaktiverede', locked: 'Låste', ended: 'Fratrådte', no2fa: 'Uden 2FA', '': 'Alle' })) { %><option value="<%= k %>" <%= f.st === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><button class="btn sec">Søg</button></div>
+</form>
+<p class="small muted">Viser <%= rows.length %> af <%= total %></p>
+<table><tr><th>Init.</th><th>Navn</th><th>Rolle</th><th>Telefon</th><th>Status</th><th>2FA</th><th>Ansat</th><th>Sidste login</th></tr>
+<% rows.forEach(u => { %><tr>
+<td><span class="ini"><%= u.initials %></span></td>
+<td><a href="/users/<%= u.id %>"><strong><%= u.name %></strong></a><div class="small muted"><%= u.email %><%= u.title ? ' · ' + u.title : '' %></div></td>
+<td><%= ROLES[u.role] %></td><td class="nowrap"><%= u.phone || '–' %></td>
+<td><%- include('partials/ustatus', { u }) %><% if (u.end_date && u.st !== 'ended') { %><div class="small muted">fratræder <%= fmtDate(u.end_date) %></div><% } %><% if (u.st === 'ended') { %><div class="small muted">slettes <%= fmtDate(u.del) %></div><% } %></td>
+<td><span class="pill <%= u.totp_enabled ? 'ok' : 'bad' %>"><%= u.totp_enabled ? 'til' : 'fra' %></span></td>
+<td class="small nowrap"><%= fmtDate(u.start_date) %></td><td class="small nowrap"><%- include('partials/lastlogin', { u }) %></td></tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="8" class="muted">Ingen medarbejdere matcher.</td></tr><% } %></table></div>
+<%- include('partials/footer') %>

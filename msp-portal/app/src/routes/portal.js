@@ -41,9 +41,11 @@ router.get('/portal/invoices/:id', C, (req, res) => {
 
 // AI-chat
 router.get('/portal/chat', C, (req, res) => {
+  if (!ai.on()) return res.redirect('/portal');
   res.render('chat', { title: 'AI-support', history: req.session.chat || [], aiOn: ai.enabled() });
 });
 router.post('/portal/chat', C, async (req, res) => {
+  if (!ai.on()) return res.redirect('/portal');
   const msg = String(req.body.message || '').slice(0, 2000).trim();
   if (!msg) return res.json({ error: 'Tom besked' });
   const history = req.session.chat || [];

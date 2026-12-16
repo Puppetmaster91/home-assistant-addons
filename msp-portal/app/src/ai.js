@@ -2,13 +2,19 @@
 const { db } = require('./db');
 const { customerStatus, uptime, PACKAGES } = require('./lib');
 
-const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
-let client = null;
-if (process.env.ANTHROPIC_API_KEY) {
-  const Anthropic = require('@anthropic-ai/sdk');
-  client = new Anthropic();
+const { cfg } = require('./config');
+const Anthropic = require('@anthropic-ai/sdk');
+let client = null, clientKey = null;
+// Klienten laves på ny, hvis nøglen er ændret i portalen
+function getClient() {
+  const key = cfg('anthropic_api_key');
+  if (!key) return null;
+  if (key !== clientKey) { client = new Anthropic({ apiKey: key }); clientKey = key; }
+  return client;
 }
-const enabled = () => !!client;
+const on = () => cfg('ai_enabled') !== '0';
+const enabled = () => on() && !!cfg('anthropic_api_key');
+const model = () => cfg('ai_model') || 'claude-opus-5-5';
 
 function context(customerId) {
   if (!customerId) return 'Brugeren er ikke kunde endnu (besøgende).';
@@ -30,16 +36,17 @@ Du kan ikke selv ændre noget på netværket. Hvis problemet ikke løses med enk
 Lov aldrig priser, tider eller ting på firmaets vegne. Bed aldrig om adgangskoder.`;
 
 async function reply(history, customerId) {
+  const client = getClient();
   if (!client) {
     const last = (history[history.length - 1]?.content || '').toLowerCase();
     let tip = 'Prøv først at genstarte den enhed, der driller (sluk 30 sek., tænd igen).';
     if (last.includes('wifi') || last.includes('trådløs')) tip = 'Prøv at slå WiFi fra og til på din enhed, og glem netværket og forbind igen. Virker det stadig ikke for flere brugere, så opret en supportsag.';
     if (last.includes('langsom') || last.includes('hastighed')) tip = 'Prøv en hastighedstest tæt på routeren via kabel. Er den også langsom der, kan det være din internetforbindelse.';
-    return `(Demo-svar: AI er ikke slået til endnu, sæt ANTHROPIC_API_KEY.)\n\n${tip}\n\nHjælper det ikke, så tryk "Opret supportsag", så kigger en supporter på det.`;
+    return `(Demo-svar: der er ingen Claude API-nøgle endnu.)\n\n${tip}\n\nHjælper det ikke, så tryk "Opret supportsag", så kigger en supporter på det.`;
   }
   try {
     const res = await client.beta.messages.create({
-      model: MODEL,
+      model: model(),
       max_tokens: 2000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -55,4 +62,4 @@ async function reply(history, customerId) {
   }
 }
 
-module.exports = { reply, enabled, MODEL };
+module.exports = { reply, enabled, on, model };

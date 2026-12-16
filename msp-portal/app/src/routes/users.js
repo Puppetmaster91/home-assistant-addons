@@ -1,0 +1,244 @@
+// Medarbejdere, kundelogins, brugerprofiler og ansættelsesdokumenter
+const router = require('express').Router();
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const { db } = require('../db');
+const U = require('../users');
+const { requireRole, requireLogin, flash } = require('../auth');
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: U.USER_DOCS,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '')),
+  }),
+  limits: { fileSize: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024 },
+});
+// Multer gemmer originalnavnet som latin1; lav det om til UTF-8, så æøå bevares
+const fixName = (n) => Buffer.from(n, 'latin1').toString('utf8');
+
+const genPassword = () => { const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!#%&*+-?'; return Array.from(crypto.randomBytes(16), (x) => a[x % a.length]).join(''); };
+const customers = () => db.prepare('SELECT id,name FROM customers ORDER BY name').all();
+const getUser = (id) => db.prepare('SELECT u.*, c.name cname FROM users u LEFT JOIN customers c ON c.id=u.customer_id WHERE u.id=? AND u.deleted_at IS NULL').get(id);
+const decorate = (u) => ({ ...u, st: U.status(u), del: U.deleteDate(u) });
+
+// Hvem må se/ændre hvilken bruger
+function canManage(me, u) {
+  if (!u) return false;
+  if (me.role === 'director') return true;
+  return me.role === 'support' && u.role === 'customer';
+}
+function loadTarget(req, res, next) {
+  const u = getUser(req.params.id);
+  if (!canManage(req.user, u)) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Brugeren findes ikke, eller du har ikke adgang.' });
+  req.target = u; next();
+}
+const back = (u, tab) => `/users/${u.id}${tab ? '?tab=' + tab : ''}`;
+
+// ---------- Lister ----------
+router.get('/staff', requireRole('director'), (req, res) => {
+  const f = { q: req.query.q || '', role: req.query.role || '', st: req.query.st ?? 'current' };
+  const all = db.prepare("SELECT * FROM users WHERE role!='customer' AND deleted_at IS NULL ORDER BY name").all().map(decorate);
+  const q = f.q.toLowerCase();
+  const rows = all.filter((u) => (!q || [u.name, u.email, u.phone, u.initials, u.title].join(' ').toLowerCase().includes(q))
+    && (!f.role || u.role === f.role)
+    && (!f.st || (f.st === 'current' ? u.st !== 'ended' : f.st === 'no2fa' ? !u.totp_enabled : u.st === f.st)));
+  const t = U.today();
+  const stats = {
+    active: all.filter((u) => u.st === 'active').length,
+    no2fa: all.filter((u) => u.st === 'active' && !u.totp_enabled).length,
+    leaving: all.filter((u) => u.end_date && u.end_date > t && U.daysTo(u.end_date) <= 30).length,
+    purging: all.filter((u) => u.del && U.daysTo(u.del) <= 90).length,
+  };
+  res.render('staff', { title: 'Medarbejdere', rows, total: all.length, f, stats, U });
+});
+
+router.get('/logins', requireRole('director', 'support'), (req, res) => {
+  const f = { q: req.query.q || '', cid: req.query.cid || '', st: req.query.st || '' };
+  const all = db.prepare("SELECT u.*, c.name cname FROM users u JOIN customers c ON c.id=u.customer_id WHERE u.role='customer' AND u.deleted_at IS NULL ORDER BY c.name, u.name").all().map(decorate);
+  const q = f.q.toLowerCase();
+  const rows = all.filter((u) => (!q || [u.name, u.email, u.phone, u.cname, u.title].join(' ').toLowerCase().includes(q))
+    && (!f.cid || String(u.customer_id) === f.cid)
+    && (!f.st || (f.st === 'no2fa' ? !u.totp_enabled : u.st === f.st)));
+  const cs = customers();
+  const stats = {
+    active: all.filter((u) => u.st === 'active').length,
+    locked: all.filter((u) => u.st === 'locked').length,
+    without: cs.filter((c) => !all.some((u) => u.customer_id === c.id)).length,
+    idle: all.filter((u) => !u.last_login || Date.now() - new Date(u.last_login.replace(' ', 'T') + 'Z') > 30 * 864e5).length,
+  };
+  res.render('logins', { title: 'Kundelogins', rows, total: all.length, f, stats, customers: cs, U });
+});
+
+// ---------- Opret ----------
+router.get('/staff/new', requireRole('director'), (req, res) => res.render('user_new', { title: 'Ny medarbejder', kind: 'staff', U, customers: [], cid: null }));
+router.get('/logins/new', requireRole('director', 'support'), (req, res) => res.render('user_new', { title: 'Nyt kundelogin', kind: 'customer', U, customers: customers(), cid: Number(req.query.cid) || null }));
+
+function createUser(req, res, kind) {
+  const b = req.body, email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim();
+  const fail = (msg) => { flash(req, 'error', msg); res.redirect(kind === 'staff' ? '/staff/new' : '/logins/new'); };
+  if (!name || !email) return fail('Navn og e-mail skal udfyldes.');
+  if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) return fail('Den e-mail er allerede i brug.');
+  const pw = genPassword();
+  let ini = null;
+  if (kind === 'staff') {
+    if (!['director', 'sales', 'support'].includes(b.role)) return fail('Vælg en rolle.');
+    ini = U.iniClean(b.initials) || U.iniSuggest(name);
+    const chk = U.iniCheck(ini); if (!chk.ok) return fail(chk.text);
+    if (b.end_date && b.start_date && b.end_date <= b.start_date) return fail('Fratrædelsesdatoen skal ligge efter ansættelsesdatoen.');
+  } else if (!db.prepare('SELECT 1 FROM customers WHERE id=?').get(b.customer_id)) return fail('Vælg en kunde.');
+  const id = db.prepare(`INSERT INTO users(email,name,password_hash,role,customer_id,phone,title,notes,start_date,end_date,cust_role,must_change,pw_set_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,1,datetime('now'),datetime('now'))`).run(
+    email, name, bcrypt.hashSync(pw, 10), kind === 'staff' ? b.role : 'customer', kind === 'staff' ? null : Number(b.customer_id),
+    b.phone || null, b.title || null, b.notes || null, kind === 'staff' ? (b.start_date || U.today()) : null, kind === 'staff' ? (b.end_date || null) : null,
+    kind === 'staff' ? null : (b.cust_role === 'admin' ? 'admin' : 'user')).lastInsertRowid;
+  const u = getUser(id);
+  if (ini) U.iniClaim(u, ini);
+  U.log(req.user.id, u, 'user.created', kind === 'staff' ? `${ini}, ${b.role}` : `kundelogin hos ${u.cname}`, req.ip);
+  flash(req, 'ok', `${name} er oprettet${ini ? ' med initialerne ' + ini : ''}. Midlertidig adgangskode: ${pw} (vises kun nu, skal skiftes ved første login).`);
+  res.redirect(`/users/${id}`);
+}
+router.post('/staff', requireRole('director'), (req, res) => createUser(req, res, 'staff'));
+router.post('/logins', requireRole('director', 'support'), (req, res) => createUser(req, res, 'customer'));
+
+// Live-tjek af initialer fra formularen
+router.get('/api/initials', requireRole('director'), (req, res) => {
+  const uid = Number(req.query.uid) || null, ini = U.iniClean(req.query.ini);
+  res.json({ suggestion: U.iniSuggest(req.query.name || '', uid), clean: ini, ...(ini ? U.iniCheck(ini, uid) : { ok: true, text: '' }) });
+});
+
+// ---------- Profil ----------
+router.get('/users/:id', requireRole('director', 'support'), loadTarget, (req, res) => {
+  const u = decorate(req.target), staff = U.isStaff(u);
+  const tab = ['stamdata', 'sikkerhed', 'dok', 'teknisk'].includes(req.query.tab) && (staff || req.query.tab !== 'dok') ? req.query.tab : 'stamdata';
+  const docs = staff ? db.prepare('SELECT d.*, x.name byname FROM user_documents d LEFT JOIN users x ON x.id=d.uploaded_by WHERE d.user_id=? ORDER BY d.created_at DESC').all(u.id) : [];
+  const events = tab === 'teknisk' ? db.prepare('SELECT a.*, x.name uname FROM audit_log a LEFT JOIN users x ON x.id=a.user_id WHERE a.target_user_id=? OR a.user_id=? ORDER BY a.ts DESC LIMIT 50').all(u.id, u.id) : [];
+  const prevIni = staff ? db.prepare('SELECT ini FROM initials_registry WHERE user_id=? AND ini != ?').all(u.id, u.initials || '').map((x) => x.ini) : [];
+  const extra = tab === 'teknisk' && staff ? {
+    grants: db.prepare("SELECT COUNT(*) n FROM access_grants WHERE support_user_id=? AND status='active'").get(u.id).n,
+    tickets: db.prepare("SELECT COUNT(*) n FROM tickets WHERE assigned_to=? AND status!='resolved'").get(u.id).n,
+  } : {};
+  res.render('user', { title: u.name, u, staff, tab, docs, events, prevIni, extra, customers: customers(), U });
+});
+
+router.post('/users/:id', requireRole('director', 'support'), loadTarget, (req, res) => {
+  const u = req.target, b = req.body, staff = U.isStaff(u), ch = [];
+  const email = String(b.email || '').trim().toLowerCase();
+  const fail = (m) => { flash(req, 'error', m); res.redirect(back(u)); };
+  if (!b.name || !email) return fail('Navn og e-mail skal udfyldes.');
+  if (db.prepare('SELECT 1 FROM users WHERE email=? AND id!=?').get(email, u.id)) return fail('Den e-mail er allerede i brug.');
+  if (staff) {
+    const ini = U.iniClean(b.initials) || U.iniSuggest(b.name, u.id);
+    const chk = U.iniCheck(ini, u.id); if (!chk.ok) return fail(chk.text);
+    if (b.end_date && b.start_date && b.end_date <= b.start_date) return fail('Fratrædelsesdatoen skal ligge efter ansættelsesdatoen.');
+    if (ini !== u.initials) { ch.push(`initialer ${u.initials} → ${ini}`); U.iniClaim(u, ini); }
+    const self = u.id === req.user.id;
+    const role = !self && ['director', 'sales', 'support'].includes(b.role) ? b.role : u.role;
+    const end = self ? u.end_date : (b.end_date || null);
+    if (role !== u.role) ch.push(`rolle ${u.role} → ${role}`);
+    if ((end || null) !== (u.end_date || null)) ch.push(end ? `fratræder ${end}` : 'fratrædelse fjernet');
+    db.prepare(`UPDATE users SET name=?, email=?, phone=?, title=?, notes=?, role=?, start_date=?, end_date=?, ended_at=CASE WHEN ? IS NULL OR ? > ? THEN NULL ELSE ended_at END, updated_at=datetime('now') WHERE id=?`)
+      .run(b.name.trim(), email, b.phone || null, b.title || null, b.notes || null, role, b.start_date || u.start_date, end, end, end, U.today(), u.id);
+    if (role !== u.role) U.cutAccess(u);
+  } else {
+    const cid = db.prepare('SELECT id FROM customers WHERE id=?').get(b.customer_id)?.id || u.customer_id;
+    if (cid !== u.customer_id) ch.push('ny kunde');
+    db.prepare("UPDATE users SET name=?, email=?, phone=?, title=?, notes=?, customer_id=?, cust_role=?, updated_at=datetime('now') WHERE id=?")
+      .run(b.name.trim(), email, b.phone || null, b.title || null, b.notes || null, cid, b.cust_role === 'admin' ? 'admin' : 'user', u.id);
+  }
+  if (email !== u.email) ch.push(`e-mail → ${email}`);
+  U.log(req.user.id, u, 'user.updated', ch.join(', ') || 'stamdata', req.ip);
+  U.lifecycle();
+  if (!getUser(u.id)) { flash(req, 'ok', `Fratrædelsen ligger mere end 2 år tilbage, så ${u.name} og dokumenterne er slettet.`); return res.redirect('/staff'); }
+  flash(req, 'ok', 'Gemt.');
+  res.redirect(back(u));
+});
+
+router.post('/users/:id/password', requireRole('director', 'support'), loadTarget, (req, res) => {
+  const u = req.target, given = String(req.body.password || '');
+  if (given && given.length < 12) { flash(req, 'error', 'Adgangskoden skal være mindst 12 tegn.'); return res.redirect(back(u, 'sikkerhed')); }
+  const pw = given || genPassword(), must = req.body.must ? 1 : 0;
+  db.prepare("UPDATE users SET password_hash=?, must_change=?, pw_set_at=datetime('now'), failed_logins=0, locked=0, session_version=session_version+1 WHERE id=?").run(bcrypt.hashSync(pw, 10), must, u.id);
+  U.log(req.user.id, u, 'user.password_set', must ? 'skal skiftes ved næste login' : '', req.ip);
+  flash(req, 'ok', given ? `Ny adgangskode er sat for ${u.name}, og brugeren er logget ud overalt.` : `Ny adgangskode for ${u.name}: ${pw} (vises kun nu). Brugeren er logget ud overalt.`);
+  res.redirect(back(u, 'sikkerhed'));
+});
+router.post('/users/:id/toggle', requireRole('director', 'support'), loadTarget, (req, res) => {
+  const u = req.target;
+  if (u.id === req.user.id) return res.redirect(back(u, 'sikkerhed'));
+  db.prepare('UPDATE users SET active=? WHERE id=?').run(u.active ? 0 : 1, u.id);
+  if (u.active) U.cutAccess(u);
+  U.log(req.user.id, u, u.active ? 'user.disabled' : 'user.enabled', u.name, req.ip);
+  flash(req, 'ok', u.active ? `${u.name} er deaktiveret og logget ud.` : `${u.name} er aktiv igen.`);
+  res.redirect(back(u, 'sikkerhed'));
+});
+router.post('/users/:id/unlock', requireRole('director', 'support'), loadTarget, (req, res) => {
+  db.prepare('UPDATE users SET locked=0, failed_logins=0 WHERE id=?').run(req.target.id);
+  U.log(req.user.id, req.target, 'user.unlocked', '', req.ip);
+  flash(req, 'ok', `${req.target.name} er låst op.`); res.redirect(back(req.target, 'sikkerhed'));
+});
+router.post('/users/:id/logout-all', requireRole('director', 'support'), loadTarget, (req, res) => {
+  db.prepare('UPDATE users SET session_version=session_version+1 WHERE id=?').run(req.target.id);
+  U.log(req.user.id, req.target, 'user.sessions_ended', '', req.ip);
+  flash(req, 'ok', `${req.target.name} er logget ud på alle enheder.`); res.redirect(back(req.target, 'sikkerhed'));
+});
+router.post('/users/:id/reset2fa', requireRole('director', 'support'), loadTarget, (req, res) => {
+  db.prepare('UPDATE users SET totp_enabled=0, totp_secret=NULL, session_version=session_version+1 WHERE id=?').run(req.target.id);
+  U.log(req.user.id, req.target, 'user.2fa_reset', '', req.ip);
+  flash(req, 'ok', `2FA er nulstillet for ${req.target.name}.`); res.redirect(back(req.target, 'sikkerhed'));
+});
+router.post('/users/:id/delete', requireRole('director'), loadTarget, (req, res) => {
+  const u = req.target;
+  if (u.id === req.user.id) return res.redirect(back(u, 'sikkerhed'));
+  U.purge(u, req.user.id, false, req.ip);
+  flash(req, 'ok', `${u.name} er slettet.`);
+  res.redirect(U.isStaff(u) ? '/staff' : '/logins');
+});
+router.get('/users/:id/export.json', requireRole('director'), loadTarget, (req, res) => {
+  const { password_hash, totp_secret, ...u } = req.target;
+  u.documents = db.prepare('SELECT title,category,original_name,size,visible,created_at FROM user_documents WHERE user_id=?').all(u.id);
+  u.initials_history = db.prepare('SELECT ini,from_date,to_date FROM initials_registry WHERE user_id=?').all(u.id);
+  U.log(req.user.id, req.target, 'user.exported', 'GDPR-eksport', req.ip);
+  res.attachment(`bruger-${u.id}.json`).json(u);
+});
+
+// ---------- Ansættelsesdokumenter ----------
+router.post('/users/:id/docs', requireRole('director'), loadTarget, upload.single('file'), (req, res) => {
+  const u = req.target, f = req.file;
+  if (!f) { flash(req, 'error', 'Vælg en fil.'); return res.redirect(back(u, 'dok')); }
+  const name = fixName(f.originalname);
+  db.prepare('INSERT INTO user_documents(user_id,title,category,original_name,stored_name,mime,size,visible,uploaded_by) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(u.id, req.body.title || name.replace(/\.[^.]+$/, ''), U.DOCCATS.includes(req.body.category) ? req.body.category : 'Andet', name, f.filename, f.mimetype, f.size, req.body.visible ? 1 : 0, req.user.id);
+  U.log(req.user.id, u, 'user.doc_uploaded', req.body.title || name, req.ip);
+  flash(req, 'ok', 'Dokumentet er uploadet.'); res.redirect(back(u, 'dok'));
+});
+const getDoc = (id) => db.prepare('SELECT * FROM user_documents WHERE id=?').get(id);
+router.get('/user-docs/:id', requireLogin, (req, res) => {
+  const d = getDoc(req.params.id);
+  if (!d || !(req.user.role === 'director' || (d.user_id === req.user.id && d.visible))) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Dokumentet findes ikke.' });
+  res.download(path.join(U.USER_DOCS, d.stored_name), d.original_name);
+});
+router.post('/user-docs/:id/visible', requireRole('director'), (req, res) => {
+  const d = getDoc(req.params.id); if (!d) return res.redirect('/staff');
+  db.prepare('UPDATE user_documents SET visible=1-visible WHERE id=?').run(d.id);
+  U.log(req.user.id, { id: d.user_id }, d.visible ? 'user.doc_hidden' : 'user.doc_shown', d.title, req.ip);
+  res.redirect(`/users/${d.user_id}?tab=dok`);
+});
+router.post('/user-docs/:id/delete', requireRole('director'), (req, res) => {
+  const d = getDoc(req.params.id); if (!d) return res.redirect('/staff');
+  fs.rm(path.join(U.USER_DOCS, d.stored_name), { force: true }, () => {});
+  db.prepare('DELETE FROM user_documents WHERE id=?').run(d.id);
+  U.log(req.user.id, { id: d.user_id }, 'user.doc_deleted', d.title, req.ip);
+  flash(req, 'ok', 'Dokumentet er slettet.'); res.redirect(`/users/${d.user_id}?tab=dok`);
+});
+
+// Medarbejderens egne oplysninger
+router.post('/profile/info', requireLogin, (req, res) => {
+  db.prepare("UPDATE users SET phone=?, updated_at=datetime('now') WHERE id=?").run(req.body.phone || null, req.user.id);
+  U.log(req.user.id, req.user, 'user.self_updated', 'telefon', req.ip);
+  flash(req, 'ok', 'Gemt.'); res.redirect('/profile');
+});
+
+module.exports = router;

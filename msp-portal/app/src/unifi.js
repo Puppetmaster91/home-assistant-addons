@@ -3,12 +3,12 @@
 // Sæt UNIFI_API_KEY for at hente rigtige data. Uden nøgle simuleres data.
 const { db } = require('./db');
 
+const { cfg } = require('./config');
 const API = process.env.UNIFI_API_BASE || 'https://api.ui.com';
-const KEY = process.env.UNIFI_API_KEY || '';
-const isLive = () => !!KEY;
+const isLive = () => !!cfg('unifi_api_key');
 
-async function api(path) {
-  const res = await fetch(API + path, { headers: { 'X-API-Key': KEY, Accept: 'application/json' } });
+async function api(path, key = cfg('unifi_api_key')) {
+  const res = await fetch(API + path, { headers: { 'X-API-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`UniFi API ${res.status} ${path}`);
   return res.json();
 }
@@ -36,7 +36,7 @@ async function listHosts() {
 // URL til at åbne kundens console i unifi.ui.com (ny fane)
 function consoleUrl(c) {
   if (c.console_url) return c.console_url;
-  if (c.vendor === 'omada') return process.env.OMADA_CLOUD_URL || 'https://omada.tplinkcloud.com/';
+  if (c.vendor === 'omada') return cfg('omada_url') || 'https://omada.tplinkcloud.com/';
   if (!c.unifi_host_id) return 'https://unifi.ui.com/';
   return `https://unifi.ui.com/consoles/${encodeURIComponent(c.unifi_host_id)}/network/default/dashboard`;
 }
@@ -98,7 +98,7 @@ function recordState(c, d, before, after) {
 
 // Notifikation ved alarm (webhook, fx Discord/Teams/ntfy). Valgfri.
 function notify(text, customerId) {
-  const url = process.env.ALERT_WEBHOOK_URL;
+  const url = cfg('alert_webhook_url');
   if (!url) return;
   const c = db.prepare('SELECT name FROM customers WHERE id=?').get(customerId);
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `[${c?.name}] ${text}`, content: `[${c?.name}] ${text}` }) }).catch(() => {});

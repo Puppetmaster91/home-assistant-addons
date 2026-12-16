@@ -7,6 +7,8 @@ const Database = require('better-sqlite3');
 const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 const unifi = require('./unifi');
+const U = require('./users');
+const ai = require('./ai');
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -48,14 +50,22 @@ app.use((req, res, next) => {
 
 // Bruger + fælles skabelon-data
 app.use((req, res, next) => {
-  const u = req.session.userId ? db.prepare('SELECT * FROM users WHERE id=? AND active=1').get(req.session.userId) : null;
-  req.user = u && req.session.twofaOk ? u : null;
+  const u = req.session.userId ? db.prepare('SELECT * FROM users WHERE id=? AND deleted_at IS NULL').get(req.session.userId) : null;
+  // Sessionen gælder kun, hvis brugeren stadig må logge ind og ikke er logget ud overalt
+  const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
+  req.user = valid && req.session.twofaOk ? u : null;
   Object.assign(res.locals, lib, {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl,
     can: (...roles) => req.user && roles.includes(req.user.role),
+    aiFeature: ai.on(),
   });
   delete req.session.flash;
+  // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
+  if (req.user?.must_change && !/^\/(profile|logout|static|user-docs)/.test(req.path)) {
+    req.session.flash = { type: 'error', msg: 'Vælg din egen adgangskode, før du fortsætter.' };
+    return res.redirect('/profile');
+  }
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
@@ -65,6 +75,7 @@ app.use((req, res, next) => {
 
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
+app.use(require('./routes/users'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
@@ -78,12 +89,18 @@ app.use((err, req, res, next) => {
 });
 
 // Baggrundsjob: synk enheder + udløb adgang
-const SYNC_MIN = Number(process.env.SYNC_INTERVAL_MINUTES || 5);
+// Intervallet læses hver gang, så en ændring i portalen virker uden genstart
+const { cfg } = require('./config');
+let lastSync = 0;
 async function tick() {
-  try { await unifi.sync(); } catch (e) { console.error('Sync-fejl:', e.message); }
   lib.expireGrants();
+  try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }
+  const every = Math.max(1, Number(cfg('sync_interval_minutes')) || 5) * 60e3;
+  if (Date.now() - lastSync < every) return;
+  lastSync = Date.now();
+  try { await unifi.sync(); } catch (e) { console.error('Sync-fejl:', e.message); }
 }
-setInterval(tick, SYNC_MIN * 60e3);
+setInterval(tick, 60e3);
 setTimeout(tick, 5000);
 
 const PORT = process.env.PORT || 3000;

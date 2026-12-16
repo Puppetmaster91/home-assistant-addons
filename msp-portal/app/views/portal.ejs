@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <div class="head"><div><h1><%= c.name %></h1><div class="small muted"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></div></div>
-<div><a class="btn" href="/portal/chat">💬 Få hjælp</a> <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a></div></div>
+<div><% if (aiFeature) { %><a class="btn" href="/portal/chat">💬 Få hjælp</a><% } %> <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a></div></div>
 
 <% if (grants.length) { %><div class="card access"><h2>Aktiv supportadgang til dit netværk</h2>
 <% grants.forEach(g => { %><div class="row" style="align-items:center"><div><strong><%= g.uname %></strong> har adgang indtil <%= fmtDate(g.expires_at) %><div class="small muted"><%= g.reason || '' %></div></div>

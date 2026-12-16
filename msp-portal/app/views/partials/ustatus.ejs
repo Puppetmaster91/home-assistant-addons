@@ -1,0 +1,1 @@
+<% const _s = U.STATUS[u.st || U.status(u)]; %><span class="pill <%= _s[0] %>"><%= (u.st || U.status(u)) === 'future' ? 'Starter ' + fmtDate(u.start_date) : _s[1] %></span>

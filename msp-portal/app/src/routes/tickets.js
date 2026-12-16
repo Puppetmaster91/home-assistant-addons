@@ -39,7 +39,7 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
   const t = db.prepare('SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id=?').get(req.params.id);
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? ORDER BY created_at').all(t.id);
-  const supporters = db.prepare("SELECT id,name FROM users WHERE role IN ('support','director') AND active=1").all();
+  const supporters = db.prepare("SELECT * FROM users WHERE role IN ('support','director') AND active=1 AND deleted_at IS NULL").all().filter((u) => require('../users').canLogin(u) || u.id === t.assigned_to);
   const times = db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE ticket_id=?').all(t.id);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(t.customer_id);
   res.render('ticket', { title: `Sag #${t.id}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });

@@ -1,3 +1,11 @@
+## 0.2.0
+- Integrationer (UniFi, AI, Dinero, Omada, webhook) kan rettes og testes under Indstillinger. AI kan slås fra.
+- Medarbejdere og Kundelogins er nu adskilte sider med søgning og filtre.
+- Brugerprofil med stamdata, unikke initialer, adgangskode, 2FA, låsning, sessioner og teknisk fane med hændelseslog og GDPR-eksport.
+- Ansættelsesdokumenter, som medarbejderen kan se under Min profil.
+- Fratrædelsesdato: adgang lukkes automatisk, og bruger og dokumenter slettes 2 år efter.
+- Midlertidige adgangskoder skal skiftes ved første login. Kontoen låses efter 5 forkerte forsøg.
+
 ## 0.1.2
 - Retter CSRF-fejl ved login: cookies sættes nu som sikre automatisk, når forbindelsen er HTTPS, så login også virker på http://ip:8742.
 

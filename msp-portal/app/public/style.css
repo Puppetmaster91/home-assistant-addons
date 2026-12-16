@@ -46,3 +46,10 @@ details summary{cursor:pointer;color:var(--brand)}
 .loginbox{max-width:380px;margin:8vh auto}
 @media (max-width:800px){.app{flex-direction:column}.side{width:auto}.main{padding:1rem}}
 @media print{.side,.noprint{display:none!important}.main{padding:0}.card{border:0}body{background:#fff}}
+
+.ini{display:inline-block;font:700 .78rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;padding:.2rem .35rem;border:1.5px solid currentColor;border-radius:4px}
+h1 .ini{font-size:.7em;vertical-align:middle;padding:.25rem .45rem}
+.kv th{width:42%;text-transform:none;letter-spacing:0;font-size:.85rem}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+.filters{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}.filters>div{flex:0 0 auto}.filters>div.grow{flex:1 1 240px}
+.ok-text{color:var(--ok)}.bad-text{color:var(--bad)}
+.integ details{border-top:1px solid var(--line);padding:.6rem 0}.integ details:first-of-type{border-top:0}.integ summary{display:flex;justify-content:space-between;gap:1rem;color:var(--ink);list-style:none}.integ summary::-webkit-details-marker{display:none}.integ summary .edit{color:var(--brand);font-size:.85rem}

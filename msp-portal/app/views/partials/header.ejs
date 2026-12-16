@@ -2,10 +2,10 @@
 <body><div class="app">
 <nav class="side">
   <div class="logo">⛭ <%= settings.company_name %></div>
-  <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && path.startsWith(href + '/')) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
+  <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
   <% if (user.role === 'customer') { %>
     <%- nav('/portal', 'Mit netværk') %>
-    <%- nav('/portal/chat', 'AI-support') %>
+    <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
   <% } else { %>
     <%- nav('/dashboard', 'Overblik', locals.openAlerts || '') %>
     <%- nav('/customers', 'Kunder') %>
@@ -15,16 +15,20 @@
       <%- nav('/quotes', 'Tilbud') %>
       <%- nav('/contacts', 'Henvendelser', locals.newContacts || '') %>
     <% } %>
+    <% if (can('director','support')) { %>
+      <div class="sec">Brugere</div>
+      <% if (can('director')) { %><%- nav('/staff', 'Medarbejdere') %><% } %>
+      <%- nav('/logins', 'Kundelogins') %>
+    <% } %>
     <% if (can('director')) { %>
       <div class="sec">Admin</div>
       <%- nav('/billing', 'Fakturering') %>
-      <%- nav('/users', 'Brugere') %>
       <%- nav('/audit', 'Adgangslog') %>
       <%- nav('/settings', 'Indstillinger') %>
     <% } %>
   <% } %>
   <div class="me">
-    <a href="/profile" style="padding:0;display:block"><%= user.name %></a>
+    <a href="/profile" style="padding:0;display:block"><% if (user.initials) { %><span class="ini"><%= user.initials %></span> <% } %><%= user.name %></a>
     <div class="muted small"><%= ROLES[user.role] %><%= user.totp_enabled ? ' · 2FA' : '' %></div>
     <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Log ud</button></form>
   </div>

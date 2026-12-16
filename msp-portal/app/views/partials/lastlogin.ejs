@@ -1,0 +1,1 @@
+<% if (!u.last_login) { %><span class="muted">aldrig</span><% } else { const _d = Math.floor((Date.now() - new Date(u.last_login.replace(' ', 'T') + 'Z')) / 864e5); %><span title="<%= fmtDate(u.last_login) %>"><%= _d < 1 ? 'i dag' : _d === 1 ? 'i går' : _d + ' dage siden' %></span><% } %>

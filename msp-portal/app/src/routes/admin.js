@@ -108,8 +108,8 @@ router.get('/customers/:id', requireRole(...STAFF), (req, res) => {
     grants: db.prepare('SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? ORDER BY g.starts_at DESC LIMIT 20').all(c.id),
     myGrant: lib.activeGrant(req.user, c.id),
     canNet: lib.canAccessNetwork(req.user, c.id),
-    users: db.prepare("SELECT id,name,email,totp_enabled FROM users WHERE customer_id=?").all(c.id),
-    supporters: db.prepare("SELECT id,name FROM users WHERE role='support' AND active=1").all(),
+    users: db.prepare("SELECT id,name,email,totp_enabled,active,locked,deleted_at FROM users WHERE customer_id=?").all(c.id),
+    supporters: db.prepare("SELECT * FROM users WHERE role='support' AND active=1 AND deleted_at IS NULL").all().filter((u) => require('../users').canLogin(u)),
     times: db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=? ORDER BY t.date DESC LIMIT 50').all(c.id),
     materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
@@ -252,17 +252,6 @@ router.post('/customers/:id/materials', requireRole('director', 'support'), (req
   res.redirect(`/customers/${req.params.id}?tab=time`);
 });
 
-// ---------- Kundebrugere ----------
-router.post('/customers/:id/users', requireRole('director', 'sales'), (req, res) => {
-  const pw = req.body.password || crypto.randomBytes(6).toString('base64url');
-  try {
-    db.prepare("INSERT INTO users(email,name,password_hash,role,customer_id) VALUES (?,?,?,'customer',?)")
-      .run(req.body.email.trim().toLowerCase(), req.body.name, bcrypt.hashSync(pw, 10), req.params.id);
-    flash(req, 'ok', `Login oprettet. Midlertidig adgangskode: ${pw}`);
-  } catch { flash(req, 'error', 'E-mailen er allerede i brug.'); }
-  res.redirect(`/customers/${req.params.id}?tab=overview`);
-});
-
 // ---------- Månedsrapport ----------
 router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res) => {
   if (req.user.role === 'customer' && req.user.customer_id !== Number(req.params.id)) return res.status(403).end();
@@ -280,34 +269,53 @@ router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res
 });
 
 // ---------- Brugere, indstillinger, log, henvendelser ----------
-router.get('/users', requireRole('director'), (req, res) => {
-  const users = db.prepare('SELECT u.*, c.name cname FROM users u LEFT JOIN customers c ON c.id=u.customer_id ORDER BY role, name').all();
-  res.render('users', { title: 'Brugere', users, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
-});
-router.post('/users', requireRole('director'), (req, res) => {
-  const b = req.body;
-  const pw = b.password || crypto.randomBytes(6).toString('base64url');
-  if (!lib.ROLES[b.role]) return res.redirect('/users');
-  try {
-    db.prepare('INSERT INTO users(email,name,password_hash,role,customer_id) VALUES (?,?,?,?,?)')
-      .run(b.email.trim().toLowerCase(), b.name, bcrypt.hashSync(pw, 10), b.role, b.role === 'customer' ? b.customer_id : null);
-    audit(req.user.id, 'user.created', null, `${b.email} (${b.role})`, req.ip);
-    flash(req, 'ok', `Bruger oprettet. Adgangskode: ${pw}`);
-  } catch { flash(req, 'error', 'E-mailen er allerede i brug.'); }
-  res.redirect('/users');
-});
-router.post('/users/:id/toggle', requireRole('director'), (req, res) => {
-  if (Number(req.params.id) !== req.user.id) db.prepare('UPDATE users SET active=1-active WHERE id=?').run(req.params.id);
-  audit(req.user.id, 'user.toggled', null, req.params.id, req.ip);
-  res.redirect('/users');
-});
-router.post('/users/:id/reset2fa', requireRole('director'), (req, res) => {
-  db.prepare('UPDATE users SET totp_enabled=0, totp_secret=NULL WHERE id=?').run(req.params.id);
-  audit(req.user.id, 'user.2fa_reset', null, req.params.id, req.ip);
-  res.redirect('/users');
-});
+router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff'));
 
-router.get('/settings', requireRole('director'), (req, res) => res.render('settings', { title: 'Indstillinger', ai: require('../ai'), dinero: require('../billing').dineroConfigured() }));
+router.get('/settings', requireRole('director'), (req, res) => {
+  const C = require('../config');
+  res.render('settings', { title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+    staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
+    logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
+});
+// Integrationer: gem felter (tomme hemmelige felter beholder den gamle værdi)
+function saveInteg(req, g) {
+  const C = require('../config');
+  for (const [key, , type] of g.fields) {
+    const v = req.body[key];
+    if (type === 'bool') C.set(key, v ? '1' : '0');
+    else if (type === 'secret') { if (req.body[key + '_clear']) C.set(key, ''); else if (v) C.set(key, v.trim()); }
+    else C.set(key, (v || '').trim());
+  }
+}
+router.post('/settings/integrations/:k', requireRole('director'), (req, res) => {
+  const C = require('../config'), g = C.INTEG[req.params.k];
+  if (!g) return res.redirect('/settings');
+  saveInteg(req, g);
+  audit(req.user.id, 'settings.integration', null, g.name, req.ip);
+  flash(req, 'ok', `${g.name} er gemt.`);
+  res.redirect(`/settings?edit=${req.params.k}#integ-${req.params.k}`);
+});
+router.post('/settings/integrations/:k/test', requireRole('director'), async (req, res) => {
+  const C = require('../config'), k = req.params.k;
+  if (C.INTEG[k]) saveInteg(req, C.INTEG[k]); // gem det indtastede, før der testes
+  try {
+    if (k === 'unifi') {
+      if (!unifi.isLive()) throw new Error('Der er ingen API-nøgle.');
+      const hosts = await unifi.listHosts();
+      flash(req, 'ok', `Forbindelsen virker. Nøglen kan se ${hosts.length} console${hosts.length === 1 ? '' : 's'}.`);
+    } else if (k === 'hook') {
+      const url = C.cfg('alert_webhook_url'); if (!url) throw new Error('Der er ingen webhook-adresse.');
+      const text = `Testbesked fra ${getSettings().company_name}`;
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, content: text }), signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error(`Modtageren svarede ${r.status}.`);
+      flash(req, 'ok', 'Testbeskeden er sendt.');
+    } else if (k === 'ai') {
+      const answer = await require('../ai').reply([{ role: 'user', content: 'Svar kun med ordet OK.' }], null);
+      flash(req, require('../ai').enabled() ? 'ok' : 'error', `Svar fra AI: ${answer.slice(0, 200)}`);
+    } else throw new Error('Der er ingen test for denne integration.');
+  } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
+  res.redirect(`/settings?edit=${k}#integ-${k}`);
+});
 router.post('/settings', requireRole('director'), (req, res) => {
   const s = getSettings();
   for (const k of Object.keys(s)) if (k in req.body) setSetting(k, req.body[k]);
@@ -317,7 +325,7 @@ router.post('/settings', requireRole('director'), (req, res) => {
 });
 router.post('/settings/sync', requireRole('director'), async (req, res) => {
   try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
-  res.redirect('/settings');
+  res.redirect('/settings?edit=unifi#integ-unifi');
 });
 
 router.get('/audit', requireRole('director'), (req, res) => {

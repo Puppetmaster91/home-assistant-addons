@@ -15,14 +15,27 @@
 <div class="row"><div><label>Standard varighed (timer)</label><input type="number" step="0.5" name="default_access_hours" value="<%= settings.default_access_hours %>"></div><div><label>Max varighed (timer)</label><input type="number" step="0.5" name="max_access_hours" value="<%= settings.max_access_hours %>"></div></div>
 <p><button class="btn">Gem</button></p></form>
 <div>
-<div class="card"><h2>Integrationer</h2>
-<table>
-<tr><td>UniFi Site Manager API</td><td><span class="pill <%= unifiLive ? 'ok' : 'warn' %>"><%= unifiLive ? 'forbundet' : 'demo-data' %></span></td></tr>
-<tr><td>AI-support (Claude, <%= ai.MODEL %>)</td><td><span class="pill <%= ai.enabled() ? 'ok' : 'warn' %>"><%= ai.enabled() ? 'aktiv' : 'demo-svar' %></span></td></tr>
-<tr><td>Dinero API</td><td><span class="pill <%= dinero ? 'ok' : 'warn' %>"><%= dinero ? 'konfigureret' : 'CSV-eksport' %></span></td></tr>
-<tr><td>Omada Open API</td><td><span class="pill">ikke bygget endnu</span></td></tr>
-</table>
-<p class="small muted">Nøgler sættes i <code>.env</code>-filen (se README) og kræver genstart.</p>
-<form method="post" action="/settings/sync"><%- include('partials/csrf') %><button class="btn sec">Synkronisér enheder nu</button></form></div>
+<div class="card integ"><h2>Integrationer</h2>
+<% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_client_id') ? ['warn','gemt, ikke bygget'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'] }; %>
+<% for (const [k, g] of Object.entries(C.INTEG)) { %>
+<details id="integ-<%= k %>"<%= open === k ? ' open' : '' %>><summary><span><strong><%= g.name %></strong> <span class="pill <%= st[k][0] %>"><%= st[k][1] %></span></span><span class="edit">Ret</span></summary>
+<form method="post" action="/settings/integrations/<%= k %>"><%- include('partials/csrf') %>
+<p class="small muted"><%= g.help %></p>
+<% for (const [key, label, type, env, def] of g.fields) { const src = C.source(key), v = C.cfg(key); %>
+  <% if (type === 'bool') { %><label><input type="checkbox" name="<%= key %>" style="width:auto" <%= v !== '0' ? 'checked' : '' %>> <%= label %></label>
+  <% } else if (type === 'secret') { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="password" autocomplete="off" placeholder="<%= v ? C.mask(v) + ', indsæt ny for at skifte' : 'Ikke sat' %>">
+    <% if (src === 'portal') { %><label class="small"><input type="checkbox" name="<%= key %>_clear" style="width:auto"> Fjern den gemte værdi</label><% } %>
+  <% } else { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="<%= type %>" value="<%= src === 'portal' ? v : '' %>" placeholder="<%= src === 'portal' ? '' : v %>" autocomplete="off"><% } %>
+<% } %>
+<p class="row"><button class="btn shrink">Gem</button>
+<% if (['unifi','hook','ai'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %></p>
+</form></details>
+<% } %>
+<p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
+<div class="card"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>
+</div>
 </div></div>
 <%- include('partials/footer') %>
