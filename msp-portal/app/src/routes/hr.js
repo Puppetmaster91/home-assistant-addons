@@ -69,8 +69,15 @@ router.get('/leave', ANY, (req, res) => {
     .map((r) => ({ ...r, days: H.leaveDays(me, r.from_date, r.to_date, r.half) }));
   const pending = db.prepare("SELECT l.*, u.name, u.initials FROM leave_requests l JOIN users u ON u.id=l.user_id WHERE l.status='pending' ORDER BY l.from_date").all()
     .filter((r) => H.canDecide(req.user, r, c)).map((r) => ({ ...r, days: H.leaveDays(c.byId.get(r.user_id) || r, r.from_date, r.to_date, r.half), vac: c.byId.get(r.user_id) ? H.vacation(c.byId.get(r.user_id)) : null }));
+  const members = H.deptMembers(c);
+  for (const r of pending) r.cf = H.conflicts(r, c, members);
   const transfers = db.prepare("SELECT t.*, u.name, u.initials FROM vacation_transfers t JOIN users u ON u.id=t.user_id WHERE t.status='pending' ORDER BY t.created_at").all()
     .filter((r) => H.canDecide(req.user, r, c));
+  // Alle de medarbejdere, jeg godkender for, med deres ønsker
+  const staff = c.users.filter((x) => (x.id !== me.id || pending.some((r) => r.user_id === me.id)) && H.canDecide(req.user, { user_id: x.id }, c)).map((x) => ({ ...x, dept: c.dById.get(x.department_id)?.name || null,
+    reqs: pending.filter((r) => r.user_id === x.id),
+    next: db.prepare("SELECT * FROM leave_requests WHERE user_id=? AND status='approved' AND to_date>=? ORDER BY from_date LIMIT 3").all(x.id, U.today()),
+    vac: H.vacation(x) })).sort((a, b) => b.reqs.length - a.reqs.length || (a.dept || '~').localeCompare(b.dept || '~', 'da') || a.name.localeCompare(b.name, 'da'));
   const myTransfers = db.prepare('SELECT t.*, x.name decider FROM vacation_transfers t LEFT JOIN users x ON x.id=t.decided_by WHERE t.user_id=? ORDER BY t.created_at DESC LIMIT 10').all(me.id);
   const t = U.today(), until = H.addDays(t, 60);
   const team = scope === null || scope.length ? db.prepare("SELECT l.*, u.name, u.initials, u.department_id FROM leave_requests l JOIN users u ON u.id=l.user_id WHERE l.status IN ('approved','pending') AND l.to_date>=? AND l.from_date<=? ORDER BY l.from_date").all(t, until)
@@ -78,9 +85,10 @@ router.get('/leave', ANY, (req, res) => {
   // Lille kalender: hvem er væk de næste 4 uger
   const days = []; for (let i = 0; i < 28; i++) days.push(H.addDays(H.monday(t), i));
   const people = [...new Set(team.map((r) => r.user_id))].map((id) => ({ id, name: team.find((r) => r.user_id === id).name, initials: team.find((r) => r.user_id === id).initials }));
+  const empty = H.emptyDepts(c, days[0], days[days.length - 1], scope);
   const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
   if (!(scope === null || scope.length) && !pending.length && !transfers.length) return res.redirect('/calendar#ferie');
-  res.render('leave', { title: 'Teamets fravær', mine, pending, transfers, myTransfers, hols, me, team, days, people, vac: H.vacation(me), H, today: t, approver: c.byId.get(H.approverFor(me.id, c)), oversee: scope === null || scope.length > 0 });
+  res.render('leave', { title: 'Teamets fravær', staff, empty, mine, pending, transfers, myTransfers, hols, me, team, days, people, vac: H.vacation(me), H, today: t, approver: c.byId.get(H.approverFor(me.id, c)), oversee: scope === null || scope.length > 0 });
 });
 
 router.post('/leave', ANY, (req, res, next) => {
@@ -116,17 +124,32 @@ router.post('/leave', ANY, (req, res, next) => {
   res.redirect(String(b.back || '').startsWith('/calendar') ? b.back : '/calendar#l' + id);
 });
 
+function decideLeave(req, r, ok, note) {
+  db.prepare("UPDATE leave_requests SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=?").run(ok ? 'approved' : 'rejected', req.user.id, (note || '').slice(0, 500) || null, r.id);
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(r.user_id);
+  U.log(req.user.id, u, ok ? 'leave.approved' : 'leave.rejected', `${H.LEAVE[r.type]} ${r.from_date}–${r.to_date}`, req.ip);
+  H.notify(u.email, `${H.LEAVE[r.type]} ${r.from_date}${r.to_date !== r.from_date ? ' til ' + r.to_date : ''} er ${ok ? 'godkendt' : 'afvist'}`,
+    `${req.user.name} har ${ok ? 'godkendt' : 'afvist'} din anmodning om ${H.LEAVE[r.type].toLowerCase()} fra ${r.from_date} til ${r.to_date}.${note ? '\n\n' + note : ''}\n\n{url}/calendar`);
+  return u;
+}
 router.post('/leave/:id/decide', ANY, (req, res) => {
   const c = H.ctx(), r = db.prepare('SELECT * FROM leave_requests WHERE id=?').get(req.params.id);
   if (!r || r.status !== 'pending') return res.redirect('/leave');
   if (!H.canDecide(req.user, r, c)) return deny(res, 'Kun nærmeste leder eller direktøren kan godkende.');
   const ok = req.body.decision === 'approve';
-  db.prepare("UPDATE leave_requests SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=?").run(ok ? 'approved' : 'rejected', req.user.id, (req.body.note || '').slice(0, 500) || null, r.id);
-  const u = db.prepare('SELECT * FROM users WHERE id=?').get(r.user_id);
-  U.log(req.user.id, u, ok ? 'leave.approved' : 'leave.rejected', `${H.LEAVE[r.type]} ${r.from_date}–${r.to_date}`, req.ip);
-  H.notify(u.email, `${H.LEAVE[r.type]} ${r.from_date}${r.to_date !== r.from_date ? ' til ' + r.to_date : ''} er ${ok ? 'godkendt' : 'afvist'}`,
-    `${req.user.name} har ${ok ? 'godkendt' : 'afvist'} din anmodning om ${H.LEAVE[r.type].toLowerCase()} fra ${r.from_date} til ${r.to_date}.${req.body.note ? '\n\n' + req.body.note : ''}\n\n{url}/leave`);
+  const u = decideLeave(req, r, ok, req.body.note);
   flash(req, 'ok', `${u.name}s ${H.LEAVE[r.type].toLowerCase()} er ${ok ? 'godkendt' : 'afvist'}.`);
+  res.redirect('/leave');
+});
+// Godkend flere på én gang fra listen
+router.post('/leave/decide-many', ANY, (req, res) => {
+  const c = H.ctx(), ids = [].concat(req.body.ids || []).map(Number).filter(Boolean).slice(0, 200), ok = req.body.decision !== 'reject';
+  let n = 0;
+  for (const id of ids) {
+    const r = db.prepare("SELECT * FROM leave_requests WHERE id=? AND status='pending'").get(id);
+    if (r && H.canDecide(req.user, r, c)) { decideLeave(req, r, ok, ''); n++; }
+  }
+  flash(req, n ? 'ok' : 'error', n ? `${n} ${n === 1 ? 'anmodning er' : 'anmodninger er'} ${ok ? 'godkendt' : 'afvist'}.` : 'Vælg mindst én anmodning.');
   res.redirect('/leave');
 });
 router.get('/leave/calc', ANY, (req, res) => {

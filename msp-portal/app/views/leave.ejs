@@ -3,15 +3,34 @@
 <a class="btn sec" href="/calendar#ferie">Min kalender</a></div>
 <% if (!pending.length && !transfers.length && !(oversee && team.length)) { %><div class="card"><p class="muted">Ingen anmodninger til godkendelse og intet kommende fravær i dit team.</p></div><% } %>
 
-<% if (pending.length || transfers.length) { %>
-<div class="card"><h2>Til godkendelse (<%= pending.length + transfers.length %>)</h2><table>
-<tr><th>Medarbejder</th><th>Type</th><th>Periode</th><th>Arbejdsdage</th><th>Tilbage efter</th><th></th></tr>
-<% pending.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
-<td><%= H.LEAVE[r.type] %></td><td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %><%= r.half ? ' (½)' : '' %></td><td><%= H.h1(r.days) %></td>
-<td class="small"><%= r.vac && ['ferie','feriefri'].includes(r.type) ? (r.type === 'ferie' ? r.vac.boxes.filter(b => b.state !== 'future').map(b => b.label + ': ' + H.h1(b.left)) : r.vac.extra.map(p => 'feriefri ' + p.label + ': ' + H.h1(p.left))).join(' · ') : '' %><% if (r.vac && Object.values(r.vac.B).some(b => b.forskud) && r.type === 'ferie') { %><div style="color:var(--bad)">går i forskud</div><% } %></td>
-<td class="right nowrap"><form class="inline" method="post" action="/leave/<%= r.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
+<% if (staff.length) { const nConf = pending.filter(r => r.cf && r.cf.empty.length).length; %>
+<form class="card" id="approve" method="post" action="/leave/decide-many"><%- include('partials/csrf') %>
+<div class="tbar"><h2>Dine medarbejdere og deres ønsker<%= pending.length ? ' (' + pending.length + ' til godkendelse)' : '' %></h2>
+<% if (pending.length) { %><div class="acts"><button class="btn ok" name="decision" value="approve">Godkend valgte</button><button class="btn sec" name="decision" value="reject" onclick="return confirm('Afvis de valgte anmodninger?')">Afvis valgte</button></div><% } %></div>
+<% if (nConf) { %><div class="flash error small"><%= nConf %> <%= nConf === 1 ? 'anmodning' : 'anmodninger' %> vil efterlade en afdeling helt tom. De er ikke valgt på forhånd.</div><% } %>
+<table><tr><th style="width:1.5rem"><% if (pending.length) { %><input type="checkbox" aria-label="Vælg alle" style="width:auto" onclick="document.querySelectorAll('#approve [name=ids]').forEach(x => x.checked = this.checked)"><% } %></th><th>Medarbejder</th><th>Ønske</th><th>Periode</th><th>Dage</th><th>Bemanding</th><th></th></tr>
+<% staff.forEach(x => { const left = x.vac.boxes.filter(b => b.state !== 'future').map(b => b.label + ': ' + H.h1(b.left)).join(' · '); %>
+<% if (!x.reqs.length) { %><tr class="muted"><td></td><td><span class="ini"><%= x.initials || '' %></span> <%= x.name %><div class="small"><%= x.dept || 'Ingen afdeling' %></div></td>
+<td colspan="5" class="small">Ingen ventende ønsker<% if (x.next.length) { %> · godkendt: <%= x.next.map(r => H.LEAVE[r.type].toLowerCase() + ' ' + H.fmtDay(r.from_date) + (r.to_date !== r.from_date ? '–' + H.fmtDay(r.to_date) : '')).join(', ') %><% } %> · feriedage tilbage <%= left %></td></tr>
+<% } %>
+<% x.reqs.forEach((r, i) => { const bad = r.cf && r.cf.empty.length; %><tr id="l<%= r.id %>"<%- bad ? ' style="background:#fef2f2"' : r.cf ? ' style="background:#fffbeb"' : '' %>>
+<td><input type="checkbox" name="ids" value="<%= r.id %>" style="width:auto" aria-label="Vælg <%= x.name %> <%= H.fmtDay(r.from_date) %>" <%= bad ? '' : 'checked' %>></td>
+<td><% if (i === 0) { %><span class="ini"><%= x.initials || '' %></span> <strong><%= x.name %></strong><div class="small muted"><%= x.dept || 'Ingen afdeling' %> · tilbage <%= left %></div><% } %></td>
+<td><%= H.LEAVE[r.type] %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
+<td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %><%= r.half ? ' (½)' : '' %> <span class="small muted"><%= r.from_date.slice(0, 4) %></span></td><td><%= H.h1(r.days) %><% if (r.vac && Object.values(r.vac.B).some(b => b.forskud) && r.type === 'ferie') { %><div class="small" style="color:var(--bad)">i forskud</div><% } %></td>
+<td class="small"><% if (!r.cf) { %><span class="pill ok">ok</span><% } else { %><% if (r.cf.empty.length) { %><span class="pill bad">Tom afdeling</span> <%= r.cf.dept %> står uden nogen <%= r.cf.emptyTxt %><% } %><% if (r.cf.risk.length) { %><div><span class="pill warn">Risiko</span> tom <%= r.cf.riskTxt %>, hvis <%= r.cf.who.join(' og ') || 'de andre ønsker' %> også godkendes</div><% } %><% } %></td>
+<td class="right nowrap"><button class="btn sm ok" formaction="/leave/<%= r.id %>/decide" name="decision" value="approve">Godkend</button> <button class="btn sm bad" formaction="/leave/<%= r.id %>/decide" name="decision" value="reject">Afvis</button></td></tr><% }) %>
+<% }) %></table>
+<p class="small muted">Bemanding tjekkes kun for afdelinger med mere end én medarbejder. Rød: afdelingen står helt tom på grund af godkendt fravær. Gul: den bliver tom, hvis flere ventende ønsker godkendes.</p></form>
+<% } %>
+
+<% if (transfers.length || (!staff.length && pending.length)) { %>
+<div class="card"><h2>Til godkendelse</h2><table>
+<tr><th>Medarbejder</th><th>Type</th><th>Periode</th><th>Dage</th><th></th></tr>
+<% if (!staff.length) pending.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong></td><td><%= H.LEAVE[r.type] %></td><td class="nowrap"><%= H.fmtDay(r.from_date) %><%= r.to_date !== r.from_date ? ' – ' + H.fmtDay(r.to_date) : '' %></td><td><%= H.h1(r.days) %></td>
+<td class="right nowrap"><form class="inline" method="post" action="/leave/<%= r.id %>/decide"><%- include('partials/csrf') %><button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
 <% transfers.forEach(r => { %><tr><td><span class="ini"><%= r.initials %></span> <strong><%= r.name %></strong><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>
-<td>Flyt ferie</td><td class="nowrap"><%= H.fy(r.from_year).label %> → <%= H.fy(r.from_year + 1).label %></td><td><%= H.h1(r.days) %></td><td></td>
+<td>Flyt ferie</td><td class="nowrap"><%= H.fy(r.from_year).label %> → <%= H.fy(r.from_year + 1).label %></td><td><%= H.h1(r.days) %></td>
 <td class="right nowrap"><form class="inline" method="post" action="/leave/transfer/<%= r.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %>
 </table></div><% } %>
 
@@ -20,7 +39,8 @@
 <tr><th></th><% days.forEach(d => { %><th class="<%= d === today ? 'now' : '' %>" title="<%= H.fmtDay(d) %>"><%= H.WD[H.dow(d)][0] %><br><%= Number(d.slice(8)) %></th><% }) %></tr>
 <% people.forEach(p => { %><tr><td class="n"><span class="ini"><%= p.initials || '' %></span> <%= p.name %></td>
 <% days.forEach(d => { const r = team.find(x => x.user_id === p.id && x.from_date <= d && x.to_date >= d); const we = [0, 6].includes(H.dow(d)); %><td class="d <%= we ? 'we' : '' %> <%= H.holiday(d) ? 'hol' : '' %> <%= r && !we ? 'l-' + r.status : '' %>" title="<%= H.fmtDay(d) %><%= r ? ': ' + H.LEAVE[r.type] + (r.status === 'pending' ? ' (afventer)' : '') : '' %><%= H.holiday(d) ? ': ' + H.holiday(d) : '' %>"></td><% }) %></tr><% }) %>
-</table></div><p class="small muted">Fyldt blå: godkendt. Stribet: afventer godkendelse. Grå: weekend og helligdage.</p></div>
+<% if (Object.keys(empty).length) { %><tr><td class="n small" style="color:var(--bad)">Tom afdeling</td><% days.forEach(d => { const e = empty[d]; %><td class="d" style="<%= e ? 'background:' + (e.some(x => !x.pending) ? '#ef4444' : '#fbbf24') : '' %>" title="<%= H.fmtDay(d) %><%= e ? ': ' + e.map(x => x.dept + (x.pending ? ' (hvis ventende godkendes)' : '')).join(', ') + ' uden nogen' : '' %>"></td><% }) %></tr><% } %>
+</table></div><p class="small muted">Fyldt blå: godkendt. Stribet: afventer godkendelse. Grå: weekend og helligdage. Rød i nederste række: en afdeling står uden nogen. Gul: den bliver tom, hvis ventende ønsker godkendes.</p></div>
 <% } %>
 
 <% if (oversee && team.length) { %>

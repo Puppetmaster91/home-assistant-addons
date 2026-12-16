@@ -256,6 +256,51 @@ function canDecide(me, r, c = ctx()) {
   return is(me, 'director') || c.managerOf(r.user_id) === me.id;
 }
 
+// ---------- Bemanding: bliver afdelingen tom? ----------
+// Gælder kun afdelinger med mere end én medarbejder. Fravær af alle typer tæller.
+function deptMembers(c) {
+  const m = new Map();
+  for (const u of c.users) if (u.department_id && c.dById.has(u.department_id)) { if (!m.has(u.department_id)) m.set(u.department_id, []); m.get(u.department_id).push(u); }
+  return m;
+}
+function absences(uids, from, to) {
+  if (!uids.length) return [];
+  return db.prepare(`SELECT l.*, u.name FROM leave_requests l JOIN users u ON u.id=l.user_id WHERE l.status IN ('approved','pending') AND l.from_date<=? AND l.to_date>=? AND l.user_id IN (${uids.map(() => '?').join(',')})`).all(to, from, ...uids);
+}
+const ranges = (dates) => { const out = []; for (const d of dates) { const l = out[out.length - 1]; if (l && addDays(l[1], 1) === d) l[1] = d; else if (l && (() => { for (let x = addDays(l[1], 1); x < d; x = addDays(x, 1)) if (![0, 6].includes(dow(x)) && !holiday(x)) return false; return true; })()) l[1] = d; else out.push([d, d]); } return out; };
+const fmtRanges = (dates) => ranges(dates).map(([a, b]) => (a === b ? fmtDay(a) : `${fmtDay(a)}–${fmtDay(b)}`)).join(', ');
+// For én anmodning: hvilke dage står afdelingen tom, hvis den godkendes?
+// empty: alle andre er væk med godkendt fravær (eller arbejder ikke). risk: tom, hvis også de ventende godkendes.
+function conflicts(r, c = ctx(), members = deptMembers(c)) {
+  const u = c.byId.get(r.user_id); if (!u || !u.department_id) return null;
+  const M = members.get(u.department_id) || []; if (M.length < 2) return null;
+  const others = M.filter((x) => x.id !== u.id), abs = absences(others.map((x) => x.id), r.from_date, r.to_date).filter((a) => a.id !== r.id);
+  const empty = [], risk = [], who = new Set();
+  for (let d = r.from_date; d <= r.to_date; d = addDays(d, 1)) {
+    if (!normMinutes(u, d)) continue;
+    const working = others.filter((x) => normMinutes(x, d));
+    const on = (x, st) => abs.some((a) => a.user_id === x.id && a.from_date <= d && a.to_date >= d && st.includes(a.status));
+    if (working.every((x) => on(x, ['approved']))) empty.push(d);
+    else if (working.every((x) => on(x, ['approved', 'pending']))) { risk.push(d); working.filter((x) => on(x, ['pending']) && !on(x, ['approved'])).forEach((x) => who.add(x.name)); }
+  }
+  if (!empty.length && !risk.length) return null;
+  return { dept: c.dById.get(u.department_id).name, empty, risk, emptyTxt: fmtRanges(empty), riskTxt: fmtRanges(risk), who: [...who] };
+}
+// Dage i et interval, hvor en afdeling står uden nogen (godkendt eller ventende fravær)
+function emptyDepts(c, from, to, scopeIds = null) {
+  const members = deptMembers(c), out = {};
+  for (const [did, M] of members) {
+    if (M.length < 2 || (scopeIds && !M.some((x) => scopeIds.includes(x.id)))) continue;
+    const abs = absences(M.map((x) => x.id), from, to);
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const working = M.filter((x) => normMinutes(x, d)); if (!working.length) continue;
+      const st = working.map((x) => abs.filter((a) => a.user_id === x.id && a.from_date <= d && a.to_date >= d).map((a) => a.status));
+      if (st.every((s) => s.length)) (out[d] ||= []).push({ dept: c.dById.get(did).name, pending: st.some((s) => !s.includes('approved')) });
+    }
+  }
+  return out;
+}
+
 // ---------- Ugeseddel ----------
 function week(u, anyDay) {
   const mon = monday(anyDay), sun = addDays(mon, 6), t = U.today();
@@ -429,6 +474,6 @@ const ST = { ok: ['ok', 'Udfyldt'], missing: ['bad', 'Mangler'], short: ['warn',
 
 module.exports = {
   hm, h1, ST, LEAVE, AUTO_LEAVE, LEAVE_STATUS, ICATS, INTERNAL, WD, holiday, holidays, addDays, monday, dow, weekNo, validDate, fmtDay, monthLabel, lastMonths, nowLocal,
-  dayNorm, ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, extraFor, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
+  dayNorm, ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, extraFor, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide, conflicts, emptyDepts, deptMembers,
   week, weekEntries, onCallNow, trend, customerStats, customerDetail, employeeStats, notify, seedDemo,
 };

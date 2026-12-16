@@ -1,3 +1,10 @@
+## 0.18.0
+- Teamets fravær viser nu en liste over alle de medarbejdere, du godkender for, med deres ferieønsker, afdeling og resterende feriedage. Medarbejdere uden ønsker står nederst med deres godkendte ferie.
+- Godkend eller afvis ønsker ét ad gangen, eller vælg flere og klik Godkend valgte.
+- Bemanding: hvert ønske tjekkes mod resten af afdelingen. Rød "Tom afdeling" betyder, at afdelingen står uden nogen de dage, hvis ønsket godkendes. Gul "Risiko" betyder, at den bliver tom, hvis andre ventende ønsker også godkendes. Ønsker, der tømmer en afdeling, er ikke valgt på forhånd.
+- Tjekket gælder kun afdelinger med mere end én medarbejder, og det tager højde for arbejdsdage, helligdage og alle typer fravær.
+- Oversigten "Hvem er væk de næste 4 uger" har fået en række, der viser dage, hvor en afdeling står tom.
+
 ## 0.17.0
 - Månedsrapporten kan hentes som en rigtig PDF (knappen Hent PDF), både af jer og af kunden i portalen. PDF'en viser oppetid samlet og pr. enhed, hændelser, sager med SLA og det, der snart udløber (garanti, licenser og aftaler).
 - Send rapporten til kunden med ét klik fra rapporten.
