@@ -22,6 +22,7 @@ COPY app/package.json ./
 COPY app/src ./src
 COPY app/views ./views
 COPY app/public ./public
+COPY app/probe ./probe
 COPY ha-start.js ./
 ENV NODE_ENV=production DATA_DIR=/data PORT=8742 TZ=Europe/Copenhagen
 EXPOSE 8742
