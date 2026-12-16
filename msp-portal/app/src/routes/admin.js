@@ -473,7 +473,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { extState: require('../extalerts').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -520,6 +520,10 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       let msg = `SMTP virker. Der er sendt en testmail til ${req.user.email}.`;
       if (C.cfg('imap_host')) { const st = await mail.testImap(); msg += ` IMAP virker: ${st.unseen ?? '?'} ulæste af ${st.messages ?? '?'} i indbakken.`; }
       flash(req, 'ok', msg);
+    } else if (k === 'zabbix' || k === 'orion') {
+      const st = await require('../extalerts').sync(k);
+      if (!st.ok) throw new Error(st.error);
+      flash(req, 'ok', `Forbindelsen virker. ${st.active} ${st.active === 1 ? 'aktivt problem' : 'aktive problemer'}, ${st.mapped} på kunder${st.created ? `, ${st.created} ${st.created === 1 ? 'ny alarm' : 'nye alarmer'}` : ''}${st.unmapped.length ? `. Uden kunde: ${st.unmapped.slice(0, 10).join(', ')}` : ''}.${C.cfg(k + '_enabled') !== '1' ? ' Slå hentningen til, så det sker automatisk.' : ''}`);
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);

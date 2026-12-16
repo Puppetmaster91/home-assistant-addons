@@ -1,3 +1,9 @@
+## 0.21.0
+- Zabbix: aktive problemer hentes via API'et (API-token, Zabbix 6.4 eller nyere, ældre værtsgrupper understøttes også) og bliver til alarmer og incidents på den rigtige kunde. Når Zabbix løser problemet, løses alarmen, og der skrives på sagen.
+- SolarWinds Orion: aktive alarmer hentes via SWIS REST API (port 17774) på samme måde.
+- Kunden findes automatisk: i Zabbix ud fra tagget customer eller kunde, ud fra værtsgruppen eller værtens navn. I Orion ud fra en custom property på noden (standard Customer) eller nodens navn. Det skal matche kundens navn eller forkortelse, eller du kan skrive en liste, fx "Kunder/Bager = BHA".
+- Vælg mindste alvor, og hvor ofte der hentes. Test forbindelsen viser, hvor mange problemer der er, og hvilke der ikke kunne kobles til en kunde.
+
 ## 0.20.0
 - Overvågning: under hver kunde (fanen Overvågning) kan du oprette checks, og menuen Overvågning samler problemer og prober på tværs af kunder.
   - Checktyper: ping, TCP-port, HTTP(S) og API (statuskode, skal/må ikke indeholde, regex-webscrape med tal, JSON-sti, headere og body samt SSL-certifikatets udløb), DNS og SNMP v1, v2c og v3 (hent én værdi, gennemløb en tabel med sum, gennemsnit, min, maks eller antal, og procent af to OID'er).
