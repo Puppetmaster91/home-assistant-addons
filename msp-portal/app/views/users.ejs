@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<h1>Brugere</h1>
+<div class="card"><table><tr><th>Navn</th><th>E-mail</th><th>Rolle</th><th>2FA</th><th>Status</th><th></th></tr>
+<% users.forEach(u => { %><tr><td><%= u.name %></td><td class="small"><%= u.email %></td><td><%= ROLES[u.role] %><%= u.cname ? ' · ' + u.cname : '' %></td>
+<td><%= u.totp_enabled ? '✔' : '–' %></td><td><span class="pill <%= u.active ? 'ok' : 'bad' %>"><%= u.active ? 'aktiv' : 'spærret' %></span></td>
+<td class="right nowrap"><% if (u.id !== user.id) { %><form class="inline" method="post" action="/users/<%= u.id %>/toggle"><%- include('partials/csrf') %><button class="btn sm sec"><%= u.active ? 'Spær' : 'Aktivér' %></button></form><% } %>
+<% if (u.totp_enabled) { %><form class="inline" method="post" action="/users/<%= u.id %>/reset2fa"><%- include('partials/csrf') %><button class="btn sm sec">Nulstil 2FA</button></form><% } %></td></tr><% }) %></table></div>
+<form class="card" method="post" action="/users" style="max-width:760px"><%- include('partials/csrf') %><h2>Ny bruger</h2>
+<div class="row"><div><label>Navn</label><input name="name" required></div><div><label>E-mail</label><input type="email" name="email" required></div></div>
+<div class="row"><div><label>Rolle</label><select name="role" onchange="cust.hidden=this.value!=='customer'"><% for (const [k,v] of Object.entries(ROLES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+<div id="cust" hidden><label>Kunde</label><select name="customer_id"><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
+<div><label>Adgangskode (tom = generér)</label><input name="password"></div></div>
+<p><button class="btn">Opret</button></p></form>
+<%- include('partials/footer') %>

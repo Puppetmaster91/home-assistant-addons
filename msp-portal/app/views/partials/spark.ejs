@@ -1,0 +1,3 @@
+<div class="spark" title="Oppetid pr. dag, seneste 30 dage">
+<% daily.forEach(d => { %><span class="<%= d.pct < 97 ? 'b' : d.pct < 99.5 ? 'w' : '' %>" style="height:<%= Math.max(5, (d.pct - 80) * 5) %>%" title="<%= d.day %>: <%= d.pct.toFixed(2) %>%"></span><% }) %>
+</div>

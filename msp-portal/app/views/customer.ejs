@@ -1,0 +1,143 @@
+<%- include('partials/header') %>
+<div class="head">
+  <div><h1><%= c.name %></h1>
+  <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
+  <div>
+    <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a>
+    <% } else if (can('support')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
+    <% if (can('director','sales')) { %><a class="btn sec" href="/customers/<%= c.id %>/edit">Rediger</a><% } %>
+    <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a>
+  </div>
+</div>
+<% if (myGrant) { %><div class="flash ok">Du har adgang til netværket indtil <strong><%= fmtDate(myGrant.expires_at) %></strong>.
+  <form class="inline" method="post" action="/access/<%= myGrant.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Afslut nu</button></form></div><% } %>
+
+<% const tabs = { overview: 'Overblik', devices: 'Enheder (' + devices.length + ')', warranty: 'Garanti & service', docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' };
+   if (can('director','support')) tabs.time = 'Tid & materialer'; %>
+<nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
+
+<% if (tab === 'overview') { %>
+<div class="grid g4">
+  <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= st.online %>/<%= st.total %></div><div class="l">Enheder online</div></div>
+  <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage</div></div>
+  <div class="card stat"><div class="n"><%= up7 != null ? up7.toFixed(2) : '–' %> %</div><div class="l">Oppetid 7 dage</div></div>
+  <div class="card stat"><div class="n"><%= tickets.filter(t => t.status !== 'resolved').length %></div><div class="l">Åbne sager</div></div>
+</div>
+<div class="grid g2">
+<div class="card"><h2>Oppetid, seneste 30 dage</h2><%- include('partials/spark', { daily }) %>
+<h3>Alarmer</h3><table><% alerts.slice(0,6).forEach(a => { %><tr><td class="small"><%= fmtDate(a.created_at) %></td><td class="small"><%= a.message %></td><td><span class="pill <%= a.resolved_at ? 'ok' : 'bad' %>"><%= a.resolved_at ? 'løst' : 'aktiv' %></span></td></tr><% }) %>
+<% if (!alerts.length) { %><tr><td class="muted">Ingen alarmer.</td></tr><% } %></table></div>
+<div class="card"><h2>Kontakt</h2>
+<p><%= c.contact_name || '–' %><br><% if (c.email) { %><a href="mailto:<%= c.email %>"><%= c.email %></a><br><% } %><%= c.phone || '' %><br><span class="muted small">CVR <%= c.cvr || '–' %></span></p>
+<% if (can('director')) { %><p class="small">Pris: <strong><%= c.package === 'drift' ? kr(price) + ' / md.' : c.package === 'tm' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
+<% if (c.notes) { %><h3>Noter</h3><p class="small" style="white-space:pre-wrap"><%= c.notes %></p><% } %>
+<h3>Portal-logins</h3>
+<% users.forEach(u => { %><div class="small"><%= u.name %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %></div><% }) %>
+<% if (!users.length) { %><p class="small muted">Kunden har intet login endnu.</p><% } %>
+<% if (can('director','sales')) { %><details><summary class="small">+ Opret kunde-login</summary>
+<form method="post" action="/customers/<%= c.id %>/users"><%- include('partials/csrf') %><div class="row"><input name="name" placeholder="Navn" required><input type="email" name="email" placeholder="E-mail" required><button class="btn sm shrink">Opret</button></div><p class="small muted">Der laves en midlertidig adgangskode, som vises efter oprettelse.</p></form></details><% } %>
+</div></div>
+<% } %>
+
+<% if (tab === 'devices') { %>
+<div class="card">
+<% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
+<table><tr><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
+<% devices.forEach(d => { %><tr>
+<td><strong><%= d.name %></strong></td><td><%= d.model %></td><td class="small"><%= d.type %></td>
+<td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
+<td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
+<td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
+<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td></tr><% }) %>
+</table></div>
+<% } %>
+
+<% if (tab === 'warranty') { %>
+<div class="card"><%- include('partials/warranty', { products, editable: can('director','support') }) %></div>
+<% if (can('director','support','sales')) { %>
+<details class="card"><summary>+ Tilføj produkt</summary>
+<form method="post" action="/customers/<%= c.id %>/products"><%- include('partials/csrf') %>
+<div class="row"><div><label>Navn *</label><input name="name" required placeholder="fx Access point stue"></div><div><label>Leverandør</label><input name="vendor" list="vendors" placeholder="Ubiquiti"></div><div><label>Model</label><input name="model"></div><div><label>Serienr.</label><input name="serial"></div></div>
+<datalist id="vendors"><option>Ubiquiti</option><option>TP-Link</option><option>Cisco</option><option>Fortinet</option><option>HPE Aruba</option></datalist>
+<div class="row"><div><label>Købsdato *</label><input type="date" name="purchase_date" required></div><div><label>Garanti (mdr.)</label><input type="number" name="warranty_months" value="24"></div><div><label>Pris</label><input type="number" step="0.01" name="price"></div></div>
+<label><input type="checkbox" name="has_service" style="width:auto" onchange="svc.hidden=!this.checked"> Har serviceaftale (fx TP-Link, Cisco SmartNet – Ubiquiti tilbyder ikke service)</label>
+<div class="row" id="svc" hidden><div><label>Udbyder</label><input name="service_provider"></div><div><label>Niveau</label><input name="service_level" placeholder="Next Business Day"></div><div><label>Udløber</label><input type="date" name="service_end"></div></div>
+<p><button class="btn">Tilføj</button></p></form></details>
+<% } %>
+<% } %>
+
+<% if (tab === 'docs') { %>
+<div class="card"><table><tr><th>Dokument</th><th>Kategori</th><th>Uploadet</th><th></th></tr>
+<% docs.forEach(d => { %><tr><td><a href="/docs/<%= d.id %>"><strong><%= d.title %></strong></a><div class="small muted"><%= d.original_name %> · <%= (d.size/1024).toFixed(0) %> KB</div></td>
+<td class="small"><%= d.category %></td><td class="small"><%= fmtDate(d.created_at) %><div class="muted"><%= d.uname || '' %></div></td>
+<td class="right nowrap"><% if (d.preview_name) { %><a class="btn sm sec" href="/docs/<%= d.id %>">Vis</a><% } %> <a class="btn sm sec" href="/docs/<%= d.id %>/download">Download</a>
+<% if (can('director','support')) { %><form class="inline" method="post" action="/docs/<%= d.id %>/delete" onsubmit="return confirm('Slet dokument?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form><% } %></td></tr><% }) %>
+<% if (!docs.length) { %><tr><td class="muted" colspan="4">Ingen dokumenter endnu.</td></tr><% } %></table></div>
+<% if (can('director','support')) { %>
+<form class="card" method="post" action="/customers/<%= c.id %>/docs?_csrf=<%= csrf %>" enctype="multipart/form-data"><h2>Upload</h2>
+<div class="row"><div><label>Titel</label><input name="title" placeholder="fx Netværkstegning 2026"></div><div><label>Kategori</label><select name="category"><option>Netværkstegning</option><option>Dokumentation</option><option>IP-plan</option><option>Kontrakt</option><option>Andet</option></select></div></div>
+<div class="row"><div><label>Fil (Visio .vsdx/.vsd, PDF, billede, m.m.)</label><input type="file" name="file" required></div>
+<div><label>Valgfri forhåndsvisning (PDF/PNG/SVG eksporteret fra Visio)</label><input type="file" name="preview" accept=".pdf,.png,.jpg,.jpeg,.svg,.webp"></div></div>
+<p class="small muted">Visio-filer konverteres automatisk til PDF-visning, hvis LibreOffice er installeret på serveren. Ellers kan du uploade en PDF/SVG-eksport som forhåndsvisning.</p>
+<p><button class="btn">Upload</button></p></form><% } %>
+<% } %>
+
+<% if (tab === 'tickets') { %>
+<div class="card"><table><tr><th>Sag</th><th>Prioritet</th><th>Status</th><th>SLA</th><th>Oprettet</th></tr>
+<% tickets.forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= PRIORITIES[t.priority] %></td><td><%= TICKET_STATUS[t.status] %></td><td><span class="pill <%= t.sla %>"><%= t.sla %></span></td><td class="small"><%= fmtDate(t.created_at) %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table></div>
+<% if (can('director','support')) { %><details class="card"><summary>+ Ny sag</summary>
+<form method="post" action="/tickets"><%- include('partials/csrf') %><input type="hidden" name="customer_id" value="<%= c.id %>">
+<label>Emne</label><input name="subject" required><label>Beskrivelse</label><textarea name="body"></textarea>
+<label>Prioritet</label><select name="priority"><% for (const [k,v] of Object.entries(PRIORITIES)) { %><option value="<%= k %>" <%= k==='normal'?'selected':'' %>><%= v %></option><% } %></select>
+<p><button class="btn">Opret</button></p></form></details><% } %>
+<% } %>
+
+<% if (tab === 'access') { %>
+<div class="grid g2">
+<div class="card"><h2>Midlertidig netværksadgang</h2>
+<p class="small muted">Direktøren har altid adgang. Supportere får et tidsbegrænset adgangsvindue, når kunden har en åben sag. Alt logges, og kunden kan se og lukke adgangen fra sin portal.</p>
+<% const openT = tickets.filter(t => t.status !== 'resolved'); %>
+<% if (can('support') && !myGrant) { %>
+  <% if (!openT.length) { %><p class="flash error small">Kunden har ingen åbne sager, så du kan ikke få adgang. Opret en sag under "Sager", hvis kunden har bedt om hjælp.</p><% } else { %>
+  <form method="post" action="/customers/<%= c.id %>/access"><%- include('partials/csrf') %>
+    <label>Sag</label><select name="ticket_id"><% openT.forEach(t => { %><option value="<%= t.id %>">#<%= t.id %> <%= t.subject %></option><% }) %></select>
+    <div class="row"><div><label>Varighed (timer, max <%= settings.max_access_hours %>)</label><input type="number" name="hours" step="0.5" min="0.5" max="<%= settings.max_access_hours %>" value="<%= settings.default_access_hours %>"></div></div>
+    <label>Hvad skal du lave?</label><input name="reason" placeholder="fx Fejlsøge AP i personalestuen">
+    <p><button class="btn ok">Start adgangsvindue</button></p></form><% } %>
+<% } else if (can('director')) { %>
+  <form method="post" action="/customers/<%= c.id %>/access"><%- include('partials/csrf') %>
+    <div class="row"><div><label>Giv adgang til</label><select name="support_user_id"><% supporters.forEach(s => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %></select></div>
+    <div><label>Timer</label><input type="number" name="hours" step="0.5" min="0.5" max="<%= settings.max_access_hours %>" value="<%= settings.default_access_hours %>"></div></div>
+    <label>Sag (valgfri)</label><select name="ticket_id"><option value="">–</option><% openT.forEach(t => { %><option value="<%= t.id %>">#<%= t.id %> <%= t.subject %></option><% }) %></select>
+    <label>Begrundelse</label><input name="reason">
+    <p><button class="btn ok">Giv adgang</button></p></form>
+<% } %>
+<h3>Vinduer</h3><table><% grants.forEach(g => { %><tr><td><%= g.uname %><div class="small muted"><%= g.reason || '' %><%= g.ticket_id ? ' · sag #' + g.ticket_id : '' %></div></td><td class="small"><%= fmtDate(g.starts_at) %> → <%= fmtDate(g.expires_at) %></td>
+<td><span class="pill <%= g.status === 'active' ? 'ok' : '' %>"><%= {active:'aktiv',revoked:'lukket',expired:'udløbet'}[g.status] %></span>
+<% if (g.status === 'active' && (can('director') || g.support_user_id === user.id)) { %><form class="inline" method="post" action="/access/<%= g.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Luk</button></form><% } %></td></tr><% }) %>
+<% if (!grants.length) { %><tr><td class="muted">Ingen endnu.</td></tr><% } %></table></div>
+<div class="card"><h2>Log for kunden</h2><table>
+<% audit.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><strong><%= a.uname || 'system' %></strong> <%= a.action %><div class="muted"><%= a.details || '' %></div></td></tr><% }) %></table></div>
+</div>
+<% } %>
+
+<% if (tab === 'time' && can('director','support')) { %>
+<div class="grid g2">
+<div class="card"><h2>Registrér tid</h2>
+<form method="post" action="/customers/<%= c.id %>/time"><%- include('partials/csrf') %>
+<div class="row"><div><label>Dato</label><input type="date" name="date" value="<%= new Date().toISOString().slice(0,10) %>"></div><div><label>Timer</label><input type="number" step="0.25" name="hours" value="0.5"></div></div>
+<label>Sag</label><select name="ticket_id"><option value="">–</option><% tickets.forEach(t => { %><option value="<%= t.id %>">#<%= t.id %> <%= t.subject %></option><% }) %></select>
+<label>Beskrivelse</label><input name="description">
+<label><input type="checkbox" name="billable" checked style="width:auto"> Fakturerbar<%= c.package === 'drift' ? ' (Drift: typisk kun arbejde uden for aftalen)' : '' %></label>
+<p><button class="btn">Gem</button></p></form>
+<h3>Materialer</h3>
+<form method="post" action="/customers/<%= c.id %>/materials"><%- include('partials/csrf') %>
+<div class="row"><div><label>Beskrivelse</label><input name="description" required></div><div style="max-width:90px"><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div style="max-width:130px"><label>Stykpris</label><input type="number" step="0.01" name="unit_price" required></div><button class="btn shrink">Tilføj</button></div></form>
+</div>
+<div class="card"><h2>Registreret</h2><table>
+<% times.forEach(t => { %><tr><td class="small nowrap"><%= t.date %></td><td class="small"><%= t.description || '' %><div class="muted"><%= t.uname %><%= t.ticket_id ? ' · #' + t.ticket_id : '' %></div></td><td class="right nowrap"><%= (t.minutes/60).toFixed(2) %> t</td><td><span class="pill <%= t.invoice_id ? 'ok' : '' %>"><%= t.invoice_id ? 'faktureret' : t.billable ? 'åben' : 'ikke fakt.' %></span></td></tr><% }) %>
+<% materials.forEach(m => { %><tr><td class="small nowrap"><%= m.date %></td><td class="small"><%= m.description %></td><td class="right nowrap"><%= m.qty %> × <%= kr(m.unit_price) %></td><td><span class="pill <%= m.invoice_id ? 'ok' : '' %>"><%= m.invoice_id ? 'faktureret' : 'åben' %></span></td></tr><% }) %>
+</table></div></div>
+<% } %>
+<%- include('partials/footer') %>

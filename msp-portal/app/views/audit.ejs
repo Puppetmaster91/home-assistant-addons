@@ -1,0 +1,7 @@
+<%- include('partials/header') %>
+<h1>Adgangslog</h1>
+<p class="muted small">Alle logins, åbning af kunders netværk, adgangsvinduer og ændringer. Seneste 500.</p>
+<div class="card"><table><tr><th>Tid</th><th>Bruger</th><th>Kunde</th><th>Handling</th><th>Detaljer</th><th>IP</th></tr>
+<% rows.forEach(r => { %><tr><td class="small nowrap"><%= fmtDate(r.ts) %></td><td><%= r.uname || '–' %></td><td><%= r.cname || '' %></td>
+<td><span class="pill <%= /denied|failed/.test(r.action) ? 'bad' : /network|access/.test(r.action) ? 'warn' : '' %>"><%= r.action %></span></td><td class="small"><%= r.details || '' %></td><td class="small muted"><%= r.ip || '' %></td></tr><% }) %></table></div>
+<%- include('partials/footer') %>

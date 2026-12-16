@@ -1,0 +1,15 @@
+<%- include('partials/header') %>
+<h1>Tilbud</h1>
+<div class="card"><table><tr><th>Tilbud</th><th>Kunde</th><th>Status</th><th class="right">Engang</th><th class="right">Pr. måned</th><th>Sælger</th></tr>
+<% quotes.forEach(q => { %><tr><td><a href="/quotes/<%= q.id %>">#<%= q.id %> <%= q.title %></a></td><td><%= q.cname || q.prospect_name %><%= q.customer_id ? '' : ' (ny)' %></td>
+<td><span class="pill <%= {accepted:'ok',rejected:'bad',sent:'warn'}[q.status] || '' %>"><%= {draft:'kladde',sent:'sendt',accepted:'accepteret',rejected:'afvist'}[q.status] %></span></td>
+<td class="right"><%= kr(q.totals.once) %></td><td class="right"><%= kr(q.totals.monthly) %></td><td class="small"><%= q.uname %></td></tr><% }) %>
+<% if (!quotes.length) { %><tr><td class="muted">Ingen tilbud.</td></tr><% } %></table></div>
+<form class="card" method="post" action="/quotes" style="max-width:760px"><%- include('partials/csrf') %><h2>Nyt tilbud</h2>
+<div class="row"><div><label>Eksisterende kunde</label><select name="customer_id"><option value="">– ny kunde –</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div><div><label>…eller navn på ny kunde</label><input name="prospect_name"></div></div>
+<label>Titel</label><input name="title" required placeholder="fx Nyt netværk til kontoret">
+<div class="row"><div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+<div><label>Størrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+<div><label>Afstand km</label><input type="number" name="distance_km" value="10"></div><div><label>Gyldig til</label><input type="date" name="valid_until"></div></div>
+<p><button class="btn">Opret</button></p></form>
+<%- include('partials/footer') %>

@@ -1,0 +1,37 @@
+configuration:
+  admin_email:
+    name: Direktør-login (e-mail)
+    description: Første direktør-bruger. Oprettes kun ved første start.
+  admin_password:
+    name: Direktør-adgangskode
+    description: Kun ved første start. Skift den bagefter inde i portalen.
+  cookie_secure:
+    name: Kun HTTPS-cookies
+    description: Slå til, når portalen kører bag Nginx Proxy Manager med Let's Encrypt.
+  seed_demo:
+    name: Demo-data
+    description: Opret demo-kunder ved første start. Slå fra til rigtig drift.
+  unifi_api_key:
+    name: UniFi API-nøgle
+    description: Fra unifi.ui.com under Settings og API. Tom betyder demo-data.
+  sync_interval_minutes:
+    name: UniFi-synk (minutter)
+  anthropic_api_key:
+    name: Claude API-nøgle
+    description: Til AI-support. Tom betyder demo-svar.
+  ai_model:
+    name: AI-model
+    description: Standard er claude-opus-5-5.
+  alert_webhook_url:
+    name: Webhook til alarmer
+    description: Discord, Teams, Slack eller ntfy.
+  dinero_client_id:
+    name: Dinero client ID
+  dinero_api_key:
+    name: Dinero API-nøgle
+  dinero_org_id:
+    name: Dinero organisations-ID
+  max_upload_mb:
+    name: Max upload (MB)
+network:
+  8742/tcp: Webportal (peg Nginx Proxy Manager herhen)

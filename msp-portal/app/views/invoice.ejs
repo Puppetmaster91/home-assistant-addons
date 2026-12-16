@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<div class="head noprint"><h1>Faktura #<%= inv.id %></h1><button class="btn sec" onclick="print()">Udskriv</button></div>
+<div class="card"><p><strong><%= inv.cname %></strong><br><%= inv.address || '' %><br><span class="small muted">CVR <%= inv.cvr || '–' %> · Periode <%= inv.period %></span></p>
+<table><tr><th>Beskrivelse</th><th class="right">Antal</th><th>Enhed</th><th class="right">Stykpris</th><th class="right">Beløb</th></tr>
+<% lines.forEach(l => { %><tr><td><%= l.description %></td><td class="right"><%= l.qty %></td><td><%= l.unit %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %></td></tr><% }) %>
+<tr><td colspan="4" class="right">Subtotal</td><td class="right"><%= kr(inv.total) %></td></tr>
+<tr><td colspan="4" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(inv.total * settings.vat_rate/100) %></td></tr>
+<tr><td colspan="4" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(inv.total * (1 + settings.vat_rate/100)) %></strong></td></tr></table></div>
+<% if (can('director')) { %><div class="card noprint"><form method="post" action="/billing/<%= inv.id %>/status" class="row"><%- include('partials/csrf') %>
+<div><label>Status</label><select name="status"><% for (const [k,v] of Object.entries({draft:'Kladde',exported:'Eksporteret til Dinero',paid:'Betalt'})) { %><option value="<%= k %>" <%= inv.status===k?'selected':'' %>><%= v %></option><% } %></select></div>
+<div><label>Dinero fakturanr.</label><input name="dinero_ref" value="<%= inv.dinero_ref || '' %>"></div><button class="btn shrink">Gem</button></form>
+<p><a class="btn sm sec" href="/billing/export.csv?period=<%= inv.period %>">CSV for perioden</a></p>
+<% if (inv.status === 'draft') { %><form method="post" action="/billing/<%= inv.id %>/delete"><%- include('partials/csrf') %><button class="btn sm bad">Slet kladde (frigiver tid/materialer)</button></form><% } %></div><% } %>
+<%- include('partials/footer') %>

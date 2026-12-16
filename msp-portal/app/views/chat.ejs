@@ -1,0 +1,20 @@
+<%- include('partials/header') %>
+<div class="chat">
+<h1>AI-support</h1>
+<p class="small muted">Stil et spørgsmål om dit netværk. AI'en kender status på dit udstyr. Kan den ikke løse det, kan du oprette en supportsag med ét klik.<%= aiOn ? '' : ' (Demo-tilstand: AI er ikke slået til.)' %></p>
+<div class="card"><div class="log" id="log">
+<% if (!history.length) { %><div class="b a">Hej! Hvad kan jeg hjælpe med? Fx "WiFi'en er langsom i mødelokalet".</div><% } %>
+<% history.forEach(m => { %><div class="b <%= m.role === 'user' ? 'u' : 'a' %>"><%= m.content %></div><% }) %></div>
+<form id="f" class="row" style="margin-top:.5rem"><input id="m" placeholder="Skriv din besked…" autocomplete="off" required><button class="btn shrink" id="send">Send</button></form></div>
+<div class="row"><form class="shrink" method="post" action="/portal/chat/escalate"><%- include('partials/csrf') %><button class="btn ok">Opret supportsag med samtalen</button></form>
+<form class="shrink" method="post" action="/portal/chat/clear"><%- include('partials/csrf') %><button class="btn sec">Ny samtale</button></form></div>
+</div>
+<script>
+const log=document.getElementById('log');log.scrollTop=log.scrollHeight;
+function add(t,c){const d=document.createElement('div');d.className='b '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const m=document.getElementById('m');const t=m.value.trim();if(!t)return;add(t,'u');m.value='';
+const w=add('…','a');document.getElementById('send').disabled=true;
+try{const r=await fetch('/portal/chat',{method:'POST',headers:{'Content-Type':'application/json','x-csrf-token':'<%= csrf %>'},body:JSON.stringify({message:t})});const j=await r.json();w.textContent=j.answer||j.error}catch{w.textContent='Fejl. Prøv igen.'}
+document.getElementById('send').disabled=false;m.focus()}
+</script>
+<%- include('partials/footer') %>

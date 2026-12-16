@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="head noprint"><h1>Tilbud #<%= q.id %></h1><div><button class="btn sec" onclick="print()">Udskriv / PDF</button></div></div>
+<div class="card">
+<h2><%= q.title %></h2>
+<p>Til: <strong><%= q.cname || q.prospect_name %></strong><br><span class="small muted">Fra <%= settings.company_name %> · <%= fmtDate(q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
+<table><tr><th>Beskrivelse</th><th class="right">Antal</th><th class="right">Stykpris</th><th class="right">I alt</th><th class="noprint"></th></tr>
+<% lines.forEach(l => { %><tr><td><%= l.description %><%= l.recurring ? ' (månedligt)' : '' %></td><td class="right"><%= l.qty %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %></td>
+<td class="noprint right"><form method="post" action="/quotes/<%= q.id %>/lines/<%= l.id %>/delete"><%- include('partials/csrf') %><button class="btn sm sec">×</button></form></td></tr><% }) %>
+<tr><td colspan="3" class="right"><strong>Engangsbeløb ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><td></td></tr>
+<tr><td colspan="3" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(totals.once * settings.vat_rate / 100) %></td><td></td></tr>
+<tr><td colspan="3" class="right"><strong>Pr. måned ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.monthly) %></strong></td><td></td></tr>
+</table></div>
+<div class="grid g2 noprint">
+<form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
+<label>Beskrivelse</label><input name="description" required>
+<div class="row"><div><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div><label>Stykpris</label><input type="number" step="0.01" name="unit_price" required></div></div>
+<label><input type="checkbox" name="recurring" style="width:auto"> Månedlig</label><p><button class="btn">Tilføj</button></p></form>
+<div class="card"><h2>Status</h2>
+<form method="post" action="/quotes/<%= q.id %>/status"><%- include('partials/csrf') %>
+<select name="status"><% for (const [k,v] of Object.entries({draft:'Kladde',sent:'Sendt',accepted:'Accepteret',rejected:'Afvist'})) { %><option value="<%= k %>" <%= q.status===k?'selected':'' %>><%= v %></option><% } %></select>
+<p><button class="btn">Opdater</button></p></form>
+<p class="small muted">Når et tilbud til en ny kunde accepteres, oprettes kunden automatisk.</p>
+<form method="post" action="/quotes/<%= q.id %>/delete" onsubmit="return confirm('Slet tilbud?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form></div></div>
+<%- include('partials/footer') %>

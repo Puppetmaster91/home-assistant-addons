@@ -1,0 +1,14 @@
+<%- include('partials/head') %>
+<body><div class="loginbox">
+<form class="card" method="post" action="/login"><%- include('partials/csrf') %>
+  <h1>Log ind</h1>
+  <% if (error) { %><div class="flash error"><%= error %></div><% } %>
+  <input type="hidden" name="next" value="<%= next %>">
+  <label>E-mail</label><input type="email" name="email" required autofocus autocomplete="username">
+  <label>Adgangskode</label><input type="password" name="password" required autocomplete="current-password">
+  <p><button class="btn" style="width:100%">Log ind</button></p>
+</form>
+<% if (demo) { %><div class="card small muted"><strong>Demo-logins</strong><br>
+direktor@demo.dk / admin123 (eller ADMIN_PASSWORD)<br>saelger@demo.dk / demo123<br>support@demo.dk / demo123<br>mette@tand-oe.dk / demo123 (kunde)</div><% } %>
+<p class="small"><a href="/">← Til forsiden</a></p>
+</div></body></html>

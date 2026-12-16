@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<h1><%= title %></h1>
+<form class="card" method="post" action="/customers<%= c.id ? '/' + c.id : '' %>" style="max-width:860px"><%- include('partials/csrf') %>
+<h2>Kunde</h2>
+<div class="row"><div><label>Navn *</label><input name="name" value="<%= c.name || '' %>" required></div><div><label>CVR</label><input name="cvr" value="<%= c.cvr || '' %>"></div></div>
+<div class="row"><div><label>Kontaktperson</label><input name="contact_name" value="<%= c.contact_name || '' %>"></div><div><label>E-mail</label><input type="email" name="email" value="<%= c.email || '' %>"></div><div><label>Telefon</label><input name="phone" value="<%= c.phone || '' %>"></div></div>
+<label>Adresse</label><input name="address" value="<%= c.address || '' %>">
+<h2 style="margin-top:1.5rem">Pakke og pris</h2>
+<div class="row">
+  <div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>
+  <div><label>Netværksstørrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>" <%= c.network_size===k?'selected':'' %>><%= v %></option><% } %></select></div>
+  <div><label>Afstand (km)</label><input type="number" step="0.1" name="distance_km" value="<%= c.distance_km %>"></div>
+</div>
+<% if (can('director')) { %>
+<div class="row">
+  <div><label>Fast månedspris (overstyrer beregning)</label><input type="number" step="0.01" name="monthly_price_override" value="<%= c.monthly_price_override ?? '' %>" placeholder="Beregnes automatisk"></div>
+  <div><label>Timepris (tom = standard <%= settings.hourly_rate %> kr.)</label><input type="number" step="0.01" name="hourly_rate" value="<%= c.hourly_rate ?? '' %>"></div>
+</div>
+<h2 style="margin-top:1.5rem">Netværk</h2>
+<div class="row">
+  <div><label>Udstyr</label><select name="vendor"><option value="unifi" <%= c.vendor==='unifi'?'selected':'' %>>Ubiquiti UniFi</option><option value="omada" <%= c.vendor==='omada'?'selected':'' %>>TP-Link Omada</option></select></div>
+  <div><label>UniFi console (fra Site Manager)</label><select name="unifi_host_id"><option value="">– ingen –</option>
+    <% hosts.forEach(h => { %><option value="<%= h.id %>" <%= c.unifi_host_id===h.id?'selected':'' %>><%= h.name %></option><% }) %>
+    <% if (c.unifi_host_id && !hosts.find(h => h.id === c.unifi_host_id)) { %><option value="<%= c.unifi_host_id %>" selected><%= c.unifi_host_id %></option><% } %></select></div>
+</div>
+<label>Direkte link til console/fabric (valgfrit, overstyrer standard-link til unifi.ui.com)</label><input name="console_url" value="<%= c.console_url || '' %>" placeholder="https://unifi.ui.com/consoles/…">
+<% } else { %><input type="hidden" name="vendor" value="<%= c.vendor %>"><% } %>
+<label>Noter</label><textarea name="notes"><%= c.notes || '' %></textarea>
+<p><button class="btn">Gem</button> <a class="btn sec" href="<%= c.id ? '/customers/' + c.id : '/customers' %>">Annullér</a></p>
+</form>
+<% if (c.id && can('director')) { %><form method="post" action="/customers/<%= c.id %>/delete" onsubmit="return confirm('Slet kunden og alle data?')"><%- include('partials/csrf') %><button class="btn bad sm">Slet kunde</button></form><% } %>
+<%- include('partials/footer') %>

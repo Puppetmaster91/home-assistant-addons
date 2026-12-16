@@ -1,0 +1,16 @@
+<%- include('partials/header') %>
+<div class="head"><h1>Kunder</h1>
+  <form class="row" style="max-width:420px"><input name="q" placeholder="Søg…" value="<%= query.q || '' %>"><% if (can('director','sales')) { %><a class="btn shrink" href="/customers/new">+ Ny kunde</a><% } %></form></div>
+<div class="card"><table>
+<tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><th></th><% } %></tr>
+<% customers.forEach(c => { %><tr>
+<td><a href="/customers/<%= c.id %>"><strong><%= c.name %></strong></a><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
+<td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+<td class="small"><%= c.vendor === 'omada' ? 'TP-Link Omada' : 'UniFi' %></td>
+<td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %></td>
+<td class="right"><%= c.up != null ? c.up.toFixed(2) + ' %' : '–' %></td>
+<% if (can('director')) { %><td class="right nowrap"><%= c.package === 'drift' ? kr(c.price) : c.package === 'tm' ? 'efter forbrug' : 'gratis' %></td>
+<td class="right"><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a></td><% } %>
+</tr><% }) %>
+</table></div>
+<%- include('partials/footer') %>

@@ -1,0 +1,336 @@
+const router = require('express').Router();
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const { db, audit, getSettings, setSetting, DATA_DIR } = require('../db');
+const lib = require('../lib');
+const unifi = require('../unifi');
+const preview = require('../preview');
+const { requireRole, STAFF, flash } = require('../auth');
+
+const UPLOADS = path.join(DATA_DIR, 'uploads');
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOADS,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '')),
+  }),
+  limits: { fileSize: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024 },
+});
+
+const getCustomer = (id) => db.prepare('SELECT * FROM customers WHERE id=?').get(id);
+
+// ---------- Dashboard ----------
+router.get('/dashboard', requireRole(...STAFF), (req, res) => {
+  const customers = db.prepare('SELECT * FROM customers ORDER BY name').all().map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id) }));
+  const alerts = db.prepare(`SELECT a.*, c.name cname FROM alerts a JOIN customers c ON c.id=a.customer_id WHERE a.resolved_at IS NULL ORDER BY a.created_at DESC LIMIT 20`).all();
+  const tickets = db.prepare(`SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.status!='resolved' ORDER BY t.created_at`).all().map((t) => ({ ...t, sla: lib.slaState(t) }));
+  const s = getSettings();
+  const mrr = customers.reduce((a, c) => a + lib.driftPrice(c, s), 0);
+  const expiring = db.prepare('SELECT p.*, c.name cname FROM products p JOIN customers c ON c.id=p.customer_id').all()
+    .map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state === 'soon' || (p.w.service && p.w.service.state === 'soon'));
+  const grants = db.prepare(`SELECT g.*, c.name cname, u.name uname FROM access_grants g JOIN customers c ON c.id=g.customer_id JOIN users u ON u.id=g.support_user_id WHERE g.status='active' AND g.expires_at > ?`).all(lib.sqlNow());
+  res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants });
+});
+
+router.post('/alerts/:id/ack', requireRole('director', 'support'), (req, res) => {
+  db.prepare('UPDATE alerts SET acknowledged_by=? WHERE id=?').run(req.user.id, req.params.id);
+  res.redirect(req.get('referer') || '/dashboard');
+});
+
+// ---------- Kunder ----------
+router.get('/customers', requireRole(...STAFF), (req, res) => {
+  const q = `%${req.query.q || ''}%`;
+  const customers = db.prepare('SELECT * FROM customers WHERE name LIKE ? OR contact_name LIKE ? ORDER BY name').all(q, q)
+    .map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id), price: lib.driftPrice(c) }));
+  res.render('customers', { title: 'Kunder', customers });
+});
+
+router.get('/customers/new', requireRole('director', 'sales'), async (req, res) => {
+  const hosts = await unifi.listHosts().catch(() => []);
+  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0 }, hosts });
+});
+router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
+  const c = getCustomer(req.params.id);
+  if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
+  const hosts = await unifi.listHosts().catch(() => []);
+  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts });
+});
+
+function customerFields(b, user) {
+  const f = {
+    name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, address: b.address || null,
+    package: lib.PACKAGES[b.package] ? b.package : 'drift', network_size: lib.SIZES[b.network_size] ? b.network_size : 'small',
+    distance_km: Number(b.distance_km || 0), monthly_price_override: b.monthly_price_override === '' ? null : Number(b.monthly_price_override),
+    hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
+    unifi_host_id: b.unifi_host_id || null, console_url: b.console_url || null, notes: b.notes || null,
+  };
+  // Kun direktøren må ændre integrations- og prisfelter
+  if (user.role !== 'director') { delete f.monthly_price_override; delete f.hourly_rate; delete f.unifi_host_id; delete f.console_url; }
+  return f;
+}
+router.post('/customers', requireRole('director', 'sales'), (req, res) => {
+  const f = customerFields(req.body, req.user);
+  const cols = Object.keys(f);
+  const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
+  audit(req.user.id, 'customer.created', id, f.name, req.ip);
+  flash(req, 'ok', 'Kunden er oprettet.');
+  res.redirect('/customers/' + id);
+});
+router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
+  const f = customerFields(req.body, req.user);
+  db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
+  audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
+  flash(req, 'ok', 'Gemt.');
+  res.redirect('/customers/' + req.params.id);
+});
+router.post('/customers/:id/delete', requireRole('director'), (req, res) => {
+  const c = getCustomer(req.params.id);
+  db.prepare('DELETE FROM customers WHERE id=?').run(req.params.id);
+  audit(req.user.id, 'customer.deleted', null, c?.name, req.ip);
+  flash(req, 'ok', 'Kunden er slettet.');
+  res.redirect('/customers');
+});
+
+router.get('/customers/:id', requireRole(...STAFF), (req, res) => {
+  const c = getCustomer(req.params.id);
+  if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
+  const tab = req.query.tab || 'overview';
+  const data = {
+    c, tab,
+    st: lib.customerStatus(c.id), up: lib.uptime(c.id), up7: lib.uptime(c.id, 7), daily: lib.dailyUptime(c.id),
+    devices: db.prepare('SELECT * FROM devices WHERE customer_id=? ORDER BY type, name').all(c.id).map((d) => ({ ...d, up: lib.deviceUptime(d.id) })),
+    alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? ORDER BY created_at DESC LIMIT 20').all(c.id),
+    products: db.prepare('SELECT * FROM products WHERE customer_id=? ORDER BY purchase_date DESC').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })),
+    docs: db.prepare('SELECT d.*, u.name uname FROM documents d LEFT JOIN users u ON u.id=d.uploaded_by WHERE d.customer_id=? ORDER BY d.created_at DESC').all(c.id),
+    tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC').all(c.id).map((t) => ({ ...t, sla: lib.slaState(t) })),
+    grants: db.prepare('SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? ORDER BY g.starts_at DESC LIMIT 20').all(c.id),
+    myGrant: lib.activeGrant(req.user, c.id),
+    canNet: lib.canAccessNetwork(req.user, c.id),
+    users: db.prepare("SELECT id,name,email,totp_enabled FROM users WHERE customer_id=?").all(c.id),
+    supporters: db.prepare("SELECT id,name FROM users WHERE role='support' AND active=1").all(),
+    times: db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=? ORDER BY t.date DESC LIMIT 50').all(c.id),
+    materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
+    audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
+    price: lib.driftPrice(c), rate: lib.hourlyRate(c),
+  };
+  res.render('customer', { title: c.name, ...data });
+});
+
+// Åbn kundens netværk i unifi.ui.com (logges)
+router.get('/customers/:id/open', requireRole('director', 'support'), (req, res) => {
+  const c = getCustomer(req.params.id);
+  if (!c) return res.status(404).end();
+  if (!lib.canAccessNetwork(req.user, c.id)) {
+    audit(req.user.id, 'network.open_denied', c.id, null, req.ip);
+    return res.status(403).render('error', { title: 'Ingen adgang', message: 'Du har ikke et aktivt adgangsvindue til denne kunde. Start et fra en åben supportsag.' });
+  }
+  audit(req.user.id, 'network.opened', c.id, unifi.consoleUrl(c), req.ip);
+  res.redirect(unifi.consoleUrl(c));
+});
+
+// ---------- Midlertidig adgang ----------
+router.post('/customers/:id/access', requireRole('director', 'support'), async (req, res) => {
+  const c = getCustomer(req.params.id);
+  const s = getSettings();
+  const hours = Math.min(Math.max(Number(req.body.hours || s.default_access_hours), 0.5), Number(s.max_access_hours));
+  const supportId = req.user.role === 'director' && req.body.support_user_id ? Number(req.body.support_user_id) : req.user.id;
+  const ticketId = req.body.ticket_id ? Number(req.body.ticket_id) : null;
+  if (req.user.role === 'support') {
+    // Supportere kræver en åben sag fra kunden
+    const t = ticketId && db.prepare("SELECT * FROM tickets WHERE id=? AND customer_id=? AND status!='resolved'").get(ticketId, c.id);
+    if (!t) { flash(req, 'error', 'Vælg en åben supportsag for at få adgang.'); return res.redirect(`/customers/${c.id}?tab=access`); }
+  }
+  const id = db.prepare('INSERT INTO access_grants(customer_id,support_user_id,ticket_id,reason,expires_at) VALUES (?,?,?,?,?)')
+    .run(c.id, supportId, ticketId, req.body.reason || null, lib.sqlNow(hours)).lastInsertRowid;
+  await unifi.provisionTempAccess({ id, customer: c, supportId, hours }).catch(() => {});
+  audit(req.user.id, 'access.granted', c.id, `Vindue #${id} til bruger ${supportId} i ${hours} t${ticketId ? `, sag #${ticketId}` : ''}${req.body.reason ? ': ' + req.body.reason : ''}`, req.ip);
+  if (ticketId) db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(ticketId, req.user.id, `Adgangsvindue startet (${hours} timer).`);
+  flash(req, 'ok', `Adgang aktiv i ${hours} timer.`);
+  res.redirect(req.body.back || `/customers/${c.id}?tab=access`);
+});
+router.post('/access/:id/revoke', requireRole('director', 'support', 'customer'), async (req, res) => {
+  const g = db.prepare('SELECT * FROM access_grants WHERE id=?').get(req.params.id);
+  if (!g) return res.status(404).end();
+  if (req.user.role === 'customer' && req.user.customer_id !== g.customer_id) return res.status(403).end();
+  if (req.user.role === 'support' && g.support_user_id !== req.user.id) return res.status(403).end();
+  db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE id=?").run(req.user.id, g.id);
+  await unifi.revokeTempAccess(g).catch(() => {});
+  audit(req.user.id, 'access.revoked', g.customer_id, `Vindue #${g.id}`, req.ip);
+  flash(req, 'ok', 'Adgangen er lukket.');
+  res.redirect(req.get('referer') || '/');
+});
+
+// ---------- Produkter / garanti ----------
+router.post('/customers/:id/products', requireRole('director', 'support', 'sales'), (req, res) => {
+  const b = req.body;
+  const v = {
+    customer_id: req.params.id, name: b.name, vendor: b.vendor || null, model: b.model || null, serial: b.serial || null,
+    purchase_date: b.purchase_date, warranty_months: Number(b.warranty_months || 24), has_service: b.has_service ? 1 : 0,
+    service_provider: b.service_provider || null, service_level: b.service_level || null, service_end: b.service_end || null,
+    price: b.price ? Number(b.price) : null, notes: b.notes || null,
+  };
+  if (b.product_id) {
+    db.prepare(`UPDATE products SET name=@name,vendor=@vendor,model=@model,serial=@serial,purchase_date=@purchase_date,warranty_months=@warranty_months,has_service=@has_service,service_provider=@service_provider,service_level=@service_level,service_end=@service_end,price=@price,notes=@notes WHERE id=@id AND customer_id=@customer_id`).run({ ...v, id: b.product_id });
+  } else {
+    db.prepare(`INSERT INTO products(customer_id,name,vendor,model,serial,purchase_date,warranty_months,has_service,service_provider,service_level,service_end,price,notes)
+      VALUES (@customer_id,@name,@vendor,@model,@serial,@purchase_date,@warranty_months,@has_service,@service_provider,@service_level,@service_end,@price,@notes)`).run(v);
+  }
+  audit(req.user.id, 'product.saved', req.params.id, b.name, req.ip);
+  res.redirect(`/customers/${req.params.id}?tab=warranty`);
+});
+router.post('/products/:id/delete', requireRole('director', 'support'), (req, res) => {
+  const p = db.prepare('SELECT * FROM products WHERE id=?').get(req.params.id);
+  db.prepare('DELETE FROM products WHERE id=?').run(req.params.id);
+  res.redirect(`/customers/${p.customer_id}?tab=warranty`);
+});
+
+// ---------- Dokumentation (Visio m.m.) ----------
+const PREVIEWABLE = ['application/pdf', 'image/png', 'image/jpeg', 'image/svg+xml', 'image/gif', 'image/webp'];
+router.post('/customers/:id/docs', requireRole('director', 'support'), upload.fields([{ name: 'file', maxCount: 1 }, { name: 'preview', maxCount: 1 }]), async (req, res) => {
+  const f = req.files?.file?.[0];
+  if (!f) { flash(req, 'error', 'Vælg en fil.'); return res.redirect(`/customers/${req.params.id}?tab=docs`); }
+  let previewName = null, previewMime = null;
+  const pv = req.files?.preview?.[0];
+  if (pv && PREVIEWABLE.includes(pv.mimetype)) { previewName = pv.filename; previewMime = pv.mimetype; }
+  else if (PREVIEWABLE.includes(f.mimetype)) { previewName = f.filename; previewMime = f.mimetype; }
+  else if (/\.(vsdx?|vsdm|vdx)$/i.test(f.originalname) && await preview.available()) {
+    const n = await preview.convert(UPLOADS, f.filename, 'pdf');
+    if (n) { previewName = n; previewMime = 'application/pdf'; }
+  }
+  db.prepare('INSERT INTO documents(customer_id,title,category,original_name,stored_name,mime,size,preview_name,preview_mime,uploaded_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(req.params.id, req.body.title || f.originalname, req.body.category || 'Netværkstegning', f.originalname, f.filename, f.mimetype, f.size, previewName, previewMime, req.user.id);
+  audit(req.user.id, 'doc.uploaded', req.params.id, f.originalname, req.ip);
+  flash(req, 'ok', previewName ? 'Dokumentet er uploadet med forhåndsvisning.' : 'Dokumentet er uploadet (kan downloades; ingen forhåndsvisning).');
+  res.redirect(`/customers/${req.params.id}?tab=docs`);
+});
+
+function canSeeDoc(user, d) {
+  if (!user || !d) return false;
+  if (user.role === 'customer') return user.customer_id === d.customer_id;
+  return true;
+}
+router.get('/docs/:id/download', (req, res) => {
+  const d = db.prepare('SELECT * FROM documents WHERE id=?').get(req.params.id);
+  if (!canSeeDoc(req.user, d)) return res.status(403).end();
+  res.download(path.join(UPLOADS, d.stored_name), d.original_name);
+});
+router.get('/docs/:id/preview', (req, res) => {
+  const d = db.prepare('SELECT * FROM documents WHERE id=?').get(req.params.id);
+  if (!canSeeDoc(req.user, d) || !d.preview_name) return res.status(404).end();
+  res.set('Content-Type', d.preview_mime);
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  res.set('Content-Disposition', 'inline');
+  fs.createReadStream(path.join(UPLOADS, d.preview_name)).pipe(res);
+});
+router.get('/docs/:id', (req, res) => {
+  const d = db.prepare('SELECT d.*, c.name cname FROM documents d JOIN customers c ON c.id=d.customer_id WHERE d.id=?').get(req.params.id);
+  if (!canSeeDoc(req.user, d)) return res.status(403).render('error', { title: 'Ingen adgang', message: 'Du har ikke adgang til dokumentet.' });
+  res.render('doc', { title: d.title, d });
+});
+router.post('/docs/:id/delete', requireRole('director', 'support'), (req, res) => {
+  const d = db.prepare('SELECT * FROM documents WHERE id=?').get(req.params.id);
+  for (const n of [d.stored_name, d.preview_name]) if (n) fs.rm(path.join(UPLOADS, n), { force: true }, () => {});
+  db.prepare('DELETE FROM documents WHERE id=?').run(d.id);
+  audit(req.user.id, 'doc.deleted', d.customer_id, d.original_name, req.ip);
+  res.redirect(`/customers/${d.customer_id}?tab=docs`);
+});
+
+// ---------- Tid og materialer ----------
+router.post('/customers/:id/time', requireRole('director', 'support'), (req, res) => {
+  const b = req.body;
+  const minutes = Math.round(Number(b.hours || 0) * 60) + Number(b.minutes || 0);
+  if (minutes > 0) db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable) VALUES (?,?,?,?,?,?,?)')
+    .run(req.params.id, req.user.id, b.ticket_id || null, b.date || new Date().toISOString().slice(0, 10), minutes, b.description || null, b.billable ? 1 : 0);
+  res.redirect(b.back || `/customers/${req.params.id}?tab=time`);
+});
+router.post('/customers/:id/materials', requireRole('director', 'support'), (req, res) => {
+  const b = req.body;
+  db.prepare('INSERT INTO materials(customer_id,date,description,qty,unit_price) VALUES (?,?,?,?,?)')
+    .run(req.params.id, b.date || new Date().toISOString().slice(0, 10), b.description, Number(b.qty || 1), Number(b.unit_price || 0));
+  res.redirect(`/customers/${req.params.id}?tab=time`);
+});
+
+// ---------- Kundebrugere ----------
+router.post('/customers/:id/users', requireRole('director', 'sales'), (req, res) => {
+  const pw = req.body.password || crypto.randomBytes(6).toString('base64url');
+  try {
+    db.prepare("INSERT INTO users(email,name,password_hash,role,customer_id) VALUES (?,?,?,'customer',?)")
+      .run(req.body.email.trim().toLowerCase(), req.body.name, bcrypt.hashSync(pw, 10), req.params.id);
+    flash(req, 'ok', `Login oprettet. Midlertidig adgangskode: ${pw}`);
+  } catch { flash(req, 'error', 'E-mailen er allerede i brug.'); }
+  res.redirect(`/customers/${req.params.id}?tab=overview`);
+});
+
+// ---------- Månedsrapport ----------
+router.get('/customers/:id/report', requireRole(...STAFF, 'customer'), (req, res) => {
+  if (req.user.role === 'customer' && req.user.customer_id !== Number(req.params.id)) return res.status(403).end();
+  const c = getCustomer(req.params.id);
+  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : new Date().toISOString().slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 1, 1)).toISOString(), to = new Date(Date.UTC(y, m, 1)).toISOString();
+  const up = db.prepare('SELECT AVG(s.online)*100 pct FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts>=? AND s.ts<?').get(c.id, from, to).pct;
+  const perDevice = db.prepare('SELECT d.name, d.model, AVG(s.online)*100 pct FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts>=? AND s.ts<? GROUP BY d.id ORDER BY pct').all(c.id, from, to);
+  const fs_ = from.replace('T', ' ').slice(0, 19), ts_ = to.replace('T', ' ').slice(0, 19);
+  const alerts = db.prepare('SELECT * FROM alerts WHERE customer_id=? AND created_at>=? AND created_at<? ORDER BY created_at').all(c.id, fs_, ts_);
+  const tickets = db.prepare('SELECT * FROM tickets WHERE customer_id=? AND created_at>=? AND created_at<?').all(c.id, fs_, ts_).map((t) => ({ ...t, sla: lib.slaState(t) }));
+  const products = db.prepare('SELECT * FROM products WHERE customer_id=?').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state !== 'ok');
+  res.render('report', { title: `Rapport ${month}`, c, month, up, perDevice, alerts, tickets, products, layout: false });
+});
+
+// ---------- Brugere, indstillinger, log, henvendelser ----------
+router.get('/users', requireRole('director'), (req, res) => {
+  const users = db.prepare('SELECT u.*, c.name cname FROM users u LEFT JOIN customers c ON c.id=u.customer_id ORDER BY role, name').all();
+  res.render('users', { title: 'Brugere', users, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
+});
+router.post('/users', requireRole('director'), (req, res) => {
+  const b = req.body;
+  const pw = b.password || crypto.randomBytes(6).toString('base64url');
+  if (!lib.ROLES[b.role]) return res.redirect('/users');
+  try {
+    db.prepare('INSERT INTO users(email,name,password_hash,role,customer_id) VALUES (?,?,?,?,?)')
+      .run(b.email.trim().toLowerCase(), b.name, bcrypt.hashSync(pw, 10), b.role, b.role === 'customer' ? b.customer_id : null);
+    audit(req.user.id, 'user.created', null, `${b.email} (${b.role})`, req.ip);
+    flash(req, 'ok', `Bruger oprettet. Adgangskode: ${pw}`);
+  } catch { flash(req, 'error', 'E-mailen er allerede i brug.'); }
+  res.redirect('/users');
+});
+router.post('/users/:id/toggle', requireRole('director'), (req, res) => {
+  if (Number(req.params.id) !== req.user.id) db.prepare('UPDATE users SET active=1-active WHERE id=?').run(req.params.id);
+  audit(req.user.id, 'user.toggled', null, req.params.id, req.ip);
+  res.redirect('/users');
+});
+router.post('/users/:id/reset2fa', requireRole('director'), (req, res) => {
+  db.prepare('UPDATE users SET totp_enabled=0, totp_secret=NULL WHERE id=?').run(req.params.id);
+  audit(req.user.id, 'user.2fa_reset', null, req.params.id, req.ip);
+  res.redirect('/users');
+});
+
+router.get('/settings', requireRole('director'), (req, res) => res.render('settings', { title: 'Indstillinger', ai: require('../ai'), dinero: require('../billing').dineroConfigured() }));
+router.post('/settings', requireRole('director'), (req, res) => {
+  const s = getSettings();
+  for (const k of Object.keys(s)) if (k in req.body) setSetting(k, req.body[k]);
+  audit(req.user.id, 'settings.updated', null, null, req.ip);
+  flash(req, 'ok', 'Indstillinger gemt.');
+  res.redirect('/settings');
+});
+router.post('/settings/sync', requireRole('director'), async (req, res) => {
+  try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
+  res.redirect('/settings');
+});
+
+router.get('/audit', requireRole('director'), (req, res) => {
+  const rows = db.prepare('SELECT a.*, u.name uname, c.name cname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id LEFT JOIN customers c ON c.id=a.customer_id ORDER BY a.ts DESC LIMIT 500').all();
+  res.render('audit', { title: 'Adgangslog', rows });
+});
+
+router.get('/contacts', requireRole('director', 'sales'), (req, res) => {
+  res.render('contacts', { title: 'Henvendelser', rows: db.prepare('SELECT * FROM contact_requests ORDER BY handled, created_at DESC').all() });
+});
+router.post('/contacts/:id/handled', requireRole('director', 'sales'), (req, res) => {
+  db.prepare('UPDATE contact_requests SET handled=1 WHERE id=?').run(req.params.id);
+  res.redirect('/contacts');
+});
+
+module.exports = router;

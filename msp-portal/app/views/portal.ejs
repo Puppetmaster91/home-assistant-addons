@@ -1,0 +1,35 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1><%= c.name %></h1><div class="small muted"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></div></div>
+<div><a class="btn" href="/portal/chat">💬 Få hjælp</a> <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a></div></div>
+
+<% if (grants.length) { %><div class="card access"><h2>Aktiv supportadgang til dit netværk</h2>
+<% grants.forEach(g => { %><div class="row" style="align-items:center"><div><strong><%= g.uname %></strong> har adgang indtil <%= fmtDate(g.expires_at) %><div class="small muted"><%= g.reason || '' %></div></div>
+<form class="shrink" method="post" action="/access/<%= g.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm bad">Luk adgangen</button></form></div><% }) %></div><% } %>
+
+<div class="grid g4">
+<div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= {ok:'Alt kører',degraded:'Delvist nede',down:'Nede',unknown:'Ukendt'}[st.state] %></div><div class="l"><%= st.online %> af <%= st.total %> enheder online</div></div>
+<div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Oppetid seneste 30 dage</div></div>
+<div class="card stat"><div class="n"><%= tickets.filter(t => t.status !== 'resolved').length %></div><div class="l">Åbne supportsager</div></div>
+</div>
+<div class="grid g2">
+<div class="card"><h2>Udstyr</h2><%- include('partials/spark', { daily }) %>
+<table><% devices.forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
+<div>
+<div class="card"><h2>Supportsager</h2>
+<table><% tickets.forEach(t => { %><tr><td><a href="/portal/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a></td><td><%= TICKET_STATUS[t.status] %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table>
+<details><summary>+ Opret sag</summary><form method="post" action="/tickets"><%- include('partials/csrf') %>
+<label>Hvad drejer det sig om?</label><input name="subject" required><label>Beskriv problemet</label><textarea name="body"></textarea>
+<label>Hvor slemt er det?</label><select name="priority"><option value="low">Lav – det kan vente</option><option value="normal" selected>Normal</option><option value="high">Høj – det generer arbejdet</option><option value="critical">Kritisk – intet virker</option></select>
+<p><button class="btn">Opret</button></p></form></details></div>
+<div class="card"><h2>Dokumentation</h2><table><% docs.forEach(d => { %><tr><td><a href="/docs/<%= d.id %>"><%= d.title %></a><div class="small muted"><%= d.category %></div></td><td class="right"><a class="btn sm sec" href="/docs/<%= d.id %>/download">Download</a></td></tr><% }) %>
+<% if (!docs.length) { %><tr><td class="muted">Ingen dokumenter endnu.</td></tr><% } %></table></div>
+</div></div>
+<div class="card"><h2>Garanti og service</h2><%- include('partials/warranty', { products, editable: false }) %></div>
+<div class="grid g2">
+<div class="card"><h2>Hvem har været på dit netværk</h2><table>
+<% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist'}[a.action] || a.action %></td></tr><% }) %>
+<% if (!accessLog.length) { %><tr><td class="muted small">Ingen adgang registreret.</td></tr><% } %></table></div>
+<div class="card"><h2>Fakturaer</h2><table><% invoices.forEach(i => { %><tr><td><a href="/portal/invoices/<%= i.id %>"><%= i.period %></a></td><td class="right"><%= kr(i.total) %></td><td><%= i.status === 'paid' ? 'betalt' : '' %></td></tr><% }) %>
+<% if (!invoices.length) { %><tr><td class="muted small"><%= c.package === 'pilot' ? 'Du er pilotkunde og betaler ikke.' : 'Ingen fakturaer endnu.' %></td></tr><% } %></table></div></div>
+<%- include('partials/footer') %>

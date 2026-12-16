@@ -1,0 +1,8 @@
+<%- include('partials/head') %>
+<body><div class="loginbox">
+<form class="card" method="post" action="/login/2fa"><%- include('partials/csrf') %>
+  <h1>To-faktor</h1>
+  <% if (error) { %><div class="flash error"><%= error %></div><% } %>
+  <label>6-cifret kode fra din godkender-app</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+  <p><button class="btn" style="width:100%">Bekræft</button></p>
+</form></div></body></html>

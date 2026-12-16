@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<div class="head"><h1>Overblik</h1><span class="pill <%= unifiLive ? 'ok' : 'warn' %>">UniFi: <%= unifiLive ? 'live via Site Manager API' : 'demo-data (ingen API-nøgle)' %></span></div>
+<% const down = customers.filter(c => c.st.state !== 'ok' && c.st.state !== 'unknown').length; %>
+<div class="grid g4">
+  <div class="card stat"><div class="n"><%= customers.length %></div><div class="l">Kunder</div></div>
+  <div class="card stat"><div class="n" style="color:<%= down ? 'var(--bad)' : 'var(--ok)' %>"><%= down %></div><div class="l">Kunder med problemer</div></div>
+  <div class="card stat"><div class="n"><%= tickets.length %></div><div class="l">Åbne sager (<%= tickets.filter(t => t.sla === 'breached').length %> over SLA)</div></div>
+  <% if (can('director')) { %><div class="card stat"><div class="n"><%= kr(mrr).replace(' kr.','') %></div><div class="l">Fast månedlig omsætning (kr.)</div></div><% } %>
+</div>
+
+<div class="grid g2">
+<div class="card"><h2>Kunder</h2>
+<table><tr><th>Kunde</th><th>Status</th><th class="right">Oppetid 30 d.</th><th></th></tr>
+<% customers.forEach(c => { %><tr>
+  <td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+  <td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %> online</td>
+  <td class="right"><%= c.up != null ? c.up.toFixed(2) + ' %' : '–' %></td>
+  <td class="right"><% if (can('director')) { %><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a><% } %></td>
+</tr><% }) %></table></div>
+
+<div>
+<div class="card"><h2>Alarmer</h2>
+<% if (!alerts.length) { %><p class="muted">Ingen aktive alarmer. 👍</p><% } %>
+<table><% alerts.forEach(a => { %><tr><td><span class="pill bad">offline</span></td><td><a href="/customers/<%= a.customer_id %>"><%= a.cname %></a><div class="small"><%= a.message %></div><div class="small muted">siden <%= fmtDate(a.created_at) %></div></td>
+<td class="right"><% if (!a.acknowledged_by && can('director','support')) { %><form method="post" action="/alerts/<%= a.id %>/ack"><%- include('partials/csrf') %><button class="btn sm sec">Kvittér</button></form><% } else if (a.acknowledged_by) { %><span class="small muted">kvitteret</span><% } %></td></tr><% }) %></table></div>
+
+<% if (grants.length) { %><div class="card access"><h2>Aktive adgangsvinduer</h2><table>
+<% grants.forEach(g => { %><tr><td><%= g.uname %> → <a href="/customers/<%= g.customer_id %>?tab=access"><%= g.cname %></a></td><td class="small">udløber <%= fmtDate(g.expires_at) %></td></tr><% }) %></table></div><% } %>
+
+<div class="card"><h2>Sager</h2><table>
+<% tickets.slice(0, 8).forEach(t => { %><tr><td><a href="/tickets/<%= t.id %>">#<%= t.id %> <%= t.subject %></a><div class="small muted"><%= t.cname %></div></td><td><span class="pill <%= t.sla %>">SLA <%= {ok:'ok',warning:'snart',breached:'overskredet',met:'ok'}[t.sla] %></span></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td class="muted">Ingen åbne sager.</td></tr><% } %></table></div>
+
+<% if (expiring.length) { %><div class="card"><h2>Garanti / service udløber snart</h2><table>
+<% expiring.forEach(p => { %><tr><td><a href="/customers/<%= p.customer_id %>?tab=warranty"><%= p.cname %></a>: <%= p.name %></td><td class="small"><%= p.w.state === 'soon' ? 'Garanti ' + p.w.daysLeft + ' dage' : '' %> <%= p.w.service && p.w.service.state === 'soon' ? 'Service ' + p.w.service.daysLeft + ' dage' : '' %></td></tr><% }) %></table></div><% } %>
+</div>
+</div>
+<%- include('partials/footer') %>

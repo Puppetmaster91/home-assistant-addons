@@ -1,0 +1,28 @@
+<%- include('partials/header') %>
+<h1>Indstillinger</h1>
+<div class="grid g2">
+<form class="card" method="post" action="/settings"><%- include('partials/csrf') %>
+<h2>Firma og priser (ekskl. moms)</h2>
+<label>Firmanavn</label><input name="company_name" value="<%= settings.company_name %>">
+<div class="row"><div><label>Drift lille / md.</label><input type="number" name="price_small" value="<%= settings.price_small %>"></div><div><label>Drift mellem / md.</label><input type="number" name="price_medium" value="<%= settings.price_medium %>"></div><div><label>Drift stor / md.</label><input type="number" name="price_large" value="<%= settings.price_large %>"></div></div>
+<div class="row"><div><label>Kr. pr. km / md.</label><input type="number" step="0.1" name="price_per_km" value="<%= settings.price_per_km %>"></div><div><label>Gratis km</label><input type="number" name="free_km" value="<%= settings.free_km %>"></div><div><label>Timepris</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>"></div></div>
+<p class="small muted">Drift-pris = grundpris for størrelse + (km − gratis km) × kr. pr. km. Kan overstyres pr. kunde.</p>
+<h2>SLA (timer)</h2>
+<table><tr><th>Pakke</th><th>Første svar</th><th>Løst</th></tr>
+<% for (const p of ['drift','tm','pilot']) { %><tr><td><%= PACKAGES[p] %></td><td><input type="number" name="sla_<%= p %>_response" value="<%= settings['sla_' + p + '_response'] %>"></td><td><input type="number" name="sla_<%= p %>_resolve" value="<%= settings['sla_' + p + '_resolve'] %>"></td></tr><% } %></table>
+<p class="small muted">Høj prioritet = halv tid, kritisk = kvart tid.</p>
+<h2>Supportadgang</h2>
+<div class="row"><div><label>Standard varighed (timer)</label><input type="number" step="0.5" name="default_access_hours" value="<%= settings.default_access_hours %>"></div><div><label>Max varighed (timer)</label><input type="number" step="0.5" name="max_access_hours" value="<%= settings.max_access_hours %>"></div></div>
+<p><button class="btn">Gem</button></p></form>
+<div>
+<div class="card"><h2>Integrationer</h2>
+<table>
+<tr><td>UniFi Site Manager API</td><td><span class="pill <%= unifiLive ? 'ok' : 'warn' %>"><%= unifiLive ? 'forbundet' : 'demo-data' %></span></td></tr>
+<tr><td>AI-support (Claude, <%= ai.MODEL %>)</td><td><span class="pill <%= ai.enabled() ? 'ok' : 'warn' %>"><%= ai.enabled() ? 'aktiv' : 'demo-svar' %></span></td></tr>
+<tr><td>Dinero API</td><td><span class="pill <%= dinero ? 'ok' : 'warn' %>"><%= dinero ? 'konfigureret' : 'CSV-eksport' %></span></td></tr>
+<tr><td>Omada Open API</td><td><span class="pill">ikke bygget endnu</span></td></tr>
+</table>
+<p class="small muted">Nøgler sættes i <code>.env</code>-filen (se README) og kræver genstart.</p>
+<form method="post" action="/settings/sync"><%- include('partials/csrf') %><button class="btn sec">Synkronisér enheder nu</button></form></div>
+</div></div>
+<%- include('partials/footer') %>

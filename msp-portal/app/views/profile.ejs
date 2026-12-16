@@ -1,0 +1,21 @@
+<%- include('partials/header') %>
+<h1>Min profil</h1>
+<div class="grid g2">
+<div class="card"><h2>To-faktor-login</h2>
+<% if (user.totp_enabled) { %>
+  <p><span class="pill ok">Slået til</span></p>
+  <form method="post" action="/profile/2fa/disable"><%- include('partials/csrf') %><label>Kode for at slå fra</label><div class="row"><input name="code" required><button class="btn bad shrink">Slå fra</button></div></form>
+<% } else { %>
+  <p>Scan koden med Google Authenticator, Microsoft Authenticator, 1Password e.l., og indtast den 6-cifrede kode.</p>
+  <img src="<%= qr %>" alt="QR-kode" width="180" height="180">
+  <p class="small muted">Eller indtast manuelt: <code><%= secret %></code></p>
+  <form method="post" action="/profile/2fa/enable"><%- include('partials/csrf') %><div class="row"><input name="code" placeholder="123456" required><button class="btn shrink">Slå til</button></div></form>
+<% } %>
+</div>
+<div class="card"><h2>Skift adgangskode</h2>
+<form method="post" action="/profile/password"><%- include('partials/csrf') %>
+<label>Nuværende</label><input type="password" name="current" required>
+<label>Ny (mindst 10 tegn)</label><input type="password" name="password" minlength="10" required>
+<p><button class="btn">Skift</button></p></form></div>
+</div>
+<%- include('partials/footer') %>

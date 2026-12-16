@@ -1,0 +1,8 @@
+<%- include('partials/header') %>
+<h1>#<%= t.id %> <%= t.subject %></h1>
+<p class="small muted">Status: <strong><%= TICKET_STATUS[t.status] %></strong> · oprettet <%= fmtDate(t.created_at) %></p>
+<div style="max-width:780px">
+<% msgs.forEach(m => { %><div class="msg <%= m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname %></strong> · <%= fmtDate(m.created_at) %></div><div class="body"><%= m.body %></div></div><% }) %>
+<% if (t.status !== 'resolved') { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Skriv et svar</label><textarea name="body" required></textarea><p><button class="btn">Send</button></p></form><% } %>
+<p><a href="/portal">← Tilbage</a></p></div>
+<%- include('partials/footer') %>

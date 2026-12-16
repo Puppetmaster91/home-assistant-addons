@@ -1,0 +1,68 @@
+// Kundeportal
+const router = require('express').Router();
+const { db, audit } = require('../db');
+const lib = require('../lib');
+const ai = require('../ai');
+const { requireRole, flash } = require('../auth');
+const { createTicket } = require('./tickets');
+
+const C = requireRole('customer');
+
+router.get('/portal', C, (req, res) => {
+  const cid = req.user.customer_id;
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(cid);
+  lib.expireGrants();
+  res.render('portal', {
+    title: 'Mit netværk', c,
+    st: lib.customerStatus(cid), up: lib.uptime(cid), daily: lib.dailyUptime(cid),
+    devices: db.prepare('SELECT * FROM devices WHERE customer_id=? ORDER BY type, name').all(cid),
+    alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? AND resolved_at IS NULL').all(cid),
+    products: db.prepare('SELECT * FROM products WHERE customer_id=? ORDER BY purchase_date DESC').all(cid).map((p) => ({ ...p, w: lib.warranty(p) })),
+    docs: db.prepare('SELECT * FROM documents WHERE customer_id=? ORDER BY created_at DESC').all(cid),
+    tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC LIMIT 10').all(cid),
+    grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),
+    accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%') ORDER BY ts DESC LIMIT 15").all(cid),
+    invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status!='draft' ORDER BY period DESC").all(cid),
+  });
+});
+
+router.get('/portal/tickets/:id', C, (req, res) => {
+  const t = db.prepare('SELECT * FROM tickets WHERE id=? AND customer_id=?').get(req.params.id, req.user.customer_id);
+  if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
+  const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? AND internal=0 ORDER BY created_at').all(t.id);
+  res.render('portal_ticket', { title: `Sag #${t.id}`, t, msgs });
+});
+
+router.get('/portal/invoices/:id', C, (req, res) => {
+  const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status!='draft'").get(req.params.id, req.user.customer_id);
+  if (!inv) return res.status(404).end();
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
+});
+
+// AI-chat
+router.get('/portal/chat', C, (req, res) => {
+  res.render('chat', { title: 'AI-support', history: req.session.chat || [], aiOn: ai.enabled() });
+});
+router.post('/portal/chat', C, async (req, res) => {
+  const msg = String(req.body.message || '').slice(0, 2000).trim();
+  if (!msg) return res.json({ error: 'Tom besked' });
+  const history = req.session.chat || [];
+  history.push({ role: 'user', content: msg });
+  const answer = await ai.reply(history, req.user.customer_id);
+  history.push({ role: 'assistant', content: answer });
+  req.session.chat = history.slice(-30);
+  res.json({ answer });
+});
+router.post('/portal/chat/escalate', C, (req, res) => {
+  const history = req.session.chat || [];
+  if (!history.length) return res.redirect('/portal/chat');
+  const body = 'Oprettet fra AI-chat. Samtale:\n\n' + history.map((m) => `${m.role === 'user' ? 'Kunde' : 'AI'}: ${m.content}`).join('\n\n');
+  const subject = (history.find((m) => m.role === 'user')?.content || 'Hjælp ønskes').slice(0, 80);
+  const id = createTicket({ customerId: req.user.customer_id, subject, body, priority: 'normal', userId: req.user.id, source: 'ai-chat' });
+  req.session.chat = [];
+  flash(req, 'ok', `Supportsag #${id} er oprettet. Vi vender tilbage hurtigst muligt.`);
+  res.redirect(`/portal/tickets/${id}`);
+});
+router.post('/portal/chat/clear', C, (req, res) => { req.session.chat = []; res.redirect('/portal/chat'); });
+
+module.exports = router;

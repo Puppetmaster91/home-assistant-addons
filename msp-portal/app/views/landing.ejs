@@ -1,0 +1,35 @@
+<%- include('partials/head') %>
+<body class="pub">
+<header><strong>⛭ <%= settings.company_name %></strong><a class="btn" href="/login">Log ind</a></header>
+<section class="hero"><div style="max-width:1100px;margin:0 auto">
+  <h1>Stabilt netværk, uden at du skal tænke på det</h1>
+  <p>Vi drifter og overvåger netværk for små virksomheder og private, primært på Ubiquiti UniFi og TP-Link Omada. Vi ser det, når noget går ned, ofte før du gør.</p>
+  <a class="btn" href="#kontakt">Kontakt os</a>
+</div></section>
+<div class="wrap">
+  <h2>Vores pakker</h2>
+  <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+    <div class="card"><h3>Drift</h3><p>Fast månedligt beløb. Overvågning døgnet rundt, opdateringer, support og alarmer, når noget går ned.</p>
+      <div class="row"><div><label>Netværk</label><select id="psize"><option value="small">Lille (1–5 enheder)</option><option value="medium">Mellem (6–20)</option><option value="large">Stor (20+)</option></select></div>
+      <div><label>Afstand (km)</label><input id="pkm" type="number" value="10" min="0"></div></div>
+      <p class="price"><span id="pprice">–</span> <span class="small muted">kr./md. ekskl. moms</span></p></div>
+    <div class="card"><h3>Time and material</h3><p>Du betaler kun for den tid og det materiel, vi bruger. God til mindre netværk med få behov.</p>
+      <p class="price"><%= Number(settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time ekskl. moms</span></p></div>
+    <div class="card"><h3>Ny kunde?</h3><p>Vi kommer gerne ud og kigger på jeres netværk og giver et uforpligtende tilbud på nyt udstyr og drift.</p></div>
+  </div>
+
+  <h2 id="kontakt" style="margin-top:2rem">Kontakt os</h2>
+  <% if (sent === '1') { %><div class="flash ok">Tak for din henvendelse. Vi vender tilbage hurtigst muligt.</div><% } else if (sent === '0') { %><div class="flash error">Udfyld navn, e-mail og besked.</div><% } %>
+  <form class="card" method="post" action="/contact" style="max-width:640px"><%- include('partials/csrf') %>
+    <div class="row"><div><label>Navn *</label><input name="name" required></div><div><label>Firma</label><input name="company"></div></div>
+    <div class="row"><div><label>E-mail *</label><input type="email" name="email" required></div><div><label>Telefon</label><input name="phone"></div></div>
+    <label>Hvad kan vi hjælpe med? *</label><textarea name="message" required></textarea>
+    <input name="website" style="display:none" tabindex="-1" autocomplete="off">
+    <p><button class="btn">Send</button></p>
+  </form>
+</div>
+<script>
+async function upd(){const r=await fetch('/api/price?size='+psize.value+'&km='+pkm.value);const j=await r.json();pprice.textContent=j.price.toLocaleString('da-DK')}
+psize.onchange=upd;pkm.oninput=upd;upd();
+</script>
+</body></html>

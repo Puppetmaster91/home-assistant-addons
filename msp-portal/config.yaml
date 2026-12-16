@@ -1,0 +1,38 @@
+name: MSP-portal
+version: "0.1.0"
+slug: msp_portal
+description: Kundeportal til drift af UniFi- og Omada-netværk, med sager, supportadgang, garanti og fakturering.
+url: https://github.com/Puppetmaster91/home-assistant-addons
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+ports:
+  8742/tcp: 8742
+ports_description:
+  8742/tcp: Webportal (peg Nginx Proxy Manager herhen)
+webui: http://[HOST]:[PORT:8742]/
+backup: cold
+options:
+  admin_email: dig@ditfirma.dk
+  admin_password: null
+  cookie_secure: true
+  seed_demo: true
+  sync_interval_minutes: 5
+  max_upload_mb: 50
+schema:
+  admin_email: email
+  admin_password: password
+  cookie_secure: bool
+  seed_demo: bool
+  unifi_api_key: password?
+  sync_interval_minutes: int(1,60)
+  anthropic_api_key: password?
+  ai_model: str?
+  alert_webhook_url: url?
+  dinero_client_id: str?
+  dinero_api_key: password?
+  dinero_org_id: str?
+  max_upload_mb: int(1,500)

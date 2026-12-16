@@ -1,0 +1,37 @@
+<table>
+<tr><th>Produkt</th><th>Købt</th><th>Garanti</th><th style="width:30%">Garanti-forløb</th><th>Service</th><% if (locals.editable) { %><th></th><% } %></tr>
+<% products.forEach(p => { %>
+<tr>
+  <td><strong><%= p.name %></strong><div class="muted small"><%= [p.vendor, p.model, p.serial && 'SN ' + p.serial].filter(Boolean).join(' · ') %></div></td>
+  <td class="nowrap"><%= fmtDate(p.purchase_date) %></td>
+  <td class="nowrap"><%= p.warranty_months %> mdr.<div class="small muted">til <%= fmtDate(p.w.end) %></div></td>
+  <td>
+    <div class="bar <%= p.w.state %>"><span style="width:<%= p.w.pct %>%"></span></div>
+    <div class="small muted"><%= p.w.daysLeft > 0 ? p.w.daysLeft + ' dage tilbage' : 'Garantien er udløbet' %></div>
+  </td>
+  <td><% if (p.has_service) { %>
+      <span class="pill <%= p.w.service ? p.w.service.state : '' %>"><%= p.service_level || 'Service' %></span>
+      <div class="small muted"><%= p.service_provider || '' %><%= p.service_end ? ' · til ' + fmtDate(p.service_end) : '' %></div>
+    <% } else { %><span class="muted small">Ingen<%= /ubiquiti/i.test(p.vendor||'') ? ' (tilbydes ikke)' : '' %></span><% } %></td>
+  <% if (locals.editable) { %><td class="nowrap">
+    <details><summary class="small">Ret</summary>
+      <form method="post" action="/customers/<%= p.customer_id %>/products" style="min-width:260px"><%- include('csrf') %><input type="hidden" name="product_id" value="<%= p.id %>">
+        <label>Navn</label><input name="name" value="<%= p.name %>" required>
+        <label>Leverandør</label><input name="vendor" value="<%= p.vendor||'' %>">
+        <label>Model</label><input name="model" value="<%= p.model||'' %>">
+        <label>Serienr.</label><input name="serial" value="<%= p.serial||'' %>">
+        <label>Købsdato</label><input type="date" name="purchase_date" value="<%= p.purchase_date %>" required>
+        <label>Garanti (mdr.)</label><input type="number" name="warranty_months" value="<%= p.warranty_months %>">
+        <label><input type="checkbox" name="has_service" <%= p.has_service ? 'checked' : '' %> style="width:auto"> Serviceaftale</label>
+        <label>Serviceudbyder</label><input name="service_provider" value="<%= p.service_provider||'' %>">
+        <label>Serviceniveau</label><input name="service_level" value="<%= p.service_level||'' %>">
+        <label>Service udløber</label><input type="date" name="service_end" value="<%= p.service_end||'' %>">
+        <label>Pris</label><input type="number" step="0.01" name="price" value="<%= p.price||'' %>">
+        <p><button class="btn sm">Gem</button></p>
+      </form>
+      <form method="post" action="/products/<%= p.id %>/delete"><%- include('csrf') %><button class="btn sm bad">Slet</button></form>
+    </details></td><% } %>
+</tr>
+<% }) %>
+<% if (!products.length) { %><tr><td colspan="6" class="muted">Ingen produkter registreret.</td></tr><% } %>
+</table>
