@@ -439,7 +439,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -489,6 +489,38 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);
+});
+// ---------- Backup og sikkerhed ----------
+const BK = require('../backup');
+router.post('/settings/backup', requirePerm('settings'), (req, res) => {
+  const b = req.body, dir = String(b.backup_copy_dir || '').trim();
+  if (dir && (!dir.startsWith('/') || dir.includes('..'))) { flash(req, 'error', 'Mappen skal være en fuld sti, fx /share/msp-portal-backup.'); return res.redirect('/settings#backup'); }
+  setSetting('backup_enabled', b.backup_enabled ? '1' : '0');
+  setSetting('backup_time', /^\d{2}:\d{2}$/.test(b.backup_time || '') ? b.backup_time : '03:00');
+  setSetting('backup_keep', String(Math.min(365, Math.max(1, Number(b.backup_keep) || 14))));
+  setSetting('backup_copy_dir', dir);
+  audit(req.user.id, 'settings.backup', null, dir || null, req.ip);
+  flash(req, 'ok', 'Backup-indstillingerne er gemt.');
+  res.redirect('/settings#backup');
+});
+router.post('/settings/backup/run', requirePerm('settings'), async (req, res) => {
+  try { const r = await BK.run('manuel, ' + req.user.name); audit(req.user.id, 'backup.created', null, r.file, req.ip); flash(req, r.copied && String(r.copied).startsWith('fejl') ? 'error' : 'ok', `Backup ${r.file} (${(r.size / 1048576).toFixed(1).replace('.', ',')} MB) er taget.${r.copied ? (String(r.copied).startsWith('fejl') ? ' Kopien fejlede: ' + r.copied.slice(6) : ' Kopieret til ' + r.copied + '.') : ''}`); }
+  catch (e) { flash(req, 'error', 'Backuppen fejlede: ' + e.message); }
+  res.redirect('/settings#backup');
+});
+router.get('/settings/backup/:file', requirePerm('settings'), (req, res) => {
+  if (!BK.NAME.test(req.params.file)) return res.status(404).end();
+  const f = path.join(BK.DIR, req.params.file);
+  if (!fs.existsSync(f)) return res.status(404).end();
+  audit(req.user.id, 'backup.downloaded', null, req.params.file, req.ip);
+  res.download(f);
+});
+router.post('/settings/security', requirePerm('settings'), (req, res) => {
+  if (req.body.require_2fa && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings'); }
+  setSetting('require_2fa', req.body.require_2fa ? '1' : '0');
+  audit(req.user.id, 'settings.security', null, req.body.require_2fa ? '2FA påkrævet' : '2FA frivillig', req.ip);
+  flash(req, 'ok', req.body.require_2fa ? 'To-faktor er nu påkrævet for medarbejdere.' : 'To-faktor er frivillig.');
+  res.redirect('/settings');
 });
 router.post('/settings', requirePerm('settings'), (req, res) => {
   const s = getSettings();

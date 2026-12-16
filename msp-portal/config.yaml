@@ -1,5 +1,5 @@
 name: MSP-portal
-version: "0.12.0"
+version: "0.13.0"
 slug: msp_portal
 description: Kundeportal til drift af UniFi- og Omada-netværk, med sager, supportadgang, garanti og fakturering.
 url: https://github.com/Puppetmaster91/home-assistant-addons
@@ -15,6 +15,9 @@ ports_description:
   8742/tcp: Webportal (peg Nginx Proxy Manager herhen)
 webui: http://[HOST]:[PORT:8742]/
 backup: cold
+map:
+  - type: share
+    read_only: false
 options:
   admin_email: dig@ditfirma.dk
   admin_password: null

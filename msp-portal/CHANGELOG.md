@@ -1,3 +1,8 @@
+## 0.13.0
+- Automatisk backup hver nat (Admin → Indstillinger → Backup). Den tager databasen, uploads, medarbejderdokumenter og hjemmesidens billeder i én .tar.gz-fil. Du vælger tidspunktet og hvor mange backups der gemmes, og kan tage en backup med det samme og hente den ned.
+- Backups kan også kopieres til en anden mappe, fx /share/msp-backup, så Home Assistants egen backup eller en netværksmappe får dem med. Add-on'et har nu adgang til /share.
+- Krav om to-faktor-login for alle medarbejdere (Indstillinger → Sikkerhed). Medarbejdere uden 2FA sendes til deres profil for at slå det til, før de kan bruge portalen. Kunder påvirkes ikke. Kravet kan kun slås til, når du selv har 2FA, så du ikke låser dig ude.
+
 ## 0.12.0
 - Hjemmesiden kan redigeres under Admin → Hjemmeside. Opret flere sider, som vises i menuen øverst, vælg rækkefølgen, og gem nye sider som kladde, indtil de er klar.
 - Hver side bygges af blokke: topbillede, tekst, tekst og billede, billede, kort i kolonner, knap, pakker og priser samt kontaktformular. Blokkene kan flyttes op og ned og fjernes.

@@ -72,6 +72,11 @@ app.use((req, res, next) => {
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
+  // Kræv 2FA for medarbejdere, når det er slået til under Indstillinger
+  if (req.user && req.user.role !== 'customer' && !req.user.totp_enabled && res.locals.settings.require_2fa === '1' && !/^\/(profile|logout|static|site-media)/.test(req.path)) {
+    req.session.flash = { type: 'error', msg: 'Slå to-faktor til for at fortsætte. Det er et krav for alle medarbejdere.' };
+    return res.redirect('/profile');
+  }
   if (req.user?.must_change && !/^\/(profile|logout|static|user-docs)/.test(req.path)) {
     req.session.flash = { type: 'error', msg: 'Vælg din egen adgangskode, før du fortsætter.' };
     return res.redirect('/profile');
@@ -119,6 +124,7 @@ const { cfg } = require('./config');
 let lastSync = 0;
 async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
+  require('./backup').tick();
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }
