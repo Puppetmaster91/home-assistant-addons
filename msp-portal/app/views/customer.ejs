@@ -30,6 +30,7 @@
 <div class="card"><h2>Kontakt</h2>
 <p><%= c.contact_name || '–' %><br><% if (c.email) { %><a href="mailto:<%= c.email %>"><%= c.email %></a><br><% } %><%= c.phone || '' %><br><span class="muted small">CVR <%= c.cvr || '–' %></span></p>
 <% if (can('director')) { %><p class="small">Pris: <strong><%= c.package === 'drift' ? kr(price) + ' / md.' : c.package === 'tm' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
+<% if (can('director') && c.vendor === 'unifi') { const ua = unifiAccess(c); %><p class="small">UniFi-adgang: <span class="pill <%= ua[0] %>"><%= ua[1] %></span><%= c.ukey_mode === 'fabric' && c.fabric_name ? ' · ' + c.fabric_name : '' %></p><% } %>
 <% if (c.notes) { %><h3>Noter</h3><p class="small" style="white-space:pre-wrap"><%= c.notes %></p><% } %>
 <h3>Portal-logins</h3>
 <% users.filter(u => !u.deleted_at).forEach(u => { %><div class="small"><% if (can('director','support')) { %><a href="/users/<%= u.id %>"><%= u.name %></a><% } else { %><%= u.name %><% } %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %><%= !u.active ? ' · deaktiveret' : u.locked ? ' · låst' : '' %></div><% }) %>

@@ -6,6 +6,7 @@
   <% if (user.role === 'customer') { %>
     <%- nav('/portal', 'Mit netværk') %>
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
+    <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
     <%- nav('/dashboard', 'Overblik', locals.openAlerts || '') %>
     <%- nav('/customers', 'Kunder') %>
@@ -14,6 +15,7 @@
       <div class="sec">Salg</div>
       <%- nav('/quotes', 'Tilbud') %>
       <%- nav('/contacts', 'Henvendelser', locals.newContacts || '') %>
+      <% if (shopOn || can('director')) { %><%- nav('/webshop', 'Webshop', locals.newOrders || '') %><% } %>
     <% } %>
     <% if (can('director','support')) { %>
       <div class="sec">Brugere</div>

@@ -1,0 +1,15 @@
+<%- include('partials/header', { navOn: '/webshop' }) %>
+<div class="head"><div><h1>Ordre #<%= o.id %> <span class="pill <%= S.OSTATUS[o.status][0] %>"><%= S.OSTATUS[o.status][1] %></span></h1><div class="small muted"><%= fmtDate(o.created_at) %> · <%= S.PAY[o.pay] %><%= o.is_quote ? ' · prisforespørgsel (priser var skjult)' : '' %></div></div><a class="btn sec" href="/webshop">Tilbage</a></div>
+<div class="grid g2"><div class="card"><h2>Varer</h2><table><tr><th>Vare</th><th>Antal</th><th class="right">Stk.</th><th class="right">Beløb</th></tr>
+<% ls.forEach(l => { %><tr><td><%= l.description %><div class="small muted"><%= [l.vendor, l.model].filter(Boolean).join(' · ') %><%= l.warranty_months ? ' · ' + l.warranty_months + ' mdr. garanti' : '' %></div></td><td><%= l.qty %></td><td class="right nowrap"><%= kr(l.unit_price) %></td><td class="right nowrap"><%= kr(l.qty * l.unit_price) %></td></tr><% }) %>
+<tr><td colspan="3"><strong>I alt ekskl. moms</strong></td><td class="right nowrap"><strong><%= kr(total) %></strong></td></tr></table>
+<% if (o.quote_id) { %><p><a href="/quotes/<%= o.quote_id %>">Se tilbud #<%= o.quote_id %></a></p><% } else { %><form method="post" action="/webshop/orders/<%= o.id %>/quote"><%- include('partials/csrf') %><button class="btn sec sm">Lav tilbud ud fra ordren</button></form><% } %></div>
+<div><div class="card"><h2>Kunde</h2><p><%= o.name %><%= o.company ? ', ' + o.company : '' %><br><a href="mailto:<%= o.email %>"><%= o.email %></a><br><%= o.phone || '' %><br><span class="small muted"><%= o.address || '' %></span></p>
+<% if (o.note) { %><p class="small" style="white-space:pre-wrap"><%= o.note %></p><% } %>
+<% if (o.customer_id) { %><p><a href="/customers/<%= o.customer_id %>">Gå til <%= o.cname %></a></p><% } else { %><form method="post" action="/webshop/orders/<%= o.id %>/customer"><%- include('partials/csrf') %><button class="btn sm sec">Opret som kunde</button></form><% } %></div>
+<form class="card" method="post" action="/webshop/orders/<%= o.id %>/status"><%- include('partials/csrf') %><h2>Status</h2>
+<select name="status"><% for (const [k, v] of Object.entries(S.OSTATUS)) { %><option value="<%= k %>" <%= o.status === k ? 'selected' : '' %>><%= v[1] %></option><% } %></select>
+<% if (!o.customer_id) { %><label>Kobl til eksisterende kunde (valgfrit)</label><select name="customer_id"><option value="">– ingen –</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select><% } %>
+<p class="small muted">Når ordren markeres som leveret til en kunde, kommer udstyret på kundens garantiliste<%= o.pay === 'faktura' ? ' og beløbet på næste faktura' : '' %>. Annullering lægger varerne tilbage på lager.</p>
+<p><button class="btn">Opdatér</button></p></form></div></div>
+<%- include('partials/footer') %>

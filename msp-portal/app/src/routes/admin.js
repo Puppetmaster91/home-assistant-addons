@@ -54,7 +54,7 @@ router.get('/customers/new', requireRole('director', 'sales'), async (req, res) 
 router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
-  const hosts = await unifi.listHosts().catch(() => []);
+  const hosts = await unifi.listHosts(c).catch(() => []);
   res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts });
 });
 
@@ -66,8 +66,11 @@ function customerFields(b, user) {
     hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
     unifi_host_id: b.unifi_host_id || null, console_url: b.console_url || null, notes: b.notes || null,
   };
+  f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
+  f.fabric_name = b.fabric_name || null;
+  if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (user.role !== 'director') { delete f.monthly_price_override; delete f.hourly_rate; delete f.unifi_host_id; delete f.console_url; }
+  if (user.role !== 'director') { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'console_url', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
@@ -318,7 +321,7 @@ router.post('/settings/integrations/:k/test', requireRole('director'), async (re
 });
 router.post('/settings', requireRole('director'), (req, res) => {
   const s = getSettings();
-  for (const k of Object.keys(s)) if (k in req.body) setSetting(k, req.body[k]);
+  for (const k of Object.keys(s)) if (k in req.body && !k.startsWith('integ.') && k !== 'shop_enabled' && k !== 'shop_seeded') { const v = req.body[k]; setSetting(k, Array.isArray(v) ? v[v.length - 1] : v); }
   audit(req.user.id, 'settings.updated', null, null, req.ip);
   flash(req, 'ok', 'Indstillinger gemt.');
   res.redirect('/settings');

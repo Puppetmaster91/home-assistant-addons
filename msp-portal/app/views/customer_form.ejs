@@ -23,6 +23,14 @@
     <% hosts.forEach(h => { %><option value="<%= h.id %>" <%= c.unifi_host_id===h.id?'selected':'' %>><%= h.name %></option><% }) %>
     <% if (c.unifi_host_id && !hosts.find(h => h.id === c.unifi_host_id)) { %><option value="<%= c.unifi_host_id %>" selected><%= c.unifi_host_id %></option><% } %></select></div>
 </div>
+<div class="row">
+  <div><label>UniFi API-nøgle</label><select name="ukey_mode" onchange="fab.hidden=this.value!=='fabric'"><option value="global" <%= c.ukey_mode !== 'fabric' ? 'selected' : '' %>>Fælles nøgle (fra Indstillinger)</option><option value="fabric" <%= c.ukey_mode === 'fabric' ? 'selected' : '' %>>Egen nøgle (sitet ligger i en fabric)</option></select></div>
+</div>
+<div id="fab" <%= c.ukey_mode === 'fabric' ? '' : 'hidden' %>>
+<div class="row"><div><label>Fabric-navn</label><input name="fabric_name" value="<%= c.fabric_name || '' %>"></div>
+<div><label>Fabricens API-nøgle</label><input name="unifi_api_key" type="password" autocomplete="off" placeholder="<%= c.unifi_api_key ? '•••• ' + c.unifi_api_key.slice(-4) + ', indsæt ny for at skifte' : 'Ikke sat' %>"></div></div>
+<% if (c.unifi_api_key) { %><label class="small"><input type="checkbox" name="unifi_api_key_clear" style="width:auto"> Fjern den gemte nøgle</label><% } %>
+<p class="small muted">Sites i en fabric under din MSP kan kun læses med en nøgle, der er lavet i selve fabricen (unifi.ui.com → fabricen → Settings → API). Ubiquiti har ingen samlet MSP-API endnu. Gem kunden med nøglen først, så kan consoles i fabricen vælges ovenfor.</p></div>
 <label>Direkte link til console/fabric (valgfrit, overstyrer standard-link til unifi.ui.com)</label><input name="console_url" value="<%= c.console_url || '' %>" placeholder="https://unifi.ui.com/consoles/…">
 <% } else { %><input type="hidden" name="vendor" value="<%= c.vendor %>"><% } %>
 <label>Noter</label><textarea name="notes"><%= c.notes || '' %></textarea>

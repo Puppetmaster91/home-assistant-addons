@@ -12,19 +12,32 @@ async function api(path, key = cfg('unifi_api_key')) {
   if (!res.ok) throw new Error(`UniFi API ${res.status} ${path}`);
   return res.json();
 }
-async function paged(path) {
+async function paged(path, key) {
   const out = []; let token = null;
   do {
     const sep = path.includes('?') ? '&' : '?';
-    const j = await api(path + (token ? `${sep}nextToken=${encodeURIComponent(token)}` : ''));
+    const j = await api(path + (token ? `${sep}nextToken=${encodeURIComponent(token)}` : ''), key);
     out.push(...(j.data || []));
     token = j.nextToken || null;
   } while (token);
   return out;
 }
 
-// Liste over consoles (hosts) til at koble kunder på
-async function listHosts() {
+// Kundens nøgle: egen fabric-nøgle, ellers den fælles nøgle
+const keyFor = (c) => (c && c.ukey_mode === 'fabric' ? c.unifi_api_key || '' : cfg('unifi_api_key'));
+function accessState(c) {
+  if (c.vendor !== 'unifi') return null;
+  if (c.ukey_mode === 'fabric') return c.unifi_api_key ? ['ok', 'egen fabric-nøgle'] : ['bad', 'fabric-nøgle mangler'];
+  return cfg('unifi_api_key') ? ['ok', 'fælles nøgle'] : ['warn', 'demo-data'];
+}
+
+// Liste over consoles (hosts) til at koble kunder på. Med en kunde i en fabric bruges dens egen nøgle.
+async function listHosts(c) {
+  const key = keyFor(c);
+  if (c && c.ukey_mode === 'fabric' && key) {
+    const hosts = await paged('/v1/hosts?pageSize=100', key);
+    return hosts.map((h) => ({ id: h.id, name: h.reportedState?.name || h.reportedState?.hostname || h.id, ip: h.ipAddress }));
+  }
   if (!isLive()) {
     return db.prepare('SELECT unifi_host_id id, name FROM customers WHERE unifi_host_id IS NOT NULL').all()
       .map((h) => ({ id: h.id, name: h.name + ' (demo)' }));
@@ -52,9 +65,14 @@ function typeFromProductLine(d) {
 // Synkroniser enheder + gem måling til oppetid + lav alarmer
 async function sync() {
   const customers = db.prepare("SELECT * FROM customers WHERE vendor='unifi' AND unifi_host_id IS NOT NULL").all();
-  if (isLive()) {
-    const groups = await paged('/v1/devices?pageSize=100');
-    for (const c of customers) {
+  // Én forespørgsel pr. nøgle: den fælles nøgle og hver fabric-nøgle for sig
+  const byKey = new Map();
+  for (const c of customers) { const k = keyFor(c); if (k) { if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(c); } }
+  for (const [key, list] of byKey) {
+    let groups;
+    try { groups = await paged('/v1/devices?pageSize=100', key); }
+    catch (e) { console.error(`UniFi-synk fejlede for ${list.map((c) => c.name).join(', ')}:`, e.message); continue; }
+    for (const c of list) {
       const g = groups.find((x) => x.hostId === c.unifi_host_id);
       if (!g) continue;
       for (const d of g.devices || []) {
@@ -113,4 +131,4 @@ function notify(text, customerId) {
 async function provisionTempAccess(grant) { return { automated: false }; }
 async function revokeTempAccess(grant) { return { automated: false }; }
 
-module.exports = { isLive, listHosts, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+module.exports = { isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };

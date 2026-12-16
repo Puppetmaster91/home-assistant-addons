@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<body class="pub">
+<header><strong>⛭ <%= settings.company_name %></strong><span><a href="/" style="margin-right:1rem">Forside</a><% if (me) { %><a class="btn" href="/portal">Mit netværk</a><% } else if (locals.user) { %><a class="btn" href="/webshop">Til admin</a><% } else { %><a class="btn" href="/login">Log ind</a><% } %></span></header>
+<div class="wrap">
+<h1>Køb udstyr</h1>
+<p class="muted">Netværksudstyr, vi selv bruger og kan stå inde for.<%= prices ? ' Priser er ekskl. moms.' : ' Send en forespørgsel, så vender vi tilbage med en pris.' %></p>
+<% if (locals.flash) { %><div class="flash <%= flash.type %>"><%= flash.msg %></div><% } %>
+<% if (done) { %><div class="flash ok"><%= sent === 'q' ? `Tak for din forespørgsel (#${done}). Vi vender tilbage med et tilbud.` : `Tak for din bestilling. Ordrenummer #${done}. Vi sender en bekræftelse.` %></div><% } %>
+<nav class="tabs"><a href="/shop" class="<%= !cat ? 'on' : '' %>">Alt</a><% cats.forEach(k => { %><a href="/shop?cat=<%= encodeURIComponent(k) %>" class="<%= cat === k ? 'on' : '' %>"><%= k %></a><% }) %></nav>
+<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
+<% list.forEach(i => { %><div class="card"><div class="small muted"><%= [i.vendor, i.model].filter(Boolean).join(' · ') %></div><h3 style="margin-top:.2rem"><%= i.name %></h3><p class="small"><%= i.description %></p>
+<p><% if (prices) { %><span class="price" style="font-size:1.3rem"><%= kr(i.price) %></span><% } else { %><span class="muted">Pris på forespørgsel</span><% } %></p>
+<p class="small muted"><%= i.stock == null ? '' : i.stock > 0 ? i.stock + ' på lager' : 'Bestillingsvare' %><%= i.warranty_months ? ' · ' + i.warranty_months + ' mdr. garanti' : '' %></p>
+<form method="post" action="/shop/cart"><%- include('partials/csrf') %><input type="hidden" name="id" value="<%= i.id %>"><input type="hidden" name="cat" value="<%= cat %>"><button class="btn sm">Læg i kurv</button></form></div><% }) %>
+</div>
+<h2 id="kurv" style="margin-top:2rem">Kurv</h2>
+<% if (!cart.length) { %><p class="muted">Kurven er tom.</p><% } else { %>
+<div class="card"><table><tr><th>Vare</th><th>Antal</th><% if (prices) { %><th class="right">Beløb</th><% } %></tr>
+<% cart.forEach(l => { %><tr><td><%= l.name %></td><td><form method="post" action="/shop/cart" class="row" style="max-width:200px"><%- include('partials/csrf') %><input type="hidden" name="id" value="<%= l.id %>"><input type="hidden" name="set" value="1"><input type="number" name="qty" value="<%= l.qty %>" min="0" max="99" aria-label="Antal"><button class="btn sm sec shrink">Opdatér</button></form></td><% if (prices) { %><td class="right"><%= kr(l.qty * l.price) %></td><% } %></tr><% }) %>
+<% if (prices) { const sum = cart.reduce((a, l) => a + l.qty * l.price, 0); %><tr><td colspan="2"><strong>I alt ekskl. moms</strong></td><td class="right"><strong><%= kr(sum) %></strong></td></tr><tr><td colspan="2" class="muted">Inkl. <%= settings.vat_rate %> % moms</td><td class="right muted"><%= kr(sum * (1 + settings.vat_rate / 100)) %></td></tr><% } %></table></div>
+<form class="card" method="post" action="/shop/order" style="max-width:720px"><%- include('partials/csrf') %><h2><%= prices ? 'Bestil' : 'Send prisforespørgsel' %></h2>
+<div class="row"><div><label>Navn *</label><input name="name" required value="<%= me ? me.name : '' %>"></div><div><label>Firma</label><input name="company" value="<%= me ? me.c.name : '' %>"></div></div>
+<div class="row"><div><label>E-mail *</label><input type="email" name="email" required value="<%= me ? me.email : '' %>"></div><div><label>Telefon</label><input name="phone" value="<%= me ? (me.phone || me.c.phone || '') : '' %>"></div></div>
+<label>Leveringsadresse</label><input name="address" value="<%= me ? (me.c.address || '') : '' %>">
+<% if (prices) { %><label>Betaling</label><select name="pay"><% if (me) { %><option value="faktura">Faktura (kommer med på næste faktura)</option><% } %><option value="overforsel">Bankoverførsel</option></select><% } %>
+<label>Bemærkning</label><textarea name="note" style="min-height:60px"></textarea>
+<input name="website" style="display:none" tabindex="-1" autocomplete="off">
+<p><button class="btn"><%= prices ? 'Send bestilling' : 'Send forespørgsel' %></button></p></form>
+<% } %>
+</div></body></html>

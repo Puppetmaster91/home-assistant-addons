@@ -22,6 +22,7 @@ router.post('/contact', (req, res) => {
 
 // Prisberegner på forsiden (Drift)
 router.get('/api/price', (req, res) => {
+  if (getSettings().pub_prices === '0') return res.status(404).json({ error: 'Priser er skjult' });
   const p = driftPrice({ package: 'drift', network_size: req.query.size || 'small', distance_km: Number(req.query.km || 0) });
   res.json({ price: p });
 });

@@ -7,6 +7,10 @@
 <div class="row"><div><label>Drift lille / md.</label><input type="number" name="price_small" value="<%= settings.price_small %>"></div><div><label>Drift mellem / md.</label><input type="number" name="price_medium" value="<%= settings.price_medium %>"></div><div><label>Drift stor / md.</label><input type="number" name="price_large" value="<%= settings.price_large %>"></div></div>
 <div class="row"><div><label>Kr. pr. km / md.</label><input type="number" step="0.1" name="price_per_km" value="<%= settings.price_per_km %>"></div><div><label>Gratis km</label><input type="number" name="free_km" value="<%= settings.free_km %>"></div><div><label>Timepris</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>"></div></div>
 <p class="small muted">Drift-pris = grundpris for størrelse + (km − gratis km) × kr. pr. km. Kan overstyres pr. kunde.</p>
+<h2>Offentlige priser</h2>
+<input type="hidden" name="pub_prices" value="0"><label><input type="checkbox" name="pub_prices" value="1" style="width:auto" <%= settings.pub_prices !== '0' ? 'checked' : '' %>> Vis priser på forsiden (drift og timepris)</label>
+<input type="hidden" name="shop_prices" value="0"><label><input type="checkbox" name="shop_prices" value="1" style="width:auto" <%= settings.shop_prices !== '0' ? 'checked' : '' %>> Vis priser i webshoppen for besøgende</label>
+<p class="small muted">Når priserne er skjult, kan besøgende sende en prisforespørgsel i stedet. Kunder, der er logget ind, ser altid priserne.</p>
 <h2>SLA (timer)</h2>
 <table><tr><th>Pakke</th><th>Første svar</th><th>Løst</th></tr>
 <% for (const p of ['drift','tm','pilot']) { %><tr><td><%= PACKAGES[p] %></td><td><input type="number" name="sla_<%= p %>_response" value="<%= settings['sla_' + p + '_response'] %>"></td><td><input type="number" name="sla_<%= p %>_resolve" value="<%= settings['sla_' + p + '_resolve'] %>"></td></tr><% } %></table>
@@ -35,6 +39,7 @@
 </form></details>
 <% } %>
 <p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
+<div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
 <div class="card"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>
 </div>
 </div></div>

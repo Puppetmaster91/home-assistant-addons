@@ -8,6 +8,7 @@ const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 const unifi = require('./unifi');
 const U = require('./users');
+const shop = require('./shop');
 const ai = require('./ai');
 
 const app = express();
@@ -56,9 +57,9 @@ app.use((req, res, next) => {
   req.user = valid && req.session.twofaOk ? u : null;
   Object.assign(res.locals, lib, {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
-    unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl,
+    unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => req.user && roles.includes(req.user.role),
-    aiFeature: ai.on(),
+    aiFeature: ai.on(), shopOn: shop.on(),
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -69,6 +70,7 @@ app.use((req, res, next) => {
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
+    res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
   }
   next();
 });
@@ -76,6 +78,7 @@ app.use((req, res, next) => {
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
+app.use(require('./routes/shop'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));

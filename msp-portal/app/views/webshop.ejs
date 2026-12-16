@@ -1,0 +1,24 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1>Webshop</h1><div class="small muted">Butikken er <strong><%= S.on() ? 'åben' : 'lukket' %></strong>. <a href="/shop" target="_blank" rel="noopener">Se butikken ↗</a></div></div>
+<% if (can('director')) { %><form method="post" action="/webshop/toggle"><%- include('partials/csrf') %><button class="btn <%= S.on() ? 'sec' : '' %>"><%= S.on() ? 'Luk webshoppen' : 'Åbn webshoppen' %></button></form><% } %></div>
+<nav class="tabs"><a href="/webshop" class="<%= tab === 'ordrer' ? 'on' : '' %>">Ordrer (<%= orders.filter(o => o.status === 'new').length %> nye)</a><a href="/webshop?tab=varer" class="<%= tab === 'varer' ? 'on' : '' %>">Varer (<%= items.length %>)</a></nav>
+<% if (tab === 'ordrer') { %>
+<div class="card"><table><tr><th>#</th><th>Kunde</th><th>Dato</th><th>Betaling</th><th>Status</th><th class="right">Beløb</th></tr>
+<% orders.forEach(o => { %><tr><td><a href="/webshop/orders/<%= o.id %>">#<%= o.id %></a></td><td><%= o.company || o.name %><% if (o.cname) { %><div class="small muted">kunde: <%= o.cname %></div><% } %></td><td class="small nowrap"><%= fmtDate(o.created_at) %></td><td class="small"><%= S.PAY[o.pay] %></td><td><span class="pill <%= S.OSTATUS[o.status][0] %>"><%= S.OSTATUS[o.status][1] %></span></td><td class="right nowrap"><%= kr(o.total) %></td></tr><% }) %>
+<% if (!orders.length) { %><tr><td colspan="6" class="muted">Ingen ordrer endnu.</td></tr><% } %></table></div>
+<% } else { %>
+<div class="card"><table><tr><th>Vare</th><th>Pris</th><th>Lager</th><th>Garanti (mdr.)</th><th>Aktiv</th><th></th></tr>
+<% items.forEach(i => { %><tr id="item-<%= i.id %>"><td colspan="6" style="padding:0"><form method="post" action="/webshop/items/<%= i.id %>" style="display:grid;grid-template-columns:2.2fr 1fr .8fr .8fr .5fr auto;gap:.5rem;align-items:center;padding:.5rem 0"><%- include('partials/csrf') %>
+<div><input name="name" value="<%= i.name %>" aria-label="Navn" required><details class="small"><summary>Flere felter</summary><div class="row"><input name="vendor" value="<%= i.vendor || '' %>" placeholder="Producent" aria-label="Producent"><input name="model" value="<%= i.model || '' %>" placeholder="Model" aria-label="Model"><input name="category" value="<%= i.category || '' %>" placeholder="Kategori" aria-label="Kategori"></div><textarea name="description" aria-label="Beskrivelse" style="min-height:50px"><%= i.description || '' %></textarea></details></div>
+<input type="number" step="0.01" name="price" value="<%= i.price %>" aria-label="Pris">
+<input type="number" name="stock" value="<%= i.stock ?? '' %>" placeholder="∞" aria-label="Lager">
+<input type="number" name="warranty_months" value="<%= i.warranty_months %>" aria-label="Garanti">
+<input type="checkbox" name="active" <%= i.active ? 'checked' : '' %> style="width:auto" aria-label="Aktiv">
+<span class="nowrap"><button class="btn sm">Gem</button> <button class="btn sm sec" formaction="/webshop/items/<%= i.id %>/delete" onclick="return confirm('Slet varen?')">Slet</button></span></form></td></tr><% }) %></table>
+<p class="small muted">Tomt lagerfelt betyder ubegrænset (fx ydelser). Inaktive varer vises ikke i butikken.</p></div>
+<form class="card" method="post" action="/webshop/items" style="max-width:860px"><%- include('partials/csrf') %><h2>Ny vare</h2>
+<div class="row"><div><label>Navn *</label><input name="name" required></div><div><label>Kategori</label><input name="category" placeholder="fx Access point"></div></div>
+<div class="row"><div><label>Producent</label><input name="vendor"></div><div><label>Model</label><input name="model"></div><div><label>Pris ekskl. moms</label><input type="number" step="0.01" name="price" required></div><div><label>Lager</label><input type="number" name="stock" placeholder="∞"></div><div><label>Garanti (mdr.)</label><input type="number" name="warranty_months" value="24"></div></div>
+<label>Beskrivelse</label><textarea name="description" style="min-height:60px"></textarea><p><button class="btn">Opret vare</button></p></form>
+<% } %>
+<%- include('partials/footer') %>
