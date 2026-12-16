@@ -34,10 +34,11 @@
       <% if (can('director','hr')) { %><%- nav('/staff', 'Medarbejdere') %><% } %><% if (may('payroll')) { %><%- nav('/payroll', 'Lønudbetaling', locals.payrollTodo || '') %><% } %>
       <% if (can('director','support')) { %><%- nav('/logins', 'Kundelogins') %><% } %>
     <% } %>
-    <% if (['billing','audit','settings','roles'].some(p => may(p))) { %>
+    <% if (['billing','audit','settings','roles','website'].some(p => may(p))) { %>
       <div class="sec">Admin</div>
       <% if (may('billing')) { %><%- nav('/billing', 'Fakturering') %><% } %>
       <% if (may('audit')) { %><%- nav('/audit', 'Adgangslog') %><% } %>
+      <% if (may('website')) { %><%- nav('/website', 'Hjemmeside') %><% } %>
       <% if (may('roles')) { %><%- nav('/roles', 'Roller og AD') %><% } %>
       <% if (may('settings')) { %><%- nav('/settings', 'Indstillinger') %><% } %>
     <% } %>

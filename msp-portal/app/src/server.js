@@ -68,7 +68,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
-    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES,
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, siteNav: require('./website').nav(),
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -96,6 +96,7 @@ app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
 app.use(require('./routes/roles'));
+app.use(require('./routes/website'));
 app.use(require('./routes/hr'));
 app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));

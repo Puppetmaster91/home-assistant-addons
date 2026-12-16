@@ -1,0 +1,9 @@
+<%- include('partials/head') %>
+<body class="pub">
+<%- include('partials/pubheader', { pageId: page.id }) %>
+<% if (!page.published) { %><div class="flash error" style="margin:0;border-radius:0">Siden er ikke udgivet. Kun du kan se den.</div><% } %>
+<% if (locals.canEdit) { %><a class="editpage btn sec" href="/website/<%= page.id %>">✎ Ret siden</a><% } %>
+<% if (!blocks.length) { %><div class="wrap"><h1><%= page.title %></h1><p class="muted">Siden er tom.</p></div><% } %>
+<%- include('partials/blocks', { blocks, W, sent, pagePath }) %>
+<footer class="pubfoot"><div class="wrap"><%= settings.company_name %><% if (settings.company_cvr) { %> · CVR <%= settings.company_cvr %><% } %></div></footer>
+</body></html>

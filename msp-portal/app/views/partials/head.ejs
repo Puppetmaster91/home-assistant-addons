@@ -1,4 +1,4 @@
 <!doctype html>
 <html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><%= title %> · <%= settings.company_name %></title>
+<title><%= title %> · <%= settings.company_name %></title><% if (locals.page && page.description) { %><meta name="description" content="<%= page.description %>"><% } %>
 <link rel="stylesheet" href="/static/style.css"></head>

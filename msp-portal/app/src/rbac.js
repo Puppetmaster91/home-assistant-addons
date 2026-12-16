@@ -20,6 +20,7 @@ const PERMS = {
   'network.always': ['Altid netværksadgang', 'Adgang til kunders netværk uden tidsvindue'],
   'time.delete': ['Slette tid', 'Slette tidsregistreringer og materialer'],
   payroll: ['Løn', 'Se og rette løn og markere udbetalinger'],
+  website: ['Hjemmeside', 'Rette den offentlige hjemmeside: sider, menu, tekster og billeder'],
 };
 const AREA_ORDER = ['director', 'hr', 'support', 'sales'];
 
@@ -42,6 +43,7 @@ if (!db.prepare('SELECT 1 FROM roles LIMIT 1').get()) {
   ins.run('sales', 'Sælger', 'Tilbud, henvendelser og webshop', 'sales', '');
   ins.run('hr', 'HR', 'Medarbejdere og personale', 'hr', 'payroll');
 }
+db.prepare("UPDATE roles SET perms=?, areas='director' WHERE key='admin'").run(Object.keys(PERMS).join(','));
 const roleByKey = (k) => db.prepare('SELECT * FROM roles WHERE key=?').get(k);
 // Eksisterende brugere: direktører bliver administratorer (de beholder deres adgang), resten får rollen med samme navn
 for (const u of db.prepare("SELECT id, role FROM users WHERE role!='customer' AND deleted_at IS NULL AND id NOT IN (SELECT user_id FROM user_roles)").all()) {
@@ -58,7 +60,8 @@ function resolve(u) {
   if (u.role === 'customer') return { areas: new Set(['customer']), perms: new Set(), roles: [] };
   const roles = rolesOf(u.id);
   const areas = new Set(['staff', ...roles.flatMap((r) => csv(r.areas))]);
-  const perms = new Set(roles.flatMap((r) => csv(r.perms)));
+  // Administrator har altid alle rettigheder, også nye, der kommer til ved en opdatering
+  const perms = new Set(roles.flatMap((r) => (r.key === 'admin' ? Object.keys(PERMS) : csv(r.perms))));
   return { areas, perms, roles };
 }
 const primary = (areas) => AREA_ORDER.find((a) => areas.has(a)) || 'staff';

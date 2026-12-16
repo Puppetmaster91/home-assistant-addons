@@ -1,0 +1,33 @@
+<%- include('partials/header', { navOn: '/website' }) %>
+<div class="head"><div><h1><%= p.title %></h1><div class="muted small"><%= p.published ? 'Udgivet' : 'Kladde, kun synlig for dig' %> · <span class="mono"><%= W.url(p) %></span> · rettet <%= fmtDate(p.updated_at) %></div></div>
+<div style="display:flex;gap:.5rem"><a class="btn sec" href="/website">Alle sider</a><a class="btn" href="/side/<%= p.slug %>" target="_blank" rel="noopener">Se siden ↗</a></div></div>
+
+<details class="card"<%= !blocks.length ? ' open' : '' %>><summary><strong>Sidens indstillinger</strong> <span class="small muted">titel, menu, adresse og udgivelse</span></summary>
+<form method="post" action="/website/<%= p.id %>" style="margin-top:.75rem"><%- include('partials/csrf') %>
+<div class="row"><div><label for="p-t">Titel</label><input id="p-t" name="title" value="<%= p.title %>" maxlength="80" required></div><div><label for="p-n">Navn i menuen</label><input id="p-n" name="nav_title" value="<%= p.nav_title || '' %>" maxlength="40"></div>
+<% if (!p.is_home) { %><div><label for="p-s">Adresse</label><input id="p-s" name="slug" value="<%= p.slug %>" maxlength="60"></div><% } %></div>
+<label for="p-d">Kort beskrivelse til Google (valgfri)</label><input id="p-d" name="description" value="<%= p.description || '' %>" maxlength="300">
+<p><label class="small" style="display:inline"><input type="checkbox" name="in_nav" style="width:auto" <%= p.in_nav ? 'checked' : '' %>> Vis i menuen</label>
+<% if (!p.is_home) { %>&nbsp; <label class="small" style="display:inline"><input type="checkbox" name="published" style="width:auto" <%= p.published ? 'checked' : '' %>> Udgivet</label><% } %></p>
+<p class="row"><button class="btn shrink">Gem</button></p></form>
+<% if (!p.is_home) { %><form method="post" action="/website/<%= p.id %>/delete" onsubmit="return confirm('Slet siden <%= p.title.replace(/'/g, '') %>?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet siden</button></form><% } %></details>
+
+<h2 style="margin:1.25rem 0 .5rem">Indhold</h2>
+<p class="small muted">Formatering i tekstfelter: **fed**, *kursiv*, [linktekst](/side/om-os) og linjer, der starter med "- ", bliver til punkter. En tom linje giver nyt afsnit.</p>
+<% blocks.forEach((b, i) => { const def = W.BLOCKS[b.type], d = b.d; %>
+<details class="card blkedit" id="blk<%= b.id %>"<%= openBlock === b.id ? ' open' : '' %>><summary><span><strong><%= def.name %></strong> <span class="small muted"><%= (d.title || d.button || d.caption || d.alt || '').slice(0, 70) %></span></span>
+<span class="nowrap" onclick="event.stopPropagation()"><form class="inline" method="post" action="/website/blocks/<%= b.id %>/move"><%- include('partials/csrf') %><button class="btn sm sec" name="dir" value="up" <%= i === 0 ? 'disabled' : '' %> aria-label="Flyt op">↑</button><button class="btn sm sec" name="dir" value="down" <%= i === blocks.length - 1 ? 'disabled' : '' %> aria-label="Flyt ned">↓</button></form></span></summary>
+<form method="post" action="/website/blocks/<%= b.id %>?_csrf=<%= csrf %>" enctype="multipart/form-data" style="margin-top:.75rem">
+<% def.fields.forEach(([k, label, t]) => { const id = 'f' + b.id + k; %>
+<% if (t === 'text') { %><label for="<%= id %>"><%= label %></label><input id="<%= id %>" name="<%= k %>" value="<%= d[k] || '' %>" maxlength="300">
+<% } else if (t === 'area') { %><label for="<%= id %>"><%= label %></label><textarea id="<%= id %>" name="<%= k %>" style="min-height:<%= k === 'items' ? 110 : 140 %>px"><%= d[k] || '' %></textarea>
+<% } else if (t === 'bool') { %><label class="small"><input type="checkbox" name="<%= k %>" style="width:auto" <%= d[k] ? 'checked' : '' %>> <%= label %></label>
+<% } else if (t === 'side') { %><label for="<%= id %>"><%= label %></label><select id="<%= id %>" name="<%= k %>" style="max-width:14rem"><option value="right">højre</option><option value="left" <%= d[k] === 'left' ? 'selected' : '' %>>venstre</option></select>
+<% } else if (t === 'image') { %><label for="<%= id %>"><%= label %></label><% if (d[k]) { %><div class="imgprev"><img src="/site-media/<%= d[k] %>" alt=""><label class="small"><input type="checkbox" name="<%= k %>_remove" style="width:auto"> Fjern billedet</label></div><% } %>
+<input id="<%= id %>" type="file" name="<%= k %>" accept="image/png,image/jpeg,image/webp,image/gif"><% } %>
+<% }) %>
+<% if (b.type === 'packages') { %><p class="small muted">Pakkerne og prisberegneren følger priserne under Indstillinger. Priserne kan skjules dér.</p><% } %>
+<p class="row"><button class="btn shrink">Gem</button><button class="btn bad sec shrink" formaction="/website/blocks/<%= b.id %>/delete?_csrf=<%= csrf %>" formnovalidate onclick="return confirm('Fjern blokken fra siden?')">Fjern blok</button></p></form></details>
+<% }) %>
+<form class="card" method="post" action="/website/<%= p.id %>/blocks"><%- include('partials/csrf') %><div class="row" style="align-items:end"><div><label for="nb">Tilføj blok</label><select id="nb" name="type"><% for (const [k, v] of Object.entries(W.BLOCKS)) { %><option value="<%= k %>"><%= v.name %></option><% } %></select></div><div class="shrink"><button class="btn">+ Tilføj</button></div></div></form>
+<%- include('partials/footer') %>

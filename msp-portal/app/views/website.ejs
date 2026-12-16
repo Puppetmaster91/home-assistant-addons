@@ -1,0 +1,18 @@
+<%- include('partials/header', { navOn: '/website' }) %>
+<div class="head"><div><h1>Hjemmeside</h1><div class="muted small">Sider i menuen øverst på den offentlige hjemmeside. Hver side bygges af blokke med tekst og billeder.</div></div>
+<div style="display:flex;gap:.5rem"><a class="btn sec" href="/side/forside" target="_blank" rel="noopener">Se hjemmesiden ↗</a><button class="btn" data-open="np-form">+ Ny side</button></div></div>
+<form class="card formcard" id="np-form" method="post" action="/website/pages" hidden><%- include('partials/csrf') %><h2>Ny side</h2>
+<div class="row"><div><label for="np-t">Titel</label><input id="np-t" name="title" required maxlength="80" placeholder="fx Om os, Referencer, Priser"></div></div>
+<p class="small muted">Siden oprettes som kladde. Du udgiver den, når den er klar.</p><p><button class="btn">Opret</button></p></form>
+<div class="card"><table><tr><th>Side</th><th>Adresse</th><th>I menuen</th><th>Status</th><th>Blokke</th><th>Rettet</th><th></th></tr>
+<% list.forEach((p, i) => { %><tr><td><strong><a href="/website/<%= p.id %>"><%= p.title %></a></strong><% if (p.is_home) { %> <span class="pill info">forside</span><% } %></td>
+<td class="small mono"><%= W.url(p) %></td><td><%= p.in_nav ? (p.nav_title || p.title) : '–' %></td>
+<td><span class="pill <%= p.published ? 'ok' : 'warn' %>"><%= p.published ? 'udgivet' : 'kladde' %></span></td><td><%= p.n %></td><td class="small"><%= fmtDate(p.updated_at) %></td>
+<td class="right nowrap"><% if (!p.is_home) { %><form class="inline" method="post" action="/website/<%= p.id %>/move"><%- include('partials/csrf') %><button class="btn sm sec" name="dir" value="up" title="Flyt til venstre i menuen" aria-label="Flyt op">↑</button><button class="btn sm sec" name="dir" value="down" title="Flyt til højre i menuen" aria-label="Flyt ned">↓</button></form><% } %>
+<a class="btn sm" href="/website/<%= p.id %>">Ret</a></td></tr><% }) %></table>
+<p class="small muted">Rækkefølgen her er rækkefølgen i menuen. Forsiden står altid først.</p></div>
+<form class="card" method="post" action="/website/logo?_csrf=<%= csrf %>" enctype="multipart/form-data" style="max-width:640px"><h2>Logo</h2>
+<% if (settings.site_logo) { %><p><img src="/site-media/<%= settings.site_logo %>" alt="Nuværende logo" style="max-height:48px;background:var(--side);padding:.4rem;border-radius:6px"></p><% } %>
+<label for="lg">Billede (PNG, JPG, WebP eller GIF, højst 8 MB). Vises i toppen ved firmanavnet.</label><input id="lg" type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif">
+<p class="row"><button class="btn shrink">Gem logo</button><% if (settings.site_logo) { %><button class="btn sec shrink" name="remove" value="1">Fjern logo</button><% } %></p></form>
+<%- include('partials/footer') %>

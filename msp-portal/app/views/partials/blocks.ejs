@@ -1,0 +1,38 @@
+<% const R = W.rich, img = (f) => '/site-media/' + encodeURIComponent(f); %>
+<% blocks.forEach((b, i) => { const d = b.d; %>
+<% if (b.type === 'hero') { %>
+<section class="hero" id="b<%= b.id %>"<% if (d.image) { %> style="background:linear-gradient(135deg,rgba(21,27,38,.85),rgba(31,58,107,.7)),url('<%= img(d.image) %>') center/cover"<% } %>><div style="max-width:1100px;margin:0 auto">
+<% if (d.title) { %><h1><%= d.title %></h1><% } %><% if (d.text) { %><div class="htxt"><%- R(d.text) %></div><% } %>
+<% if (d.button && W.safeUrl(d.link)) { %><a class="btn" href="<%= W.safeUrl(d.link) %>"><%= d.button %></a><% } %></div></section>
+<% } else { %><div class="wrap blk blk-<%= b.type %>" id="b<%= b.id %>">
+<% if (b.type === 'text') { %><% if (d.title) { %><h2><%= d.title %></h2><% } %><div class="rich"><%- R(d.body) %></div>
+<% } else if (b.type === 'textimage') { %><div class="ti <%= d.side === 'left' ? 'left' : '' %>"><div><% if (d.title) { %><h2><%= d.title %></h2><% } %><div class="rich"><%- R(d.body) %></div></div><% if (d.image) { %><img src="<%= img(d.image) %>" alt="<%= d.alt || '' %>" loading="lazy"><% } %></div>
+<% } else if (b.type === 'image') { %><% if (d.image) { %><figure class="<%= d.wide ? 'wide' : '' %>"><img src="<%= img(d.image) %>" alt="<%= d.alt || '' %>" loading="lazy"><% if (d.caption) { %><figcaption><%= d.caption %></figcaption><% } %></figure><% } %>
+<% } else if (b.type === 'cards') { const items = String(d.items || '').split('\n').map(l => l.split('|')).filter(x => x[0].trim()); %><% if (d.title) { %><h2><%= d.title %></h2><% } %>
+<div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"><% items.forEach(([t, ...rest]) => { %><div class="card"><h3><%= t.trim() %></h3><div class="rich"><%- R(rest.join('|').trim()) %></div></div><% }) %></div>
+<% } else if (b.type === 'button') { %><% if (d.button && W.safeUrl(d.link)) { %><p><a class="btn" href="<%= W.safeUrl(d.link) %>"><%= d.button %></a></p><% } %>
+<% } else if (b.type === 'packages') { %><% if (d.title) { %><h2><%= d.title %></h2><% } %>
+  <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+    <div class="card"><h3>Drift</h3><p>Fast månedligt beløb. Overvågning døgnet rundt, opdateringer, support og alarmer, når noget går ned.</p>
+      <% if (settings.pub_prices !== '0') { %><div class="row"><div><label for="psize">Netværk</label><select id="psize"><option value="small">Lille (1–5 enheder)</option><option value="medium">Mellem (6–20)</option><option value="large">Stor (20+)</option></select></div>
+      <div><label for="pkm">Afstand (km)</label><input id="pkm" type="number" value="10" min="0"></div></div>
+      <p class="price"><span id="pprice">–</span> <span class="small muted">kr./md. ekskl. moms</span></p>
+      <script>(() => { const s = document.getElementById('psize'), k = document.getElementById('pkm'), o = document.getElementById('pprice');
+        const u = async () => { const j = await fetch('/api/price?size=' + s.value + '&km=' + k.value).then((r) => r.json()).catch(() => null); if (j) o.textContent = j.price.toLocaleString('da-DK'); };
+        s.onchange = u; k.oninput = u; u(); })();</script>
+      <% } else { %><p><a href="#kontakt">Kontakt os</a> for en pris, der passer til jeres netværk.</p><% } %></div>
+    <div class="card"><h3>Time and material</h3><p>Du betaler kun for den tid og det materiel, vi bruger. God til mindre netværk med få behov.</p>
+      <% if (settings.pub_prices !== '0') { %><p class="price"><%= Number(settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time ekskl. moms</span></p><% } %></div>
+    <div class="card"><h3>Ny kunde?</h3><p>Vi kommer gerne ud og kigger på jeres netværk og giver et uforpligtende tilbud på nyt udstyr og drift.</p></div>
+  </div>
+<% } else if (b.type === 'contact') { %><% if (d.title) { %><h2 id="kontakt"><%= d.title %></h2><% } else { %><span id="kontakt"></span><% } %><% if (d.text) { %><div class="rich"><%- R(d.text) %></div><% } %>
+  <% if (sent === '1') { %><div class="flash ok">Tak for din henvendelse. Vi vender tilbage hurtigst muligt.</div><% } else if (sent === '0') { %><div class="flash error">Udfyld navn, e-mail og besked.</div><% } %>
+  <form class="card" method="post" action="/contact" style="max-width:640px"><%- include('csrf') %><input type="hidden" name="back" value="<%= pagePath %>">
+    <div class="row"><div><label for="k-n">Navn *</label><input id="k-n" name="name" required></div><div><label for="k-f">Firma</label><input id="k-f" name="company"></div></div>
+    <div class="row"><div><label for="k-e">E-mail *</label><input id="k-e" type="email" name="email" required></div><div><label for="k-p">Telefon</label><input id="k-p" name="phone"></div></div>
+    <label for="k-m">Hvad kan vi hjælpe med? *</label><textarea id="k-m" name="message" required></textarea>
+    <input name="website" style="display:none" tabindex="-1" autocomplete="off">
+    <p><button class="btn">Send</button></p>
+  </form>
+<% } %></div><% } %>
+<% }) %>

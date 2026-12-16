@@ -1,3 +1,12 @@
+## 0.12.0
+- Hjemmesiden kan redigeres under Admin → Hjemmeside. Opret flere sider, som vises i menuen øverst, vælg rækkefølgen, og gem nye sider som kladde, indtil de er klar.
+- Hver side bygges af blokke: topbillede, tekst, tekst og billede, billede, kort i kolonner, knap, pakker og priser samt kontaktformular. Blokkene kan flyttes op og ned og fjernes.
+- Upload billeder (PNG, JPG, WebP eller GIF, op til 8 MB) til blokkene og et logo til toppen af siden.
+- Tekst kan formateres med **fed**, *kursiv*, links og punktlister.
+- Den nuværende forside bliver til den første side, så intet ændrer sig, før du retter den.
+- Ny rettighed "Hjemmeside", så andre end administratoren kan få lov at rette siden. Administrator-rollen får nu automatisk nye rettigheder ved opdateringer.
+- Menuen på hjemmesiden folder sammen på mobil.
+
 ## 0.11.2
 - Min kalender samler nu alt om ens egen ferie og fravær: ferieårs-boksene, feriefridage, overførsel af feriedage, mine anmodninger, overførsler og kommende helligdage. Den lille ferieoversigt i siden er fjernet, så tallene kun står ét sted.
 - Fravær og ferie hedder nu Teamets fravær og er kun for ledere: anmodninger til godkendelse, hvem der er væk de næste 4 uger, og kommende fravær. Medarbejdere uden team sendes til Min kalender.
