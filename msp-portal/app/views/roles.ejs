@@ -40,7 +40,7 @@
   <% } else { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
     <input id="i-<%= key %>" name="<%= key %>" type="text" value="<%= src === 'portal' ? v : '' %>" placeholder="<%= src === 'portal' ? '' : v %>" autocomplete="off" spellcheck="false"><% } %>
 <% } %>
-<label for="i-test">Test med brugernavn (valgfrit)</label><input id="i-test" name="test_user" placeholder="fx nicklas eller nicklas@firma.dk" autocomplete="off">
+<label for="i-test">Test med brugernavn (valgfrit)</label><input id="i-test" name="test_user" placeholder="fx jens eller jens@firma.dk" autocomplete="off">
 <p class="small muted">Testen forbinder med servicekontoen, finder brugeren og viser vedkommendes grupper og de roller, grupperne giver. Brug ldaps:// (port 636), så adgangskoder ikke sendes ukrypteret.</p>
 <p class="row"><button class="btn shrink">Gem</button><button class="btn sec shrink" formaction="/roles/ldap/test">Test forbindelsen</button></p>
 </form></details></div>
