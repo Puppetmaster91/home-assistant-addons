@@ -103,4 +103,12 @@
 </div>
 <div class="grid g2"><%- include('partials/myleave', { mine, myTransfers, self, today, H, part: 'transfers' }) %><div class="card"><h2>Kommende helligdage og fridage</h2><table class="small"><% hols.forEach(([d, n]) => { %><tr><td class="nowrap"><%= H.fmtDay(d) %> <span class="muted"><%= d.slice(0, 4) %></span></td><td><%= n %></td></tr><% }) %></table>
 <p class="small muted">Helligdage og firmaets fridage trækker ikke feriedage og tæller som udfyldt på ugesedlen.<%= may('settings') ? ' Fridagene vælges under Indstillinger.' : '' %></p></div></div>
+<% if (ical) { %><div class="card" id="ical"><h2>Abonnér i din egen kalender</h2>
+<p class="small muted">Se din ferie, dit fravær, dit overarbejde og dine vagter i Outlook, Google Kalender eller på telefonen. Kalenderen opdateres af sig selv, typisk hver time. Adressen er personlig, så del den ikke. Den virker kun, hvis portalen kan nås udefra.</p>
+<label for="ical-u">Din kalenderadresse</label><div style="display:flex;gap:.5rem"><input id="ical-u" readonly value="<%= ical.https %>" onclick="this.select()"><button type="button" class="btn sec" data-copy="ical-u">Kopiér</button></div>
+<% if (team.length) { %><label for="ical-t" style="margin-top:.75rem">Teamets fravær (dine medarbejdere)</label><div style="display:flex;gap:.5rem"><input id="ical-t" readonly value="<%= ical.team %>" onclick="this.select()"><button type="button" class="btn sec" data-copy="ical-t">Kopiér</button></div><% } %>
+<p class="small" style="margin-top:.75rem"><a href="<%= ical.webcal %>">Åbn i kalender-appen</a> · <b>Outlook:</b> Tilføj kalender → Abonner fra internettet · <b>Google:</b> Andre kalendere → + → Fra webadresse</p>
+<form class="inline" method="post" action="/calendar/ical/reset"><%- include('partials/csrf') %><button class="btn sm sec">Lav en ny adresse</button></form> <span class="small muted">Gør den gamle adresse ugyldig, fx hvis den er delt ved en fejl.</span>
+<script>document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => { const i = document.getElementById(b.dataset.copy); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand('copy')); b.textContent = 'Kopieret'; setTimeout(() => b.textContent = 'Kopiér', 1500); }));</script>
+</div><% } %>
 <%- include('partials/footer') %>

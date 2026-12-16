@@ -1,3 +1,8 @@
+## 0.14.0
+- Abonnér på Min kalender i Outlook, Google Kalender eller på telefonen. Kalenderen viser ferie og fravær, overarbejde og vagter og opdaterer sig selv. Det, der afventer godkendelse, står som foreløbigt.
+- Ledere får også en kalender med deres medarbejderes godkendte fravær.
+- Adressen er personlig og kan nulstilles under Min kalender, hvis den er delt ved en fejl. Sæt Offentlig adresse under Indstillinger, så adressen peger på det domæne, kalenderen hentes fra.
+
 ## 0.13.0
 - Automatisk backup hver nat (Admin → Indstillinger → Backup). Den tager databasen, uploads, medarbejderdokumenter og hjemmesidens billeder i én .tar.gz-fil. Du vælger tidspunktet og hvor mange backups der gemmes, og kan tage en backup med det samme og hente den ned.
 - Backups kan også kopieres til en anden mappe, fx /share/msp-backup, så Home Assistants egen backup eller en netværksmappe får dem med. Add-on'et har nu adgang til /share.

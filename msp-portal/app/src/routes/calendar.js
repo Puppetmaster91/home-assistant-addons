@@ -4,6 +4,7 @@ const router = require('express').Router();
 const { db } = require('../db');
 const H = require('../hr');
 const OT = require('../overtime');
+const IC = require('../ical');
 const U = require('../users');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
@@ -46,7 +47,23 @@ router.get('/calendar', ANY, (req, res) => {
   const myTransfers = db.prepare('SELECT t.*, x.name decider FROM vacation_transfers t LEFT JOIN users x ON x.id=t.decided_by WHERE t.user_id=? ORDER BY t.created_at DESC LIMIT 10').all(uid);
   const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
   res.render('calendar', { mine: mineLv, myTransfers, hols, title: self ? 'Min kalender' : 'Kalender: ' + u.name, u, self, m, prev: ym(m, -1), next: ym(m, 1), days, bank, recentOt, pays, otTodo, payTodo, team, H, OT, kr,
-    showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u) });
+    showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u), ical: self ? IC.urls(req, uid) : null });
+});
+
+// ---------- iCal-abonnement (uden login, nøglen i adressen er adgangen) ----------
+router.get('/ical/:token.ics', (req, res) => {
+  const u = IC.byToken(req.params.token);
+  if (!u || !U.canLogin(u) || !U.isStaff(u)) return res.status(404).type('text/plain').send('Ikke fundet');
+  const host = (req.get('host') || 'msp-portal').replace(/:\d+$/, '');
+  res.set('Cache-Control', 'private, max-age=300').type('text/calendar; charset=utf-8')
+    .set('Content-Disposition', `inline; filename="${req.query.team ? 'team' : 'kalender'}.ics"`)
+    .send(IC.feed(u, { withTeam: !!req.query.team, host }));
+});
+router.post('/calendar/ical/reset', ANY, (req, res) => {
+  IC.reset(req.user.id);
+  U.log(req.user.id, req.user, 'ical.reset', 'Ny kalenderadresse', req.ip);
+  flash(req, 'ok', 'Du har fået en ny kalenderadresse. Den gamle virker ikke længere, så opdatér abonnementet i din kalender.');
+  res.redirect('/calendar#ical');
 });
 
 // ---------- Overarbejde ----------
