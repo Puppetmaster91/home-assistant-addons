@@ -14,6 +14,8 @@ const hr = require('./hr');
 hr.seedDemo();
 const OT = require('./overtime');
 const rbac = require('./rbac');
+require('./custcode');
+const DEV = require('./devices');
 const { is, may } = require('./auth');
 OT.seedDemo();
 
@@ -66,7 +68,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
-    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF,
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES,
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -115,6 +117,7 @@ app.use((err, req, res, next) => {
 const { cfg } = require('./config');
 let lastSync = 0;
 async function tick() {
+  try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }

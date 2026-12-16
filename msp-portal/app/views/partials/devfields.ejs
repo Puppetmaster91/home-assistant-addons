@@ -1,0 +1,13 @@
+<% const d = locals.d || {}, px = locals.px || 'nd', manual = !d.id || d.source === 'manual'; %>
+<% if (manual) { %>
+<div class="row"><div><label for="<%= px %>-name">Navn *</label><input id="<%= px %>-name" name="name" value="<%= d.name || '' %>" required maxlength="80" placeholder="fx Switch kælder"></div>
+<div><label for="<%= px %>-type">Type</label><select id="<%= px %>-type" name="type"><% for (const [k, v] of Object.entries(DEVTYPES)) { %><option value="<%= k %>" <%= (d.type || 'other') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
+<div class="row"><div><label for="<%= px %>-vendor">Producent</label><input id="<%= px %>-vendor" name="vendor" value="<%= d.vendor || '' %>" maxlength="60" placeholder="fx Cisco, HP, Synology" list="dev-vendors"></div>
+<div><label for="<%= px %>-model">Model</label><input id="<%= px %>-model" name="model" value="<%= d.model || '' %>" maxlength="80"></div></div>
+<div class="row"><div><label for="<%= px %>-mac">MAC</label><input id="<%= px %>-mac" name="mac" value="<%= d.mac || '' %>" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></div>
+<div><label for="<%= px %>-ip">IP</label><input id="<%= px %>-ip" name="ip" value="<%= d.ip || '' %>" maxlength="60"></div></div>
+<% } %>
+<div class="row"><div><label for="<%= px %>-serial">Serienummer</label><input id="<%= px %>-serial" name="serial" value="<%= d.serial || '' %>" maxlength="60" style="text-transform:uppercase"></div>
+<div><label for="<%= px %>-loc">Placering</label><input id="<%= px %>-loc" name="location" value="<%= d.location || '' %>" maxlength="80" placeholder="fx Serverrum, rack 1"></div></div>
+<label for="<%= px %>-notes">Noter</label><textarea id="<%= px %>-notes" name="notes" style="min-height:60px" maxlength="1000"><%= d.notes || '' %></textarea>
+<% if (!manual) { %><p class="small muted">Navn, model, IP og MAC hentes fra UniFi. Serienummeret er udfyldt ud fra MAC-adressen, som Ubiquiti bruger som serienummer.</p><% } %>

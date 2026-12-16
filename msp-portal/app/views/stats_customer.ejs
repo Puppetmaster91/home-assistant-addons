@@ -1,6 +1,7 @@
 <%- include('partials/header', { navOn: '/stats' }) %>
 <div class="head"><div><h1><%= cust.name %></h1><div class="muted small">Statistik for de seneste <%= months %> måneder<%= scoped ? ', for dig og dit team' : '' %></div></div>
 <div style="display:flex;gap:.5rem"><a class="btn sec" href="/customers/<%= cust.id %>">Kundekort</a><a class="btn sec" href="/stats?m=<%= months %>">Alle kunder</a></div></div>
+<%- include('partials/custpick', { custList, months, current: cust }) %>
 <% const tc = d.cs.reduce((a, b) => a + b, 0), th = d.hs.reduce((a, b) => a + b, 0); %>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= tc %></div><div class="l">sager <%- include('partials/trend', { t: d.tc }) %></div></div>

@@ -115,3 +115,4 @@ tr.st-missing td{background:#fff5f5}tr.st-short td{background:#fffaf0}tr.st-off 
 .rolepick .rp input{width:auto;margin-top:.2rem}.rolepick .rp.on{border-color:var(--brand);background:#f3f7ff}.rolepick .rp.off{opacity:.6;cursor:default}
 .permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.45rem}
 .flash.info{background:#dde9ff;color:#1f4fb0}
+.custpick{max-width:420px;margin:0 0 1rem}.custpick input{margin:0}.sr{position:absolute;left:-9999px}

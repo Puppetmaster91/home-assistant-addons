@@ -45,7 +45,7 @@ router.post('/alerts/:id/ack', requireRole('director', 'support'), (req, res) =>
 // ---------- Kunder ----------
 router.get('/customers', requireRole(...STAFF), (req, res) => {
   const q = `%${req.query.q || ''}%`;
-  const customers = db.prepare('SELECT * FROM customers WHERE name LIKE ? OR contact_name LIKE ? ORDER BY name').all(q, q)
+  const customers = db.prepare('SELECT * FROM customers WHERE name LIKE ? OR contact_name LIKE ? OR code LIKE ? ORDER BY name').all(q, q, q)
     .map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id), price: lib.driftPrice(c) }));
   const groups = groupsAll();
   const ids = new Set(groups.map((g) => g.id));
@@ -118,8 +118,16 @@ function customerFields(b, user) {
   if (!is(user, 'director')) { for (const k of ['monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
   return f;
 }
+const CC = require('../custcode');
+router.get('/api/custcode', requireRole('director', 'sales'), (req, res) => {
+  const id = Number(req.query.id) || null;
+  res.json({ suggestion: CC.suggest(req.query.name || '', id), ...(req.query.code ? CC.check(req.query.code, id) : { ok: true, text: '' }) });
+});
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
   const f = customerFields(req.body, req.user);
+  const cc = req.body.code ? CC.check(req.body.code) : { ok: true, code: CC.suggest(f.name) };
+  if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect('/customers/new'); }
+  f.code = cc.code;
   const cols = Object.keys(f);
   const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
   audit(req.user.id, 'customer.created', id, f.name, req.ip);
@@ -128,6 +136,11 @@ router.post('/customers', requireRole('director', 'sales'), (req, res) => {
 });
 router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
   const f = customerFields(req.body, req.user);
+  if (req.body.code !== undefined) {
+    const cc = req.body.code ? CC.check(req.body.code, Number(req.params.id)) : { ok: true, code: CC.suggest(f.name, Number(req.params.id)) };
+    if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect(`/customers/${req.params.id}/edit`); }
+    f.code = cc.code;
+  }
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
   flash(req, 'ok', 'Gemt.');
@@ -191,6 +204,36 @@ router.get('/customers/:id/open', requireRole('director', 'support'), (req, res)
   const app = req.query.app === 'protect' ? 'protect' : 'network';
   audit(req.user.id, app === 'protect' ? 'protect.opened' : 'network.opened', c.id, unifi.consoleUrl(c, app), req.ip);
   res.redirect(unifi.consoleUrl(c, app));
+});
+
+// ---------- Manuelle enheder og serienumre ----------
+const DEV = require('../devices');
+router.post('/customers/:id/devices', requireRole('director', 'support'), (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  const f = DEV.fields(req.body);
+  if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${c.id}?tab=devices`); }
+  const id = db.prepare("INSERT INTO devices(customer_id,name,vendor,model,type,serial,mac,ip,location,notes,status,source,product_line) VALUES (@cid,@name,@vendor,@model,@type,@serial,@mac,@ip,@location,@notes,'manual','manual','network')").run({ ...f, cid: c.id }).lastInsertRowid;
+  audit(req.user.id, 'device.created', c.id, `${f.name}${f.serial ? ' · S/N ' + f.serial : ''}`, req.ip);
+  flash(req, 'ok', `${f.name} er tilføjet.`);
+  res.redirect(`/customers/${c.id}?tab=devices#dev-${id}`);
+});
+router.post('/devices/:id', requireRole('director', 'support'), (req, res) => {
+  const d = db.prepare('SELECT * FROM devices WHERE id=?').get(req.params.id); if (!d) return res.status(404).end();
+  const f = DEV.fields(req.body);
+  if (d.source === 'manual') {
+    if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${d.customer_id}?tab=devices`); }
+    db.prepare('UPDATE devices SET name=@name,vendor=@vendor,model=@model,type=@type,serial=@serial,mac=@mac,ip=@ip,location=@location,notes=@notes WHERE id=@id').run({ ...f, id: d.id });
+  } else db.prepare('UPDATE devices SET serial=@serial, location=@location, notes=@notes WHERE id=@id').run({ serial: f.serial, location: f.location, notes: f.notes, id: d.id }); // resten styres af UniFi
+  audit(req.user.id, 'device.updated', d.customer_id, d.name, req.ip);
+  flash(req, 'ok', 'Enheden er gemt.');
+  res.redirect(`/customers/${d.customer_id}?tab=devices#dev-${d.id}`);
+});
+router.post('/devices/:id/delete', requireRole('director', 'support'), (req, res) => {
+  const d = db.prepare("SELECT * FROM devices WHERE id=? AND source='manual'").get(req.params.id); if (!d) return res.status(404).end();
+  db.prepare('DELETE FROM devices WHERE id=?').run(d.id);
+  audit(req.user.id, 'device.deleted', d.customer_id, d.name, req.ip);
+  flash(req, 'ok', `${d.name} er slettet.`);
+  res.redirect(`/customers/${d.customer_id}?tab=devices`);
 });
 
 // "Sæt valgte i PME" fra enhedslisterne: åbn vedligeholdsformularen med enhederne valgt

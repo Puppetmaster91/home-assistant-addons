@@ -52,6 +52,7 @@ router.post('/quotes/:id/status', requireRole(...SALES), (req, res) => {
   // Accepteret tilbud til en ny kunde → opret kunden
   if (status === 'accepted' && !q.customer_id && q.prospect_name) {
     const cid = db.prepare('INSERT INTO customers(name,package) VALUES (?,?)').run(q.prospect_name, q.package || 'drift').lastInsertRowid;
+    require('../custcode').fill();
     db.prepare('UPDATE quotes SET customer_id=? WHERE id=?').run(cid, q.id);
     flash(req, 'ok', 'Tilbuddet er accepteret, og kunden er oprettet. Udfyld kundens oplysninger.');
     audit(req.user.id, 'quote.accepted', cid, `#${q.id}`, req.ip);

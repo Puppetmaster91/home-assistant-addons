@@ -39,7 +39,7 @@ function dailyUptime(customerId, days = 30) {
 }
 
 function customerStatus(customerId) {
-  const r = db.prepare("SELECT COUNT(*) total, SUM(status='online') online FROM devices WHERE customer_id=?").get(customerId);
+  const r = db.prepare("SELECT COUNT(*) total, SUM(status='online') online FROM devices WHERE customer_id=? AND source!='manual'").get(customerId);
   const state = r.total === 0 ? 'unknown' : r.online === r.total ? 'ok' : r.online === 0 ? 'down' : 'degraded';
   return { total: r.total, online: r.online || 0, state };
 }

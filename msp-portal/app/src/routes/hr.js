@@ -352,7 +352,8 @@ router.get('/stats', ANY, (req, res) => {
   const emp = tab === 'medarbejdere' ? H.employeeStats(c, ids, Math.max(6, months)) : null;
   const sort = req.query.s || 'cases';
   if (data) data.rows.sort((a, b) => (sort === 'hours' ? b.hours - a.hours : sort === 'trend' ? (b.tc.pct ?? 999) - (a.tc.pct ?? 999) : sort === 'name' ? a.name.localeCompare(b.name, 'da') : b.cases - a.cases || b.hours - a.hours));
-  res.render('stats', { title: 'Statistik', tab, months, data, emp, sort, custAllowed, scoped: scope !== null, H });
+  const custList = custAllowed ? db.prepare('SELECT id, name, code FROM customers ORDER BY name').all() : [];
+  res.render('stats', { title: 'Statistik', custList, tab, months, data, emp, sort, custAllowed, scoped: scope !== null, H });
 });
 router.get('/stats/customers/:id', requireRole('director', 'support', 'sales'), (req, res) => {
   const c = H.ctx(), scope = H.scopeOf(req.user, c);
@@ -361,7 +362,7 @@ router.get('/stats/customers/:id', requireRole('director', 'support', 'sales'), 
   if (!cust) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const months = [6, 12, 24].includes(Number(req.query.m)) ? Number(req.query.m) : 12;
   const d = H.customerDetail(cust.id, months, scope === null ? null : [req.user.id, ...scope]);
-  res.render('stats_customer', { title: 'Statistik: ' + cust.name, cust, d, months, H, scoped: scope !== null });
+  res.render('stats_customer', { title: 'Statistik: ' + cust.name, custList: db.prepare('SELECT id, name, code FROM customers ORDER BY name').all(), cust, d, months, H, scoped: scope !== null });
 });
 
 module.exports = router;

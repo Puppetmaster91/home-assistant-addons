@@ -142,7 +142,15 @@ function normMinutes(u, s) {
   if (!hrs || !days.length || !days.includes(dow(s)) || holiday(s)) return 0;
   if (u.start_date && s < u.start_date) return 0;
   if (u.end_date && s >= u.end_date) return 0;
-  return Math.round((hrs * 60) / days.length);
+  return dayNorm(hrs, days)[dow(s)] || 0;
+}
+// Ugens timer fordelt på arbejdsdagene: hele halve timer på de første dage, resten på den sidste.
+// 37 timer på man–fre giver 7,5 man–tor og 7 fredag.
+function dayNorm(hrs, days) {
+  const order = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)), n = order.length, out = {};
+  const per = Math.ceil((hrs * 2) / n) / 2, last = hrs - per * (n - 1);
+  order.forEach((d, i) => { out[d] = Math.round((last > 0 ? (i < n - 1 ? per : last) : hrs / n) * 60); });
+  return out;
 }
 // Antal arbejdsdage, en fraværsperiode trækker
 function leaveDays(u, from, to, half) {
@@ -165,7 +173,8 @@ const monthStart = (Y, i) => iso(new Date(Date.UTC(Y, 8 + i, 1)));
 const r2 = (x) => Math.round(x * 100) / 100;
 // Optjente feriedage i ferieår Y, som kan bruges på dato s (null = hele året)
 function earned(u, Y, s) {
-  const per = (Number(u.vacation_days) || 0) / 12; let n = 0;
+  // 2,08 dag pr. måned (25/12 afrundet); et helt år giver de fulde 25 dage
+  const days = Number(u.vacation_days) || 0, per = r2(days / 12); let n = 0;
   for (let i = 0; i < 12; i++) {
     const ms = monthStart(Y, i), me = monthEnd(Y, i);
     if (s && me >= s) break; // måneden er ikke slut endnu
@@ -173,7 +182,7 @@ function earned(u, Y, s) {
     if (u.end_date && u.end_date <= ms) continue;
     n++;
   }
-  return r2(n * per);
+  return n >= 12 ? days : r2(n * per);
 }
 // Feriefridage er ikke en del af ferieloven men følger overenskomst eller personalepolitik.
 // De gælder for en periode (ferieåret 1/9–31/8 eller kalenderåret) og kan ikke overføres.
@@ -415,11 +424,11 @@ function seedDemo() {
 }
 
 const hm = (min) => (Number(min || 0) / 60).toLocaleString('da-DK', { maximumFractionDigits: 1 });
-const h1 = (h) => Number(h || 0).toLocaleString('da-DK', { maximumFractionDigits: 1 });
+const h1 = (h) => Number(h || 0).toLocaleString('da-DK', { maximumFractionDigits: 2 });
 const ST = { ok: ['ok', 'Udfyldt'], missing: ['bad', 'Mangler'], short: ['warn', 'For lidt'], today: ['info', 'I dag'], future: ['', ''], off: ['', ''], extra: ['info', 'Ekstra'] };
 
 module.exports = {
   hm, h1, ST, LEAVE, AUTO_LEAVE, LEAVE_STATUS, ICATS, INTERNAL, WD, holiday, holidays, addDays, monday, dow, weekNo, validDate, fmtDay, monthLabel, lastMonths, nowLocal,
-  ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
+  dayNorm, ctx, isManager, scopeOf, canSee, deptPath, normMinutes, leaveDays, leaveOn, vacation, leaveCalc, fy, fyOf, MAX_TRANSFER, DAYS_OFF, resetHolidays, xPeriod, approverFor, canDecide,
   week, weekEntries, onCallNow, trend, customerStats, customerDetail, employeeStats, notify, seedDemo,
 };

@@ -53,6 +53,7 @@ router.post('/sites/create', requireRole('director'), async (req, res) => {
     const f = { name, vendor: 'unifi', package: b.package || 'drift', network_size: 'small', distance_km: 0, unifi_host_id: b.hostId, unifi_site_id: b.siteId || null, ...keyFields(b.src) };
     const cols = Object.keys(f);
     const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
+    require('../custcode').fill();
     audit(req.user.id, 'customer.created_from_site', id, `${name} · host ${b.hostId}`, req.ip);
     const n = await afterLink(req, id);
     flash(req, 'ok', `Kunden "${name}" er oprettet og har hentet ${n} enhed${n === 1 ? '' : 'er'}. Udfyld kontaktoplysninger og pakke.`);

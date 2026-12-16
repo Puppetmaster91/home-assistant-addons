@@ -2,10 +2,25 @@
 <h1><%= title %></h1>
 <form class="card" method="post" action="/customers<%= c.id ? '/' + c.id : '' %>" style="max-width:860px"><%- include('partials/csrf') %>
 <h2>Kunde</h2>
-<div class="row"><div><label>Navn *</label><input name="name" value="<%= c.name || '' %>" required></div><div><label>CVR</label><input name="cvr" value="<%= c.cvr || '' %>"></div></div>
+<div class="row"><div><label for="c-name">Navn *</label><input id="c-name" name="name" value="<%= c.name || '' %>" required></div><div class="shrink"><label for="c-code">Forkortelse</label><input id="c-code" name="code" value="<%= c.code || '' %>" maxlength="3" autocomplete="off" style="text-transform:uppercase;max-width:6em" data-id="<%= c.id || '' %>"></div><div><label>CVR</label><input name="cvr" value="<%= c.cvr || '' %>"></div></div>
 <div class="row"><div><label>Kontaktperson</label><input name="contact_name" value="<%= c.contact_name || '' %>"></div><div><label>E-mail</label><input type="email" name="email" value="<%= c.email || '' %>"></div><div><label>Telefon</label><input name="phone" value="<%= c.phone || '' %>"></div></div>
 <div class="row"><div><label>Adresse</label><input name="address" value="<%= c.address || '' %>"></div>
 <div style="max-width:260px"><label>Gruppe</label><select name="group_id"><option value="">Uden gruppe</option><% groups.forEach(g => { %><option value="<%= g.id %>" <%= c.group_id === g.id ? 'selected' : '' %>><%= g.name %></option><% }) %></select></div></div>
+<div class="small muted" id="c-codechk" style="margin-top:-.4rem"></div>
+<script>
+(() => {
+  const code = document.getElementById('c-code'), name = document.getElementById('c-name'), out = document.getElementById('c-codechk');
+  let t;
+  const check = () => { clearTimeout(t); t = setTimeout(async () => {
+    const q = new URLSearchParams({ name: name.value, code: code.value, id: code.dataset.id });
+    const r = await fetch('/api/custcode?' + q).then((x) => x.json()).catch(() => null); if (!r) return;
+    code.placeholder = r.suggestion || '';
+    out.className = 'small ' + (!code.value ? 'muted' : r.ok ? 'ok-text' : 'bad-text');
+    out.textContent = code.value ? r.text : (r.suggestion ? 'Forkortelse: ' + r.suggestion + ' (unik, laves ud fra navnet). Skriv en anden, hvis du vil.' : '');
+  }, 250); };
+  code.addEventListener('input', check); name.addEventListener('input', check); check();
+})();
+</script>
 <h2 style="margin-top:1.5rem">Pakke og pris</h2>
 <div class="row">
   <div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>

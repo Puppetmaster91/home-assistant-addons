@@ -1,3 +1,11 @@
+## 0.11.1
+- Normtid: 37 timer fordeles som 7,5 timer mandag til torsdag og 7 timer fredag. Andre timetal fordeles i hele halve timer, og resten lægges på den sidste arbejdsdag.
+- Ferie optjenes med 2,08 dag pr. måned, og et helt ferieår giver de fulde 25 dage.
+- Kunder får en unik forkortelse på 3 bogstaver ud fra navnet (fx Bager Hansen ApS → BHA). Den foreslås, når kunden oprettes, kan rettes, og eksisterende kunder får en automatisk. Kundelisten kan søges på forkortelsen.
+- Statistik: vælg en kunde i et søgefelt med navn eller forkortelse.
+- Enheder kan tilføjes manuelt under kunden, også fra andre producenter, med type, producent, model, serienummer, MAC, IP, placering og noter. Manuelle enheder overvåges ikke.
+- Serienummer på alle enheder. UniFi Site Manager API'et har ikke noget serienummerfelt, så for Ubiquiti-udstyr udfyldes det ud fra MAC-adressen, som Ubiquiti bruger som serienummer. Det kan rettes.
+
 ## 0.11.0
 - Roller og rettigheder: adgang styres nu af roller, ikke af titel eller afdeling. En rolle er et sæt områder (Ledelse, Support, Salg, HR) og rettigheder (Indstillinger og integrationer, Fakturering, Adgangslog, Roller og LDAP, Slette brugere, Altid netværksadgang, Slette tid, Løn). En medarbejder kan have flere roller.
 - Indbyggede roller: Administrator (alt), Direktør (ledelse, fakturering, løn og netværk, men ingen indstillinger, adgangslog eller roller), HR, Supporter og Sælger. Ved opdatering bliver eksisterende direktører til Administrator, så ingen mister adgang.

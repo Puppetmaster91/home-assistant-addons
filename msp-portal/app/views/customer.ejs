@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <div class="head">
-  <div><h1><%= c.name %></h1>
+  <div><h1><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><%= c.name %></h1>
   <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
   <div>
     <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a><% if (protDevices.length) { %> <a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %>
@@ -48,20 +48,26 @@
 <% if (tab === 'devices') { %>
 <div class="tbar"><span class="small muted"><%= c.vendor === 'unifi' ? (c.unifi_host_id ? 'Hentes fra UniFi Site Manager' : 'Ikke knyttet til et UniFi-site endnu') : '' %></span>
 <div class="acts"><% if (c.vendor === 'unifi' && !c.unifi_host_id && can('director','support')) { %><a class="btn" href="/sites?f=free">Knyt til UniFi-site</a><% } %>
-<% if (can('director','support')) { %><button class="btn sec" form="pmepick-net">Sæt valgte i PME</button><% } %>
+<% if (can('director','support')) { %><button class="btn sec" form="pmepick-net">Sæt valgte i PME</button><button class="btn" data-open="new-dev">+ Tilføj enhed</button><% } %>
 <% if (c.vendor === 'unifi' && c.unifi_host_id && can('director','support')) { %><a class="btn sec" href="/sites/<%= c.ukey_mode === 'fabric' ? 'c' + c.id : 'g' %>/<%= encodeURIComponent(c.unifi_host_id) %><%= c.unifi_site_id ? '?site=' + encodeURIComponent(c.unifi_site_id) : '' %>">Live-visning af sitet</a><% } %></div></div>
+<% if (can('director','support')) { %><form class="card formcard" id="new-dev" hidden method="post" action="/customers/<%= c.id %>/devices"><%- include('partials/csrf') %><h2>Tilføj enhed</h2>
+<p class="small muted">Til udstyr, portalen ikke henter selv, fx switche, firewalls, servere og printere fra andre producenter. Manuelle enheder overvåges ikke.</p>
+<%- include('partials/devfields', { d: null, px: 'nd' }) %><p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-dev">Annullér</button></p></form>
+<datalist id="dev-vendors"><% ['Ubiquiti','TP-Link','Cisco','HPE Aruba','Fortinet','Juniper','MikroTik','Netgear','Synology','QNAP','Dell','HP','Lenovo','APC','Eaton','Axis','Hikvision','Brother','Canon','Yealink','Snom'].forEach(v => { %><option value="<%= v %>"><% }) %></datalist><% } %>
 <div class="card">
 <% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
 <% const pmeOk = can('director','support'); %>
 <form id="pmepick-net" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="devices"></form>
-<table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
-<% netDevices.forEach(d => { %><tr>
+<table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Serienummer</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th><% if (pmeOk) { %><th></th><% } %></tr>
+<% netDevices.forEach(d => { const man = d.source === 'manual'; %><tr id="dev-<%= d.id %>">
 <% if (pmeOk) { %><td><input type="checkbox" form="pmepick-net" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
-<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %></td><td><%= d.model %></td><td class="small"><%= d.type %></td>
-<td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
+<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %><% if (d.location || d.notes) { %><div class="small muted"><%= [d.location, d.notes].filter(Boolean).join(' · ') %></div><% } %></td><td><%= d.model || '–' %><% if (d.vendor && d.vendor !== 'Ubiquiti') { %><div class="small muted"><%= d.vendor %></div><% } %></td><td class="small"><%= DEVTYPES[d.type] || d.type %></td>
+<td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td><td class="small mono"><%= d.serial || '–' %></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
-<td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
-<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td></tr><% }) %>
+<td><% if (man) { %><span class="pill">manuel</span><% } else { %><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %><% } %></td>
+<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td><% if (pmeOk) { %><td class="right"><button class="btn sm sec" data-open="ed-<%= d.id %>">Ret</button></td><% } %></tr>
+<% if (pmeOk) { %><tr id="ed-<%= d.id %>" hidden><td colspan="10"><form method="post" action="/devices/<%= d.id %>"><%- include('partials/csrf') %><%- include('partials/devfields', { d, px: 'ed' + d.id }) %>
+<p class="row"><button class="btn shrink">Gem</button><button type="button" class="btn sec shrink" data-open="ed-<%= d.id %>">Annullér</button><% if (man) { %><button class="btn bad shrink" formaction="/devices/<%= d.id %>/delete" formnovalidate onclick="return confirm('Slet <%= d.name.replace(/'/g, '') %>?')">Slet</button><% } %></p></form></td></tr><% } %><% }) %>
 </table></div>
 <% } %>
 

@@ -1,0 +1,10 @@
+<form class="custpick" onsubmit="return false" role="search"><label for="cp-in" class="sr">Vælg kunde</label>
+<input id="cp-in" list="cp-list" placeholder="Søg kunde på navn eller forkortelse…" autocomplete="off" value="<%= locals.current ? (current.code ? current.code + ' · ' : '') + current.name : '' %>" onfocus="this.select()">
+<datalist id="cp-list"><% custList.forEach(c => { %><option value="<%= (c.code ? c.code + ' · ' : '') + c.name %>" data-id="<%= c.id %>"></option><% }) %></datalist></form>
+<script>
+(() => { const i = document.getElementById('cp-in'), opts = [...document.querySelectorAll('#cp-list option')];
+  const go = () => { const o = opts.find((x) => x.value === i.value) || (opts.filter((x) => x.value.toLowerCase().includes(i.value.trim().toLowerCase())).length === 1 && opts.find((x) => x.value.toLowerCase().includes(i.value.trim().toLowerCase())));
+    if (o && i.value.trim()) location.href = '/stats/customers/' + o.dataset.id + '?m=<%= months %>'; };
+  i.addEventListener('change', go); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+})();
+</script>

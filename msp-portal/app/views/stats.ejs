@@ -4,6 +4,7 @@
 <nav class="tabs"><% if (custAllowed) { %><a href="?tab=kunder&m=<%= months %>" class="<%= tab === 'kunder' ? 'on' : '' %>">Kunder</a><% } %><a href="?tab=medarbejdere&m=<%= months %>" class="<%= tab === 'medarbejdere' ? 'on' : '' %>">Medarbejdere</a></nav>
 
 <% if (tab === 'kunder') { const T = data.totals; %>
+<%- include('partials/custpick', { custList, months }) %>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= T.cases %></div><div class="l">sager oprettet <%- include('partials/trend', { t: T.tc }) %></div></div>
 <div class="card stat"><div class="n"><%= H.h1(T.hours) %> t</div><div class="l">brugt på kunder <%- include('partials/trend', { t: T.th }) %></div></div>
