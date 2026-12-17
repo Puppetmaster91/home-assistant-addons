@@ -1,0 +1,24 @@
+name: Proton Bridge
+version: "1.0.0"
+slug: proton_bridge
+description: Proton Mail Bridge uden skærm, så MSP-portalen (og andre) kan hente og sende Proton-mail via IMAP og SMTP.
+url: https://github.com/Puppetmaster91/home-assistant-addons
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+init: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:email-lock
+panel_title: Proton Bridge
+ports:
+  143/tcp: 1143
+  25/tcp: 1025
+ports_description:
+  143/tcp: IMAP (STARTTLS) til mailprogrammer på netværket
+  25/tcp: SMTP (STARTTLS) til mailprogrammer på netværket
+backup: cold
+options: {}
+schema: {}

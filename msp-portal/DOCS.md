@@ -55,14 +55,13 @@ Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke 
 
 ## Proton Mail (Proton Bridge)
 
-Proton Mail kan sende direkte med et SMTP-token (smtp.protonmail.ch, port 587, brugernavnet er adressen og adgangskoden er tokenet). Proton har ingen almindelig IMAP-server, så for at portalen kan hente kundernes svar, skal Proton Bridge køre et sted på netværket, som portalen kan nå.
+Proton Mail kan sende direkte med et SMTP-token (smtp.protonmail.ch, port 587, brugernavnet er adressen og adgangskoden er tokenet). Proton har ingen almindelig IMAP-server, så for at portalen kan hente kundernes svar, skal Proton Bridge køre ved siden af. Brug add-on'et Proton Bridge fra dette repository.
 
-1. Kør Proton Bridge headless på en maskine, der altid er tændt, fx i en Docker-container eller en LXC på Proxmox. Log ind i bridgens kommandolinje med din Proton-konto (og 2FA), og skriv `info` for at se bridgens brugernavn, adgangskode og porte. Adgangskoden er bridgens egen, ikke din Proton-adgangskode.
-2. Sørg for, at bridgens IMAP-port kan nås fra Home Assistant. Bridge lytter som udgangspunkt kun på 127.0.0.1:1143, så containeren eller LXC'en skal sende porten videre til netværket (fx 1143 eller 143).
-3. Under Indstillinger → Integrationer → E-mail: IMAP-server = bridgens IP-adresse, IMAP-port = den videresendte port, IMAP-kryptering = STARTTLS, slå "Acceptér selvsigneret certifikat" til, og brug bridgens brugernavn og adgangskode som IMAP-bruger og -adgangskode. Tryk Test forbindelsen.
-4. Brug gerne en egen Proton-adresse til support, for portalen markerer de hentede mails som læst.
+1. Installer add-on'et **Proton Bridge** fra samme repository i Home Assistant, start det, tryk Åbn web-UI og skriv `login`. Skriv `info` bagefter for at se bridgens brugernavn og adgangskode. Se add-on'ets egen dokumentation for detaljer.
+2. Under Indstillinger → Integrationer → E-mail: IMAP-server = bridge-add-on'ets værtsnavn (står på dets Info-side og i loggen, fx `abcd1234-proton-bridge`), IMAP-port = 143, IMAP-kryptering = STARTTLS, slå "Acceptér selvsigneret certifikat" til, og brug bridgens brugernavn og adgangskode som IMAP-bruger og -adgangskode. Tryk Test forbindelsen.
+3. Brug gerne en egen Proton-adresse til support, for portalen markerer de hentede mails som læst.
 
-Proton Bridge-add-on'et til Home Assistant fra 2021 kan kun sende og er ikke opdateret i flere år, så brug en container eller LXC i stedet.
+Kører bridgen et andet sted (Docker eller LXC), så husk, at den kun lytter på 127.0.0.1:1143, og at porten skal sendes videre til netværket.
 
 ## Nye UniFi-fabrics
 

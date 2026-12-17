@@ -1,0 +1,4 @@
+configuration: {}
+network:
+  143/tcp: IMAP (STARTTLS) for mail clients on the network
+  25/tcp: SMTP (STARTTLS) for mail clients on the network

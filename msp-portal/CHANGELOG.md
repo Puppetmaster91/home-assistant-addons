@@ -1,3 +1,6 @@
+## 0.35.1
+- Proton Bridge findes nu som eget Home Assistant add-on i samme repository. Vejledningen og hjælpeteksten under E-mail peger på det.
+
 ## 0.35.0
 - E-mail: IMAP kan nu bruge STARTTLS (krævet), SSL eller ingen kryptering, og acceptere et selvsigneret certifikat. Det gør det muligt at hente svar via Proton Bridge. SMTP kan også acceptere et selvsigneret certifikat.
 - Testen af IMAP siger tydeligt til, hvis serveren bruger et selvsigneret certifikat.

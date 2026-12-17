@@ -1,0 +1,4 @@
+configuration: {}
+network:
+  143/tcp: IMAP (STARTTLS) til mailprogrammer på netværket
+  25/tcp: SMTP (STARTTLS) til mailprogrammer på netværket
