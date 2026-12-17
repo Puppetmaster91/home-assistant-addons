@@ -5,6 +5,13 @@
 <form method="post" action="/sites/refresh"><%- include('partials/csrf') %><button class="btn sec">↻ Hent nu</button></form></div></div>
 <% if (!sources.length) { %><div class="card"><p>Der er ingen UniFi API-nøgle endnu. <% if (may('settings')) { %><a href="/settings?edit=unifi#integ-unifi">Tilføj den under Indstillinger → Integrationer</a>.<% } %></p></div><% } %>
 <% errors.forEach(e => { %><div class="flash error small"><%= e %></div><% }) %>
+<% if (blocked.length) { %><div class="card" id="fabric"><h2>Consoles uden adgang <span class="pill bad"><%= blocked.length %></span></h2>
+<p class="small muted">Disse consoles kan ses med UniFi Independent-nøglen, men ingen af portalens nøgler kan hente data fra dem. Det betyder som regel, at de ligger i en fabric, som portalen ikke har en nøgle til, fx en ny kunde. Opret en API-nøgle i fabricen på unifi.ui.com (vælg fabricen øverst, så Settings → API), og læg den på kunden under Rediger med "egen fabric-nøgle".</p>
+<table><tr><th>Console</th><th>Set første gang</th><th>Svar</th><th></th></tr>
+<% blocked.forEach(b => { %><tr><td><strong><%= b.name %></strong><div class="small muted mono"><%= [b.model, b.ip].filter(Boolean).join(' · ') %></div></td><td class="small"><%= fmtDate(b.first_seen) %></td><td class="small muted"><%= b.probe_status ? "HTTP " + b.probe_status : "" %></td>
+<td class="right"><form class="inline" method="post" action="/sites/console/<%= encodeURIComponent(b.host_id) %>/dismiss"><%- include('partials/csrf') %><button class="btn sm sec">Skjul</button></form></td></tr><% }) %></table></div><% } %>
+<% const nc = newConsoles.filter(n => !blocked.some(b => b.host_id === n.host_id)); if (nc.length) { %><div class="card"><h2>Nye consoles de sidste 14 dage</h2><table class="small">
+<% nc.forEach(n => { %><tr><td><strong><%= n.name %></strong> <span class="muted mono"><%= [n.model, n.ip].filter(Boolean).join(' · ') %></span></td><td><%= fmtDate(n.first_seen) %></td><td class="muted"><%= n.reached_by || n.seen_by %></td></tr><% }) %></table></div><% } %>
 <% if (sources.length) { %>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= all.length %></div><div class="l">sites i alt</div></div>

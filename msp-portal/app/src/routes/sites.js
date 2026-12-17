@@ -16,7 +16,8 @@ router.get('/sites', requireRole('director', 'support'), async (req, res) => {
   const rows = data.rows.filter((r) => (!q || [r.name, r.hostName, r.ip, r.customer?.name].join(' ').toLowerCase().includes(q))
     && (f !== 'free' || !r.customer) && (f !== 'linked' || r.customer));
   const customers = db.prepare("SELECT id, name, unifi_host_id FROM customers WHERE vendor='unifi' ORDER BY name").all();
-  res.render('sites', { title: 'UniFi-sites', ...data, all: data.rows, rows, customers, f: { q: req.query.q || '', f } });
+  const FW = require('../fabricwatch');
+  res.render('sites', { title: 'UniFi-sites', blocked: FW.list(), newConsoles: FW.recent(), ...data, all: data.rows, rows, customers, f: { q: req.query.q || '', f } });
 });
 
 router.get('/sites/:src/:hostId', requireRole('director', 'support'), async (req, res) => {
@@ -92,6 +93,12 @@ router.post('/sites/unlink/:id', requireRole('director'), (req, res) => {
 router.post('/sites/refresh', requireRole('director', 'support'), async (req, res) => {
   unifi.clearSiteCache();
   try { await unifi.sync(); flash(req, 'ok', 'Sites og enheder er hentet igen.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
+  res.redirect('/sites');
+});
+
+// Skjul en console uden adgang (kommer igen, hvis adgangen ændrer sig)
+router.post('/sites/console/:id/dismiss', requireRole('director', 'support'), (req, res) => {
+  require('../fabricwatch').dismiss(String(req.params.id));
   res.redirect('/sites');
 });
 

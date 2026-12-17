@@ -33,7 +33,7 @@ router.get('/dashboard', requireRole(...STAFF), (req, res) => {
   const mrr = customers.reduce((a, c) => a + lib.driftPrice(c, s), 0);
   const expiring = require('../renewals').upcoming(90).filter((x) => x.state !== 'ok');
   const grants = db.prepare(`SELECT g.*, c.name cname, u.name uname FROM access_grants g JOIN customers c ON c.id=g.customer_id JOIN users u ON u.id=g.support_user_id WHERE g.status='active' AND g.expires_at > ?`).all(lib.sqlNow());
-  res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants });
+  res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants, noAccess: require('../fabricwatch').list().length });
 });
 
 router.post('/alerts/:id/ack', requireRole('director', 'support'), (req, res) => {

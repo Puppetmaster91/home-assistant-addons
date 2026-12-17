@@ -49,6 +49,10 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte 
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Uden API-adgang kan kladderne eksporteres som CSV.
 
+## Nye UniFi-fabrics
+
+Ubiquiti har intet API, der viser fabrics eller siger til, når en ny fabric kommer til. Portalen bruger derfor en omvej: Nøglen fra UniFi Independent kan se alle consoles, også dem i en fabric, men får "ingen adgang" (HTTP 401/403), når den prøver at hente data fra en console i en fabric. Efter hver synkronisering spørger portalen de consoles, ingen nøgle har data fra (højst hver 6. time pr. console). Svarer en med "ingen adgang", får du besked via webhook og mail, og den vises under UniFi-sites. Opret en API-nøgle i fabricen og læg den på kunden, så forsvinder advarslen. Det virker kun, hvis den fælles nøgle er oprettet under UniFi Independent.
+
 ## TP-Link Omada
 
 1. Opret en Open API-klient i Omada-controlleren under Settings → Platform Integration → Open API (Client mode, med adgang til de sites, portalen skal se). Det virker med Omada Cloud og egen controller, version 5.9 eller nyere. På controller 6.4 eller nyere kan du bruge en API-nøgle i stedet.

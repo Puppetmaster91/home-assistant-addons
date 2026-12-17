@@ -236,6 +236,7 @@ async function doRefresh() {
   }
   snapMem = out;
   db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(SNAP_KEY, JSON.stringify(out));
+  try { await require('./fabricwatch').analyze(out, keySources()); } catch (e) { console.error('Fabric-overvågning:', e.message); }
   return out;
 }
 // Kun én hentning ad gangen; samtidige kald venter på den samme

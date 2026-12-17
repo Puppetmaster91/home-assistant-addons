@@ -2265,3 +2265,13 @@ Portalen lægger automatisk din ferie, dit fravær, dit overarbejde og dine vagt
 Portalen lægger automatisk din ferie, dit fravær, dit overarbejde og dine vagter i Google Kalender ({0}), og teamets fravær med. Begivenhederne er private, så kolleger kun ser, at du er optaget eller fraværende. => The portal automatically puts your holidays, absence, overtime and on-call shifts in Google Calendar ({0}), along with your team's absence. The events are private, so colleagues only see that you are busy or out of office.
 Din ferie, dit fravær og dine vagter lægges i din kalender om lidt. => Your holidays, absence and on-call shifts will be added to your calendar shortly.
 Synkroniseringen er slået fra. Begivenhederne fjernes fra din kalender om lidt. => Sync is turned off. The events will be removed from your calendar shortly.
+# Fabric-overvågning (0.29.0)
+Consoles uden adgang => Consoles without access
+Disse consoles kan ses med UniFi Independent-nøglen, men ingen af portalens nøgler kan hente data fra dem. Det betyder som regel, at de ligger i en fabric, som portalen ikke har en nøgle til, fx en ny kunde. Opret en API-nøgle i fabricen på unifi.ui.com (vælg fabricen øverst, så Settings → API), og læg den på kunden under Rediger med "egen fabric-nøgle". => These consoles are visible with the UniFi Independent key, but none of the portal's keys can fetch data from them. This usually means they are in a fabric the portal has no key for, e.g. a new customer. Create an API key in the fabric on unifi.ui.com (pick the fabric at the top, then Settings → API) and add it to the customer under Edit with "own fabric key".
+Set første gang => First seen
+Svar => Response
+Skjul => Hide
+Nye consoles de sidste 14 dage => New consoles in the last 14 days
+Én UniFi-console kan ikke nås med portalens nøgler, sandsynligvis en ny fabric. => One UniFi console cannot be reached with the portal's keys, probably a new fabric.
+{0} UniFi-consoles kan ikke nås med portalens nøgler, sandsynligvis en ny fabric. => {0} UniFi consoles cannot be reached with the portal's keys, probably a new fabric.
+Se under UniFi-sites => See UniFi sites

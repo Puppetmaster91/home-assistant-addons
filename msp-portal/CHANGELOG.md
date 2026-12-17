@@ -1,3 +1,8 @@
+## 0.29.0
+- UniFi: portalen holder øje med nye consoles og consoles, som ingen af nøglerne kan nå. Ubiquiti har intet API, der viser fabrics, men en console, som UniFi Independent-nøglen kan se og får "ingen adgang" fra, ligger som regel i en fabric uden nøgle, fx en ny kunde.
+- Besked via webhook og mail til direktørerne, en advarsel på Overblik og en liste under UniFi-sites med vejledning. Når fabric-nøglen er lagt på kunden, forsvinder advarslen af sig selv.
+- Nye consoles de sidste 14 dage vises under UniFi-sites.
+
 ## 0.28.0
 - Kalendersynk med Microsoft 365 (Graph) og Google Workspace: ferie, fravær, overarbejde og vagter lægges direkte i medarbejderens egen kalender, og lederen får teamets fravær. Begivenhederne er private.
 - Synkroniserer hvert 10. minut og få sekunder efter en ændring. Kun ændrede begivenheder sendes. Slettes en begivenhed i kalenderen, oprettes den igen.

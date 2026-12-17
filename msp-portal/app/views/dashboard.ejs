@@ -1,5 +1,6 @@
 <%- include('partials/header') %>
 <div class="head"><h1>Overblik</h1><span class="pill <%= unifiLive ? 'ok' : 'warn' %>">UniFi: <%= unifiLive ? 'live via Site Manager API' : 'demo-data (ingen API-nøgle)' %></span></div>
+<% if (locals.noAccess && can('director','support')) { %><div class="flash error"><%= noAccess === 1 ? 'Én UniFi-console' : noAccess + ' UniFi-consoles' %> kan ikke nås med portalens nøgler, sandsynligvis en ny fabric. <a href="/sites#fabric">Se under UniFi-sites</a></div><% } %>
 <% const down = customers.filter(c => c.st.state !== 'ok' && c.st.state !== 'unknown').length; %>
 <div class="grid g4">
   <div class="card stat"><div class="n"><%= customers.length %></div><div class="l">Kunder</div></div>
