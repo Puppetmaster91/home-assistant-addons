@@ -10,6 +10,21 @@
 <tr><td colspan="3" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(totals.once * settings.vat_rate / 100) %></td><td></td></tr>
 <tr><td colspan="3" class="right"><strong>Pr. måned ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.monthly) %></strong></td><td></td></tr>
 </table></div>
+<div class="card noprint" id="convert"><h2>Projekt og ordre</h2>
+<% if (project || order) { %><p><% if (project) { %>Projekt: <% if (can('director','support')) { %><a href="/tickets/<%= project.id %>">PRJ-<%= project.id %> <%= project.subject %></a><% } else { %>PRJ-<%= project.id %> <%= project.subject %><% } %> <span class="pill"><%= CASES.statusLabel({ kind: 'project', status: project.status }) %></span><br><% } %>
+<% if (order) { %>Ordre: <a href="/webshop/orders/<%= order.id %>">#<%= order.id %></a> <span class="pill <%= (SHOP.OSTATUS[order.status] || [])[0] %>"><%= (SHOP.OSTATUS[order.status] || [, order.status])[1] %></span><% } %></p><% } %>
+<% if (!project || !order) { %>
+<p class="small muted">Når kunden har sagt ja, kan tilbuddet blive til et projekt med opgaver og budget (engangsbeløbet og timerne fra linjer om arbejde) og en ordre på udstyret. Ordren følger webshoppens flow, så udstyret kommer på kundens garantiliste, når ordren er leveret.<%= q.customer_id ? '' : ' Sæt tilbuddet til Accepteret først, så kunden bliver oprettet.' %></p>
+<form method="post" action="/quotes/<%= q.id %>/convert"><%- include('partials/csrf') %>
+<div class="row"><% if (!project) { %><label class="shrink"><input type="checkbox" name="project" value="1" checked style="width:auto"> Opret projekt</label><% } %>
+<% if (!order) { %><label class="shrink"><input type="checkbox" name="order" value="1" <%= lines.some(l => !l.recurring && !HOURS.test(l.description)) ? 'checked' : '' %> style="width:auto"> Opret ordre på udstyr</label><% } %></div>
+<table><tr><th>Linje</th><% if (!project) { %><th>Opgave i projektet</th><% } %><% if (!order) { %><th>Med i ordren</th><% } %></tr>
+<% lines.forEach(l => { %><tr><td><%= l.description %><%= l.recurring ? ' (månedligt)' : '' %></td>
+<% if (!project) { %><td><input type="checkbox" name="task" value="<%= l.id %>" style="width:auto" <%= l.recurring ? '' : 'checked' %>></td><% } %>
+<% if (!order) { %><td><% if (!l.recurring) { %><input type="checkbox" name="item" value="<%= l.id %>" style="width:auto" <%= HOURS.test(l.description) ? '' : 'checked' %>><% } %></td><% } %></tr><% }) %></table>
+<p><button class="btn" <%= q.customer_id ? '' : 'disabled' %>>Opret</button></p></form>
+<p class="small muted">Månedlige linjer faktureres ikke automatisk herfra. Driften følger kundens pakke, og andre faste aftaler kan lægges under kundens Licenser og aftaler med "Faktureres via portalen".</p><% } %>
+</div>
 <div class="grid g2 noprint">
 <form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
 <label>Beskrivelse</label><input name="description" required>

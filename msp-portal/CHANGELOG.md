@@ -1,3 +1,8 @@
+## 0.24.0
+- Tilbud til projekt og ordre: et accepteret tilbud kan med ét klik blive til et projekt (PRJ) med en opgave pr. linje, budget i kroner (engangsbeløbet) og timer (linjer om arbejde, installation og opsætning), og til en ordre på udstyret.
+- Ordren kobles til webshoppens varer, når navn eller model passer, og trækker fra lageret. Når ordren markeres som leveret, kommer udstyret på kundens garantiliste og med på næste faktura, som før.
+- Tilbuddet viser bagefter links til projektet og ordren.
+
 ## 0.23.0
 - Dinero: fakturakladder sendes direkte til Dinero via API'et, én ad gangen eller alle på én gang. Kunden findes i Dinero ud fra CVR, e-mail eller navn, ellers oprettes den. Vælg salgskonto, og om fakturaerne bogføres med det samme eller lægges som kladder i Dinero. Test forbindelsen under Indstillinger → Integrationer.
 - Abonnementer: licenser og aftaler kan markeres "Faktureres via portalen". Salgsprisen kommer så med på fakturakladden forud for hver ny periode.

@@ -4,6 +4,12 @@ const lib = require('../lib');
 const { requireRole, flash } = require('../auth');
 
 const SALES = ['director', 'sales'];
+// Et accepteret tilbud kan blive til et projekt (med opgaver og budget) og/eller en ordre på udstyr
+{ const qc = db.prepare('PRAGMA table_info(quotes)').all().map((c) => c.name);
+  if (!qc.includes('project_id')) db.exec('ALTER TABLE quotes ADD COLUMN project_id INTEGER');
+  if (!qc.includes('order_id')) db.exec('ALTER TABLE quotes ADD COLUMN order_id INTEGER'); }
+require('../shop');
+const HOURS = /\b(timer?|time|arbejde|installation|opsætning|konfiguration|montering)\b/i;
 const quoteTotals = (lines) => ({
   once: lines.filter((l) => !l.recurring).reduce((a, l) => a + l.qty * l.unit_price, 0),
   monthly: lines.filter((l) => l.recurring).reduce((a, l) => a + l.qty * l.unit_price, 0),
@@ -32,7 +38,9 @@ router.get('/quotes/:id', requireRole(...SALES), (req, res) => {
   const q = db.prepare('SELECT q.*, c.name cname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id WHERE q.id=?').get(req.params.id);
   if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
   const lines = db.prepare('SELECT * FROM quote_lines WHERE quote_id=?').all(q.id);
-  res.render('quote', { title: q.title, q, lines, totals: quoteTotals(lines), print: req.query.print === '1' });
+  res.render('quote', { title: q.title, q, lines, totals: quoteTotals(lines), print: req.query.print === '1', HOURS,
+    project: q.project_id ? db.prepare('SELECT id, subject, status FROM tickets WHERE id=?').get(q.project_id) : null,
+    order: q.order_id ? db.prepare('SELECT id, status FROM orders WHERE id=?').get(q.order_id) : null, SHOP: require('../shop') });
 });
 
 router.post('/quotes/:id/lines', requireRole(...SALES), (req, res) => {
@@ -59,6 +67,47 @@ router.post('/quotes/:id/status', requireRole(...SALES), (req, res) => {
     return res.redirect(`/customers/${cid}/edit`);
   }
   audit(req.user.id, 'quote.status', q.customer_id, `#${q.id} → ${status}`, req.ip);
+  res.redirect('/quotes/' + q.id);
+});
+// Tilbud → projekt og/eller ordre
+router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
+  const q = db.prepare('SELECT * FROM quotes WHERE id=?').get(req.params.id);
+  if (!q) return res.redirect('/quotes');
+  if (!q.customer_id) { flash(req, 'error', 'Sæt tilbuddet til Accepteret først, så kunden bliver oprettet.'); return res.redirect('/quotes/' + q.id); }
+  const b = req.body, pick = (k) => new Set([].concat(b[k] || []).map(Number));
+  const lines = db.prepare('SELECT * FROM quote_lines WHERE quote_id=?').all(q.id);
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(q.customer_id);
+  const done = [];
+  try { db.transaction(() => {
+    if (b.project && !q.project_id) {
+      const tl = lines.filter((l) => pick('task').has(l.id));
+      const once = lines.filter((l) => !l.recurring);
+      const hours = once.filter((l) => HOURS.test(l.description)).reduce((a, l) => a + l.qty, 0);
+      const pid = require('./tickets').createTicket({ customerId: c.id, subject: q.title, userId: req.user.id, source: 'quote', kind: 'project',
+        body: `Oprettet ud fra tilbud #${q.id}. Engangsbeløb ${lib.kr(quoteTotals(lines).once)} ekskl. moms${quoteTotals(lines).monthly ? `, ${lib.kr(quoteTotals(lines).monthly)} pr. måned` : ''}.`,
+        fields: { budget_amount: quoteTotals(lines).once || null, budget_hours: hours || null } });
+      tl.forEach((l, i) => db.prepare('INSERT INTO project_tasks(ticket_id,title,sort) VALUES (?,?,?)').run(pid, (l.qty !== 1 ? `${l.qty} × ` : '') + l.description, i));
+      db.prepare('UPDATE quotes SET project_id=? WHERE id=?').run(pid, q.id);
+      done.push(`projekt PRJ-${pid} med ${tl.length} ${tl.length === 1 ? 'opgave' : 'opgaver'}`);
+    }
+    if (b.order && !q.order_id) {
+      const ol = lines.filter((l) => pick('item').has(l.id) && !l.recurring);
+      if (!ol.length) throw new Error('Vælg mindst én linje til ordren.');
+      const oid = db.prepare("INSERT INTO orders(customer_id,user_id,name,email,phone,company,address,note,pay,is_quote,quote_id,status,updated_at) VALUES (?,?,?,?,?,?,?,?,'faktura',0,?,'confirmed',datetime('now'))")
+        .run(c.id, req.user.id, c.contact_name || c.name, c.email || '', c.phone || '', c.name, c.address || '', `Fra tilbud #${q.id}: ${q.title}`, q.id).lastInsertRowid;
+      for (const l of ol) {
+        const it = db.prepare('SELECT * FROM shop_items WHERE lower(name)=lower(?) OR (model IS NOT NULL AND model<>\'\' AND lower(?) LIKE \'%\' || lower(model) || \'%\')').get(l.description, l.description);
+        db.prepare('INSERT INTO order_lines(order_id,item_id,description,vendor,model,qty,unit_price,warranty_months) VALUES (?,?,?,?,?,?,?,?)')
+          .run(oid, it?.id || null, l.description, it?.vendor || null, it?.model || null, Math.max(1, Math.round(l.qty)), l.unit_price, it?.warranty_months ?? 24);
+        if (it && it.stock != null) db.prepare('UPDATE shop_items SET stock=MAX(0, stock-?) WHERE id=?').run(Math.round(l.qty), it.id);
+      }
+      db.prepare('UPDATE quotes SET order_id=? WHERE id=?').run(oid, q.id);
+      done.push(`ordre #${oid} med ${ol.length} ${ol.length === 1 ? 'linje' : 'linjer'}`);
+    }
+  })(); } catch (e) { flash(req, 'error', e.message); return res.redirect('/quotes/' + q.id); }
+  if (q.status !== 'accepted') db.prepare("UPDATE quotes SET status='accepted' WHERE id=?").run(q.id);
+  audit(req.user.id, 'quote.converted', c.id, `#${q.id}: ${done.join(', ')}`, req.ip);
+  flash(req, done.length ? 'ok' : 'error', done.length ? `Oprettet: ${done.join(' og ')}.` : 'Vælg projekt, ordre eller begge.');
   res.redirect('/quotes/' + q.id);
 });
 router.post('/quotes/:id/delete', requireRole(...SALES), (req, res) => {
