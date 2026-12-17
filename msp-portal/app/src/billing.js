@@ -8,6 +8,22 @@ if (!has('invoices', 'dinero_guid')) db.exec('ALTER TABLE invoices ADD COLUMN di
 if (!has('customers', 'dinero_contact')) db.exec('ALTER TABLE customers ADD COLUMN dinero_contact TEXT');
 require('./renewals');
 if (!has('invoice_lines', 'renewal_id')) db.exec('ALTER TABLE invoice_lines ADD COLUMN renewal_id INTEGER');
+// Timepris pr. tidsregistrering (tom = kundens timepris) og rabat pr. fakturalinje (procent eller kr.)
+if (!has('time_entries', 'rate')) db.exec('ALTER TABLE time_entries ADD COLUMN rate REAL');
+if (!has('invoice_lines', 'discount')) db.exec('ALTER TABLE invoice_lines ADD COLUMN discount REAL NOT NULL DEFAULT 0');
+if (!has('invoice_lines', 'discount_type')) db.exec("ALTER TABLE invoice_lines ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'pct'");
+const r2 = (n) => Math.round(n * 100) / 100;
+const gross = (l) => r2(l.qty * l.unit_price);
+const discountOf = (l) => !l.discount ? 0 : l.discount_type === 'kr' ? r2(Math.min(l.discount, gross(l))) : r2(gross(l) * Math.min(l.discount, 100) / 100);
+const net = (l) => r2(gross(l) - discountOf(l));
+const discountLabel = (l) => !l.discount ? '' : l.discount_type === 'kr' ? `${String(l.discount).replace('.', ',')} kr.` : `${String(l.discount).replace('.', ',')} %`;
+// Fakturaens total er summen af linjerne efter rabat
+function recalc(id) {
+  const t = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id).reduce((a, l) => a + net(l), 0);
+  db.prepare('UPDATE invoices SET total=? WHERE id=?').run(r2(t), id);
+}
+// Timepris for en tidsregistrering: egen pris, hvis den er sat, ellers kundens
+const rateOf = (t, c, s) => (t.rate != null && t.rate !== '' ? Number(t.rate) : hourlyRate(c, s));
 const addMonths = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); };
 
 // Lav fakturakladder for en periode (YYYY-MM) for alle betalende kunder.
@@ -29,19 +45,18 @@ function generate(period) {
       const subs = db.prepare('SELECT * FROM renewals WHERE customer_id=? AND bill=1 AND price>0 AND period_months>0 AND expires_on<? AND (billed_to IS NULL OR billed_to<=expires_on)').all(c.id, to);
       for (const r of subs) { const next = addMonths(r.expires_on, r.period_months); lines.push({ d: `${r.name}${r.quantity ? ` (${r.quantity} stk.)` : ''}, ${r.expires_on} til ${next}`, q: r.quantity || 1, u: 'stk.', p: r.quantity ? r.price / r.quantity : r.price, rn: r.id, to: next }); }
       const times = db.prepare('SELECT t.*, k.kind tkind, k.subject ttitle FROM time_entries t LEFT JOIN tickets k ON k.id=t.ticket_id WHERE t.customer_id=? AND t.billable=1 AND t.invoice_id IS NULL AND t.date<? ORDER BY t.date').all(c.id, to);
-      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: hourlyRate(c, s), te: t.id });
+      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id });
       const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
       for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: 'stk.', p: mm.unit_price, ma: mm.id });
       if (!lines.length) continue;
-      const total = lines.reduce((a, l) => a + l.q * l.p, 0);
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
-      db.prepare('UPDATE invoices SET total=total+? WHERE id=?').run(total, inv);
       for (const l of lines) {
         db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id) VALUES (?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null);
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
         if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
       }
+      recalc(inv);
       created.push(inv);
     }
   })();
@@ -50,12 +65,12 @@ function generate(period) {
 
 // CSV til manuel import / genindtastning i Dinero (semikolon, dansk talformat).
 function toCsv(invoiceIds) {
-  const rows = [['Fakturanr. (portal)', 'Periode', 'Kunde', 'CVR', 'E-mail', 'Beskrivelse', 'Antal', 'Enhed', 'Stykpris ekskl. moms', 'Beløb ekskl. moms']];
+  const rows = [['Fakturanr. (portal)', 'Periode', 'Kunde', 'CVR', 'E-mail', 'Beskrivelse', 'Antal', 'Enhed', 'Stykpris ekskl. moms', 'Rabat', 'Beløb ekskl. moms']];
   const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
   for (const id of invoiceIds) {
     const inv = db.prepare('SELECT i.*, c.name, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(id);
     for (const l of db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id)) {
-      rows.push([inv.id, inv.period, inv.name, inv.cvr || '', inv.email || '', l.description, num(l.qty), l.unit || '', num(l.unit_price), num(l.qty * l.unit_price)]);
+      rows.push([inv.id, inv.period, inv.name, inv.cvr || '', inv.email || '', l.description, num(l.qty), l.unit || '', num(l.unit_price), l.discount ? `${discountLabel(l)} (${num(discountOf(l))})` : '', num(net(l))]);
     }
   }
   return '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -105,6 +120,18 @@ async function contactFor(c) {
   db.prepare('UPDATE customers SET dinero_contact=? WHERE id=?').run(guid, c.id);
   return guid;
 }
+// Linjer til Dinero. Procentrabat sendes som linjens rabat (Discount er i procent i Dinero).
+// Rabat i kr. sendes som en linje med negativt beløb lige under, så beløbet passer på øren.
+function dineroLines(lines, account) {
+  const out = [];
+  for (const l of lines) {
+    const pl = { Description: l.description.slice(0, 250), Quantity: l.qty, BaseAmountValue: l.unit_price, AccountNumber: account, Unit: UNIT[l.unit] || 'parts', LineType: 'Product' };
+    if (l.discount && l.discount_type !== 'kr') pl.Discount = Math.min(l.discount, 100);
+    out.push(pl);
+    if (l.discount && l.discount_type === 'kr' && discountOf(l) > 0) out.push({ Description: `Rabat: ${l.description}`.slice(0, 250), Quantity: 1, BaseAmountValue: -discountOf(l), AccountNumber: account, Unit: 'parts', LineType: 'Product' });
+  }
+  return out;
+}
 const UNIT = { 'mdr.': 'month', timer: 'hours', 'stk.': 'parts', km: 'km' };
 // Send én kladde til Dinero. Bogføres, hvis det er slået til.
 async function pushToDinero(id) {
@@ -117,7 +144,7 @@ async function pushToDinero(id) {
   const account = Number(C().cfg('dinero_account')) || 1000;
   const r = await api('POST', '/invoices', { ContactGuid: await contactFor(c), Currency: 'DKK', Language: 'da-DK', ShowLinesInclVat: false,
     Date: new Date().toISOString().slice(0, 10), ExternalReference: `MSP-${id}`, Description: `Faktura ${inv.period}`, Comment: `Portalens faktura #${id}`,
-    ProductLines: lines.map((l) => ({ Description: l.description.slice(0, 250), Quantity: l.qty, BaseAmountValue: l.unit_price, AccountNumber: account, Unit: UNIT[l.unit] || 'parts', LineType: 'Product' })) });
+    ProductLines: dineroLines(lines, account) });
   const guid = r.Guid || r.guid; if (!guid) throw new Error('Dinero returnerede ikke et faktura-ID.');
   db.prepare("UPDATE invoices SET dinero_guid=?, status='exported' WHERE id=?").run(guid, id);
   let booked = null;
@@ -136,4 +163,4 @@ async function testDinero() {
 }
 
 const cfgBook = () => C().cfg('dinero_book') === '1';
-module.exports = { generate, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };
+module.exports = { generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };

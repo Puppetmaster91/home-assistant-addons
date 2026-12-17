@@ -113,10 +113,10 @@
 
 <form class="card" method="post" action="/customers/<%= t.customer_id %>/time"><%- include('partials/csrf') %><h2>Tid</h2>
 <input type="hidden" name="ticket_id" value="<%= t.id %>"><input type="hidden" name="back" value="/tickets/<%= t.id %>">
-<div class="row"><div><label>Timer</label><input type="number" step="0.25" name="hours" value="0.25"></div></div>
+<div class="row"><div><label>Timer</label><input type="number" step="0.25" name="hours" value="0.25"></div><div><label>Timepris (kr.)</label><input type="number" step="0.01" min="0" name="rate" placeholder="<%= Number(c.hourly_rate || settings.hourly_rate || 0) %>" title="Tom = kundens timepris"></div></div>
 <label>Beskrivelse</label><input name="description"><label><input type="checkbox" name="billable" <%= c.package === 'tm' || k === 'project' ? 'checked' : '' %> style="width:auto"> Fakturerbar</label>
 <p><button class="btn sm">Registrér</button></p>
-<% times.forEach(x => { %><div class="small"><%= x.date %> · <%= (x.minutes/60).toFixed(2) %> t · <%= x.uname %> · <%= x.description || '' %><%= x.invoice_id ? ' · faktureret' : '' %>
+<% times.forEach(x => { %><div class="small"><%= x.date %> · <%= (x.minutes/60).toFixed(2) %> t · <%= x.uname %><%= x.rate != null ? ' · ' + kr(x.rate) + '/t' : '' %> · <%= x.description || '' %><%= x.invoice_id ? ' · faktureret' : '' %>
 <% if (may('time.delete') && !x.invoice_id) { %><button class="btn sm bad" formaction="/time/<%= x.id %>/delete" formnovalidate onclick="return confirm('Slet tidsregistreringen?')">Slet</button><% } %></div><% }) %></form>
 </div></div>
 <%- include('partials/footer') %>

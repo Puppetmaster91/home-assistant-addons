@@ -27,6 +27,7 @@
 <% if (customers.length) { %>
 <div data-k="customer"><label for="ts-c">Kunde</label><select id="ts-c" name="customer_id" onchange="const v=this.value;document.querySelectorAll('#ts-t option[data-c]').forEach(o=>o.hidden=o.dataset.c!==v);document.getElementById('ts-t').value=''"><option value="">Vælg kunde</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
 <div data-k="customer"><label for="ts-t">Sag (valgfri)</label><select id="ts-t" name="ticket_id"><option value="">Ingen sag</option><% tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div>
+<div data-k="customer" class="shrink"><label for="ts-r">Timepris (kr.)</label><input id="ts-r" name="rate" inputmode="decimal" placeholder="Kundens" title="Tom = kundens timepris" style="width:7rem"></div>
 <% } %>
 <div data-k="internal" <%= customers.length ? 'hidden' : '' %>><label for="ts-cat">Kategori</label><select id="ts-cat" name="category"><% H.ICATS.forEach(c => { %><option><%= c %></option><% }) %></select></div>
 </div>

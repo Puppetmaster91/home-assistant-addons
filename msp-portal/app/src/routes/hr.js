@@ -33,8 +33,9 @@ router.post('/timesheet/entry', ANY, (req, res) => {
     const cust = db.prepare('SELECT id FROM customers WHERE id=?').get(b.customer_id);
     if (!cust) { flash(req, 'error', 'Vælg en kunde.'); return res.redirect(back); }
     const tk = b.ticket_id ? db.prepare('SELECT id FROM tickets WHERE id=? AND customer_id=?').get(b.ticket_id, cust.id) : null;
-    db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable) VALUES (?,?,?,?,?,?,?)')
-      .run(cust.id, req.user.id, tk?.id || null, date, minutes, b.description || null, b.billable ? 1 : 0);
+    const rate = String(b.rate ?? '').trim() === '' ? null : Number(String(b.rate).trim().replace(',', '.'));
+    db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
+      .run(cust.id, req.user.id, tk?.id || null, date, minutes, b.description || null, b.billable ? 1 : 0, Number.isFinite(rate) && rate >= 0 ? rate : null);
   } else {
     db.prepare('INSERT INTO internal_time(user_id,date,minutes,category,description) VALUES (?,?,?,?,?)')
       .run(req.user.id, date, minutes, H.ICATS.includes(b.category) ? b.category : 'Andet', b.description || null);

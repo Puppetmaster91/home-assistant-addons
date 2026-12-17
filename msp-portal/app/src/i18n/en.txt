@@ -2400,3 +2400,14 @@ Hent taggede enheder og prefixes fra NetBox ind i portalen => Import tagged devi
 Én VRF pr. kunde (anbefalet, så ens IP-net hos flere kunder ikke støder sammen) => One VRF per customer (recommended, so identical IP networks at several customers don't clash)
 Opret kundens kontaktperson som kontakt i NetBox => Create the customer's contact person as a contact in NetBox
 Gateway => Gateway
+# Timepris og rabat på fakturalinjer
+Timepris (kr.) => Hourly rate (DKK)
+Tom = kundens timepris => Empty = the customer's hourly rate
+Kundens => Customer's
+Rabat => Discount
+Ret pris/rabat => Edit price/discount
+Linjen er opdateret. => The line has been updated.
+Kun linjer på kladder, der ikke er sendt, kan rettes. => Only lines on drafts that have not been sent can be edited.
+Ugyldigt tal. => Invalid number.
+Rabatten kan højst være 100 %. => The discount can be at most 100%.
+Rabatten kan ikke være større end linjens beløb. => The discount cannot exceed the line amount.

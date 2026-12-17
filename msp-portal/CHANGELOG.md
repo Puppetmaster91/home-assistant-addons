@@ -1,3 +1,7 @@
+## 0.34.0
+- Timepris pr. tidsregistrering: feltet Timepris på kunden, på sagen og i ugesedlen. Tomt felt = kundens timepris. Prisen kommer med på fakturaen.
+- Rabat på fakturalinjer: på en fakturakladde kan hver linje få rabat i procent eller i kr., og stykprisen kan rettes. Totalen, CSV-eksporten og Dinero regner med rabatten. I Dinero sendes procentrabat som linjens rabat og rabat i kr. som en minuslinje, så beløbet passer på øren.
+
 ## 0.33.1
 - NetBox: tokenet virker nu også, når det indsættes med "Bearer " eller "Token " foran, som NetBox viser det.
 

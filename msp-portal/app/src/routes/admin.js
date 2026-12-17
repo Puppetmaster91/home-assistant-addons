@@ -476,11 +476,13 @@ router.post('/docs/:id/delete', requireRole('director', 'support'), (req, res) =
 });
 
 // ---------- Tid og materialer ----------
+// Timepris fra formularen: tom = kundens timepris
+const rateIn = (v) => { const n = Number(String(v ?? '').trim().replace(',', '.')); return String(v ?? '').trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null; };
 router.post('/customers/:id/time', requireRole('director', 'support'), (req, res) => {
   const b = req.body;
   const minutes = Math.round(Number(b.hours || 0) * 60) + Number(b.minutes || 0);
-  if (minutes > 0) db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable) VALUES (?,?,?,?,?,?,?)')
-    .run(req.params.id, req.user.id, b.ticket_id || null, b.date || new Date().toISOString().slice(0, 10), minutes, b.description || null, b.billable ? 1 : 0);
+  if (minutes > 0) db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
+    .run(req.params.id, req.user.id, b.ticket_id || null, b.date || new Date().toISOString().slice(0, 10), minutes, b.description || null, b.billable ? 1 : 0, rateIn(b.rate));
   res.redirect(b.back || `/customers/${req.params.id}?tab=time`);
 });
 router.post('/customers/:id/materials', requireRole('director', 'support'), (req, res) => {

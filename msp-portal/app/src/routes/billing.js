@@ -33,7 +33,26 @@ router.get('/billing/export.csv', requirePerm('billing'), (req, res) => {
 router.get('/billing/:id', requirePerm('billing'), (req, res) => {
   const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
   if (!inv) return res.status(404).end();
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, dinero: billing.dineroConfigured(), lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, dinero: billing.dineroConfigured(), lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id), B: billing });
+});
+// Ret stykpris og rabat på en linje, så længe fakturaen er en kladde i portalen
+router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
+  const back = '/billing/' + req.params.id;
+  const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND status='draft' AND dinero_guid IS NULL").get(req.params.id);
+  const l = inv && db.prepare('SELECT * FROM invoice_lines WHERE id=? AND invoice_id=?').get(req.params.lid, inv.id);
+  if (!l) { flash(req, 'error', 'Kun linjer på kladder, der ikke er sendt, kan rettes.'); return res.redirect(back); }
+  const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
+  const price = req.body.unit_price === undefined || req.body.unit_price === '' ? l.unit_price : num(req.body.unit_price);
+  const type = req.body.discount_type === 'kr' ? 'kr' : 'pct';
+  const disc = req.body.discount === undefined || req.body.discount === '' ? 0 : num(req.body.discount);
+  if (!Number.isFinite(price) || !Number.isFinite(disc) || disc < 0) { flash(req, 'error', 'Ugyldigt tal.'); return res.redirect(back); }
+  if (type === 'pct' && disc > 100) { flash(req, 'error', 'Rabatten kan højst være 100 %.'); return res.redirect(back); }
+  if (type === 'kr' && disc > Math.abs(l.qty * price) + 0.005) { flash(req, 'error', 'Rabatten kan ikke være større end linjens beløb.'); return res.redirect(back); }
+  db.prepare('UPDATE invoice_lines SET unit_price=?, discount=?, discount_type=? WHERE id=?').run(price, disc, type, l.id);
+  billing.recalc(inv.id);
+  audit(req.user.id, 'billing.line', inv.customer_id, `#${inv.id}: ${l.description.slice(0, 80)}: stykpris ${price}, rabat ${disc}${type === 'kr' ? ' kr.' : ' %'}`, req.ip);
+  flash(req, 'ok', 'Linjen er opdateret.');
+  res.redirect(back);
 });
 router.post('/billing/:id/status', requirePerm('billing'), (req, res) => {
   if (['draft', 'exported', 'paid'].includes(req.body.status)) db.prepare('UPDATE invoices SET status=?, dinero_ref=COALESCE(?, dinero_ref) WHERE id=?').run(req.body.status, req.body.dinero_ref || null, req.params.id);

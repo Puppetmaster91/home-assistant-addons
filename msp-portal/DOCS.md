@@ -40,6 +40,10 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 
 Under Fakturering laver du månedens fakturakladder. Drift-kunder får den faste månedspris én gang pr. måned. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er sendt.
 
+Timepris: når du registrerer tid (på kunden, på sagen eller i ugesedlen), kan du skrive en anden timepris i feltet Timepris. Lader du det stå tomt, bruges kundens timepris. Linjen kommer på fakturaen med den pris, du skrev.
+
+Rabat: åbn en fakturakladde, og tryk Ret pris/rabat på en linje. Her kan du rette stykprisen og give rabat i procent eller i kr. Fakturaens total, CSV-eksporten og Dinero følger med. I Dinero står procentrabat som rabat på linjen, og rabat i kr. som en linje med minus lige under. Når kladden er sendt til Dinero eller markeret eksporteret, kan linjerne ikke længere rettes.
+
 Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte til Dinero:
 
 1. Opret en API-nøgle i Dinero under Indstillinger → Integrationer.
