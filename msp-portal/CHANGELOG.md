@@ -1,3 +1,9 @@
+## 0.26.0
+- Løneksport under Lønudbetaling: godkendte udbetalinger af overarbejde og feriefridage og godkendt fravær i måneden (i arbejdsdage, fx ferie og sygdom) hentes som CSV til lønsystemet.
+- Lønarterne sættes selv, så de passer til jeres lønsystem (Danløn, Dataløn, Salary, Proløn, Visma Løn …). Typer uden lønart kommer ikke med. To formater: med overskrifter eller kun tal.
+- Medarbejdernummer i lønsystemet sættes på medarbejderen under Løn (kun brugere med rettigheden Løn). Mangler det, vises en advarsel.
+- Udbetalingerne kan markeres som udbetalt, når filen hentes. Eksporten logges.
+
 ## 0.25.0
 - Vidensbase: artikler med kategori, søgeord og formatering (overskrifter, punkter, links og kodeblokke). En artikel kan være intern eller synlig for kunden, og gælde alle kunder eller én kunde. Direktør og support skriver, sælgere kan læse.
 - Kundeportalen får "Vejledninger" i menuen, når der er artikler til kunden.

@@ -13,4 +13,22 @@
 <td class="right"><% if (r.status === 'approved') { %><form class="inline" method="post" action="/payouts/<%= r.id %>/paid"><%- include('partials/csrf') %><button class="btn sm">Markér udbetalt</button></form><% } %></td></tr><% }) %>
 <% if (!rows.length) { %><tr><td colspan="7" class="muted">Ingen udbetalinger endnu.</td></tr><% } %></table>
 <p class="small muted">Timerne er inkl. tillæg (de første 3 timer pr. dag +50 %, derefter +100 %). Beløbet er timer gange timeløn. Feriefridage udbetales med månedslønnen divideret med <%= String(divisor).replace('.', ',') %> pr. dag (kan ændres under Indstillinger).</p></div>
+<% const used = xrows.filter(r => r.lart), skip = xrows.filter(r => !r.lart), noNr = [...new Set(used.filter(r => !r.u.employee_no).map(r => r.u.name))]; %>
+<div class="card" id="export"><div class="tbar"><h2>Løneksport</h2>
+<form method="get" class="acts" style="display:flex;gap:.5rem"><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form></div>
+<p class="small muted">Godkendte udbetalinger, der ikke er udbetalt endnu, og godkendt fravær i <%= month %> (i arbejdsdage) som CSV til lønsystemet. Linjer uden lønart kommer ikke med.</p>
+<% if (noNr.length) { %><div class="flash error small">Mangler medarbejdernummer: <%= noNr.join(', ') %>. Sæt det på medarbejderen under Medarbejdere.</div><% } %>
+<table><tr><th>Medarbejder</th><th>Nr.</th><th>Hvad</th><th>Lønart</th><th class="right">Antal</th><th class="right">Sats</th><th class="right">Beløb</th></tr>
+<% xrows.forEach(r => { %><tr class="<%= r.lart ? '' : 'muted' %>"><td><%= r.u.name %></td><td><%= r.u.employee_no || '–' %></td><td><%= r.text %></td><td><%= r.lart || 'ingen' %></td>
+<td class="right"><%= H.h1(r.qty) %></td><td class="right"><%= r.rate != null ? kr(r.rate) : '' %></td><td class="right"><%= r.amount != null ? kr(r.amount) : '' %></td></tr><% }) %>
+<% if (!xrows.length) { %><tr><td colspan="7" class="muted">Intet til lønkørsel i perioden.</td></tr><% } %></table>
+<form method="post" action="/payroll/export" class="row" style="margin-top:.75rem"><%- include('partials/csrf') %><input type="hidden" name="month" value="<%= month %>">
+<label class="shrink"><input type="checkbox" name="mark" value="1" style="width:auto"> Markér udbetalingerne som udbetalt</label>
+<button class="btn shrink" <%= used.length ? '' : 'disabled' %>>Hent CSV (<%= used.length %> <%= used.length === 1 ? 'linje' : 'linjer' %>)</button></form>
+<details style="margin-top:1rem" <%= Object.keys(PX.TYPES).every(t => !PX.lart(t)) ? 'open' : '' %>><summary>Lønarter og format</summary>
+<form method="post" action="/payroll/lonarter"><%- include('partials/csrf') %><input type="hidden" name="month" value="<%= month %>">
+<p class="small muted">Skriv lønartsnumrene fra jeres lønsystem (Danløn, Dataløn, Salary, Proløn, Visma Løn eller andet). Lad feltet stå tomt for det, der ikke skal med. Fravær med fuld løn (fx ferie og sygdom) skal mange systemer kun have til statistik.</p>
+<div class="grid g2"><% for (const [t, label] of Object.entries(PX.TYPES)) { %><div><label><%= label %></label><input name="lart_<%= t %>" value="<%= PX.lart(t) %>" style="width:8rem"></div><% } %></div>
+<label>Format</label><select name="pay_format" style="max-width:32rem"><option value="header" <%= settings.pay_format !== 'plain' ? 'selected' : '' %>>Med overskrifter: Medarbejdernr.;Navn;Lønart;Tekst;Antal;Sats;Beløb</option><option value="plain" <%= settings.pay_format === 'plain' ? 'selected' : '' %>>Kun tal: medarbejdernr.;lønart;antal;sats;beløb</option></select>
+<p><button class="btn">Gem lønarter</button></p></form></details></div>
 <%- include('partials/footer') %>

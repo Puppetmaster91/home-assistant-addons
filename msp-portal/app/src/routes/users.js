@@ -62,6 +62,7 @@ function saveHrFields(id, b, me) {
     const ms = money(b.monthly_salary), hw = money(b.hourly_wage);
     const old = db.prepare('SELECT monthly_salary, hourly_wage FROM users WHERE id=?').get(id);
     db.prepare('UPDATE users SET monthly_salary=?, hourly_wage=? WHERE id=?').run(ms, hw, id);
+    if ('employee_no' in b) db.prepare('UPDATE users SET employee_no=? WHERE id=?').run(String(b.employee_no || '').trim().slice(0, 20) || null, id);
     if (ms !== old.monthly_salary || hw !== old.hourly_wage) ch.push('løn ændret');
   }
   if (dept !== before.department_id) ch.push('afdeling ' + (c.dById.get(dept)?.name || 'ingen'));
