@@ -1,0 +1,5 @@
+<% if (list && list.length) { const imgs = list.filter(x => ATT.isImage(x)), other = list.filter(x => !ATT.isImage(x)); %><div class="attlist">
+<% imgs.forEach(x => { %><a class="attimg" href="/files/<%= x.id %>" target="_blank" rel="noopener" title="<%= x.original_name %>"><img src="/files/<%= x.id %>" alt="<%= x.original_name %>" loading="lazy"></a><% }) %>
+<% other.forEach(x => { %><a class="attfile" href="/files/<%= x.id %>?dl=1"><span aria-hidden="true">📎</span> <span translate="no"><%= x.original_name %></span> <span class="muted small"><%= ATT.human(x.size) %></span></a><% }) %>
+<% if (locals.del) { %><details class="small attdel"><summary>Slet en fil</summary><% list.forEach(x => { %><form class="inline" method="post" action="/files/<%= x.id %>/delete?_csrf=<%= csrf %>" onsubmit="return confirm('Slet filen?')"><button class="btn sm sec" translate="no"><%= x.original_name %> ✕</button></form> <% }) %></details><% } %>
+</div><% } %>

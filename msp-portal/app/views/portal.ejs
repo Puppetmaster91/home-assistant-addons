@@ -24,8 +24,9 @@
 <table><% devices.filter(d => d.product_line !== 'protect').forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
 <div>
 <div class="card"><div class="tbar"><h2>Sager</h2><div class="acts"><button class="btn sm" data-open="new-ticket">+ Opret sag</button></div></div>
-<div id="new-ticket" hidden style="margin-bottom:1rem"><form method="post" action="/tickets"><%- include('partials/csrf') %>
+<div id="new-ticket" hidden style="margin-bottom:1rem"><form method="post" action="/tickets?_csrf=<%= csrf %>" enctype="multipart/form-data">
 <label>Hvad drejer det sig om?</label><input name="subject" required><label>Beskriv problemet</label><textarea name="body"></textarea>
+<%- include('partials/attinput', { fid: 'new-files', label: 'Vedhæft billeder eller filer, fx et skærmbillede af fejlen' }) %>
 <label>Hvor slemt er det?</label><select name="priority"><option value="low">Lav – det kan vente</option><option value="normal" selected>Normal</option><option value="high">Høj – det generer arbejdet</option><option value="critical">Kritisk – intet virker</option></select>
 <p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div>
 <table><% tickets.forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/portal/tickets/<%= t.id %>"><%= t.subject %></a></td><td><%= CASES.statusLabel(t) %></td></tr><% }) %>

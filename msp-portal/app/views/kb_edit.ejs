@@ -1,14 +1,22 @@
 <%- include('partials/header') %>
 <h1><%= title %></h1>
-<form class="card" method="post" action="/kb<%= a.id ? '/' + a.id : '' %>"><%- include('partials/csrf') %>
+<form class="card" method="post" action="/kb<%= a.id ? '/' + a.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data">
 <% if (query.ticket) { %><input type="hidden" name="ticket_id" value="<%= query.ticket %>"><% } %>
 <label>Titel *</label><input name="title" required value="<%= a.title || '' %>" placeholder="fx Sådan forbinder du til gæste-WiFi">
 <div class="row"><div><label>Kategori</label><input name="category" list="kb-cats" value="<%= a.category || '' %>" placeholder="fx WiFi, VPN, Printer"><datalist id="kb-cats"><% cats.forEach(c => { %><option value="<%= c.category %>"><% }) %></datalist></div>
 <div><label>Søgeord</label><input name="tags" value="<%= a.tags || '' %>" placeholder="fx wifi gæst kode"></div></div>
 <div class="row"><div><label>Gælder</label><select name="customer_id"><option value="">Alle kunder</option><% customers.forEach(c => { %><option value="<%= c.id %>" <%= a.customer_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
 <div><label>Synlighed</label><select name="visibility"><option value="internal" <%= a.visibility !== 'customer' ? 'selected' : '' %>>Kun internt</option><option value="customer" <%= a.visibility === 'customer' ? 'selected' : '' %>>Synlig for kunden</option></select></div></div>
-<label>Tekst</label><textarea name="body" style="min-height:320px;font-family:ui-monospace,monospace"><%= a.body || '' %></textarea>
-<p class="small muted">## Overskrift, **fed**, *kursiv*, [linktekst](https://…), linjer med "- " bliver til punkter, og tekst mellem ``` og ``` vises som kode (fx konfiguration). Skriv aldrig adgangskoder i artikler, der er synlige for kunden.</p>
+<label for="kb-body">Tekst</label><textarea id="kb-body" name="body" style="min-height:320px;font-family:ui-monospace,monospace"><%= a.body || '' %></textarea>
+<p class="small muted">## Overskrift, **fed**, *kursiv*, [linktekst](https://…), linjer med "- " bliver til punkter, og tekst mellem ``` og ``` vises som kode (fx konfiguration). Et billede, der er uploadet til artiklen, vises med en linje som ![Billedtekst](/files/12). Skriv aldrig adgangskoder i artikler, der er synlige for kunden.</p>
+<div id="filer"><% if (files.length) { %><label>Filer i artiklen</label><table class="small">
+<% files.forEach(f => { const img = ATT.isImage(f); %><tr><td><% if (img) { %><img src="/files/<%= f.id %>" alt="" style="max-height:48px;max-width:80px;vertical-align:middle;border-radius:4px"> <% } %><a href="/files/<%= f.id %><%= img ? '' : '?dl=1' %>" target="_blank" translate="no"><%= f.original_name %></a> <span class="muted"><%= ATT.human(f.size) %></span></td>
+<td class="right nowrap"><button type="button" class="btn sm sec" data-ins="<%= img ? '![' + f.original_name.replace(/\.[^.]+$/, '').replace(/[\[\]]/g, '') + '](/files/' + f.id + ')' : '[' + f.original_name.replace(/[\[\]]/g, '') + '](/files/' + f.id + '?dl=1)' %>">Indsæt i teksten</button>
+<button class="btn sm sec" formaction="/files/<%= f.id %>/delete?_csrf=<%= csrf %>" formnovalidate onclick="return confirm('Slet filen? Ændringer i teksten, der ikke er gemt, går tabt.')">Slet</button></td></tr><% }) %></table><% } %>
+<%- include('partials/attinput', { fid: 'kb-files', label: 'Upload billeder eller filer' }) %>
+<p class="small muted"><%= a.id ? 'Når du gemmer, bliver filerne lagt på artiklen, og du kan sætte billederne ind i teksten.' : 'Filerne lægges på artiklen, når du gemmer. Billederne kan derefter sættes ind i teksten under Ret.' %></p></div>
+<script>document.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => { const ta = document.getElementById('kb-body'), p = ta.selectionStart ?? ta.value.length, v = ta.value;
+  const pre = p && v[p - 1] !== '\n' ? '\n' : '', ins = pre + b.dataset.ins + '\n'; ta.value = v.slice(0, p) + ins + v.slice(p); ta.focus(); ta.selectionStart = ta.selectionEnd = p + ins.length; }));</script>
 <p><button class="btn">Gem</button> <a class="btn sec" href="<%= a.id ? '/kb/' + a.id : '/kb' %>">Annullér</a></p></form>
 <% if (a.id) { %><form method="post" action="/kb/<%= a.id %>/delete" onsubmit="return confirm('Slet artiklen?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet artiklen</button></form><% } %>
 <%- include('partials/footer') %>

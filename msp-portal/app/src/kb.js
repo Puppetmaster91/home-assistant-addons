@@ -26,15 +26,20 @@ if (!db.prepare('SELECT 1 FROM kb_articles LIMIT 1').get() && db.prepare('SELECT
 const VIS = { internal: 'Kun internt', customer: 'Synlig for kunden' };
 
 // Formatering som på hjemmesiden, plus overskrifter (## ) og kodeblokke (```)
-function render(src) {
+// Billeder: en linje med ![tekst](/files/ID) viser et billede, der er uploadet til artiklen
+const IMG = /^!\[([^\]]*)\]\(\/files\/(\d+)\)\s*$/;
+function render(src, kbId = null) {
+  const A = require('./attachments');
   const out = [];
   String(src || '').replace(/\r/g, '').split(/^```[^\n]*\n([\s\S]*?)^```\s*$/m).forEach((part, i) => {
     if (i % 2) { out.push(`<pre class="kbcode">${W.esc(part.replace(/\n$/, ''))}</pre>`); return; }
     let buf = [];
     const flush = () => { if (buf.length) out.push(W.rich(buf.join('\n'))); buf = []; };
     for (const line of part.split('\n')) {
-      const h = line.match(/^(#{1,3})\s+(.+)$/);
-      if (h) { flush(); out.push(`<h${h[1].length + 1}>${W.esc(h[2])}</h${h[1].length + 1}>`); } else buf.push(line);
+      const h = line.match(/^(#{1,3})\s+(.+)$/), im = line.match(IMG);
+      const att = im && A.get(Number(im[2]));
+      if (im) { flush(); if (att && att.kb_id === kbId && A.isImage(att)) out.push(`<figure class="kbimg"><a href="/files/${att.id}" target="_blank" rel="noopener"><img src="/files/${att.id}" alt="${W.esc(im[1])}" loading="lazy"></a>${im[1] ? `<figcaption>${W.esc(im[1])}</figcaption>` : ''}</figure>`); }
+      else if (h) { flush(); out.push(`<h${h[1].length + 1}>${W.esc(h[2])}</h${h[1].length + 1}>`); } else buf.push(line);
     }
     flush();
   });
@@ -78,4 +83,9 @@ function forAi(customerId, text) {
   return hits.map((a) => `### ${a.title}\n${a.body.slice(0, 1500)}`).join('\n\n');
 }
 
-module.exports = { VIS, render, search, suggest, categories, forAi };
+// Filer, der ikke allerede vises som billede i teksten
+function extraFiles(a) {
+  const used = new Set([...String(a.body || '').matchAll(/!\[[^\]]*\]\(\/files\/(\d+)\)/g)].map((m) => Number(m[1])));
+  return require('./attachments').forKb(a.id).filter((f) => !used.has(f.id));
+}
+module.exports = { extraFiles, VIS, render, search, suggest, categories, forAi };

@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { db, audit } = require('../db');
 const KB = require('../kb');
+const A = require('../attachments');
 const { requireRole, is, flash } = require('../auth');
 
 const READ = requireRole('director', 'support', 'sales');
@@ -15,16 +16,16 @@ router.get('/kb', READ, (req, res) => {
   res.render('kb', { title: 'Vidensbase', items, cats: KB.categories(), customers: custs(), cid, portal: false });
 });
 router.get('/kb/new', WRITE, (req, res) => {
-  res.render('kb_edit', { title: 'Ny artikel', a: { visibility: 'internal', customer_id: Number(req.query.customer) || null, title: req.query.title || '' }, cats: KB.categories(), customers: custs() });
+  res.render('kb_edit', { files: [], title: 'Ny artikel', a: { visibility: 'internal', customer_id: Number(req.query.customer) || null, title: req.query.title || '' }, cats: KB.categories(), customers: custs() });
 });
 router.get('/kb/:id', READ, (req, res) => {
   const a = get(req.params.id); if (!a) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Artiklen findes ikke.' });
   db.prepare('UPDATE kb_articles SET views=views+1 WHERE id=?').run(a.id);
-  res.render('kb_article', { title: a.title, a, html: KB.render(a.body), portal: false });
+  res.render('kb_article', { title: a.title, a, html: KB.render(a.body, a.id), files: KB.extraFiles(a), portal: false });
 });
 router.get('/kb/:id/edit', WRITE, (req, res) => {
   const a = get(req.params.id); if (!a) return res.redirect('/kb');
-  res.render('kb_edit', { title: 'Ret artikel', a, cats: KB.categories(), customers: custs() });
+  res.render('kb_edit', { title: 'Ret artikel', a, files: A.forKb(a.id), cats: KB.categories(), customers: custs() });
 });
 function fields(b) {
   const cid = Number(b.customer_id) || null;
@@ -32,29 +33,35 @@ function fields(b) {
     tags: String(b.tags || '').trim().slice(0, 200) || null, customer_id: cid && db.prepare('SELECT id FROM customers WHERE id=?').get(cid) ? cid : null,
     visibility: KB.VIS[b.visibility] ? b.visibility : 'internal' };
 }
-router.post('/kb', WRITE, (req, res) => {
+router.post('/kb', WRITE, A.upload, (req, res) => {
   const f = fields(req.body);
-  if (!f.title) { flash(req, 'error', 'Giv artiklen en titel.'); return res.redirect('/kb/new'); }
+  if (!f.title) { A.discard(req.files); flash(req, 'error', 'Giv artiklen en titel.'); return res.redirect('/kb/new'); }
   const id = db.prepare('INSERT INTO kb_articles(title,body,category,tags,customer_id,visibility,created_by,updated_by) VALUES (@title,@body,@category,@tags,@customer_id,@visibility,@u,@u)').run({ ...f, u: req.user.id }).lastInsertRowid;
+  const nf = A.save(req.files, { kbId: id, userId: req.user.id }).length;
   // Fra en sag: skriv artiklen på sagen
   const tid = Number(req.body.ticket_id);
   if (tid && db.prepare('SELECT id FROM tickets WHERE id=?').get(tid)) db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(tid, req.user.id, `Vidensbase-artikel oprettet: ${f.title} (/kb/${id})`);
   audit(req.user.id, 'kb.created', f.customer_id, f.title, req.ip);
+  if (nf) { flash(req, 'ok', 'Artiklen er gemt. Tryk "Indsæt i teksten" for at vise et billede i artiklen.'); return res.redirect(`/kb/${id}/edit#filer`); }
   flash(req, 'ok', 'Artiklen er gemt.');
   res.redirect('/kb/' + id);
 });
-router.post('/kb/:id', WRITE, (req, res) => {
-  const a = get(req.params.id); if (!a) return res.redirect('/kb');
+router.post('/kb/:id', WRITE, A.upload, (req, res) => {
+  const a = get(req.params.id); if (!a) { A.discard(req.files); return res.redirect('/kb'); }
   const f = fields(req.body);
-  if (!f.title) { flash(req, 'error', 'Giv artiklen en titel.'); return res.redirect(`/kb/${a.id}/edit`); }
+  if (!f.title) { A.discard(req.files); flash(req, 'error', 'Giv artiklen en titel.'); return res.redirect(`/kb/${a.id}/edit`); }
   db.prepare("UPDATE kb_articles SET title=@title,body=@body,category=@category,tags=@tags,customer_id=@customer_id,visibility=@visibility,updated_by=@u,updated_at=datetime('now') WHERE id=@id").run({ ...f, u: req.user.id, id: a.id });
+  const n = A.save(req.files, { kbId: a.id, userId: req.user.id }).length;
   audit(req.user.id, 'kb.updated', f.customer_id, f.title, req.ip);
+  // Er der uploadet filer, bliver man på redigeringen, så de kan sættes ind i teksten
+  if (n) { flash(req, 'ok', `Artiklen er gemt med ${n === 1 ? 'én ny fil' : n + ' nye filer'}. Tryk "Indsæt i teksten" for at vise et billede i artiklen.`); return res.redirect(`/kb/${a.id}/edit#filer`); }
   flash(req, 'ok', 'Artiklen er gemt.');
   res.redirect('/kb/' + a.id);
 });
 router.post('/kb/:id/delete', WRITE, (req, res) => {
   const a = get(req.params.id); if (!a) return res.redirect('/kb');
   db.prepare('DELETE FROM kb_articles WHERE id=?').run(a.id);
+  A.removeKb(a.id);
   audit(req.user.id, 'kb.deleted', a.customer_id, a.title, req.ip);
   flash(req, 'ok', 'Artiklen er slettet.');
   res.redirect('/kb');
@@ -69,7 +76,7 @@ router.get('/portal/kb/:id', CUST, (req, res) => {
   const a = get(req.params.id);
   if (!a || a.visibility !== 'customer' || (a.customer_id && a.customer_id !== req.user.customer_id)) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Vejledningen findes ikke.' });
   db.prepare('UPDATE kb_articles SET views=views+1 WHERE id=?').run(a.id);
-  res.render('kb_article', { title: a.title, a, html: KB.render(a.body), portal: true });
+  res.render('kb_article', { title: a.title, a, html: KB.render(a.body, a.id), files: KB.extraFiles(a), portal: true });
 });
 
 module.exports = router;

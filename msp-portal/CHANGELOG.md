@@ -1,3 +1,11 @@
+## 0.30.0
+- Filer og billeder på sager: vedhæft op til 10 filer pr. svar og ved oprettelse, både for medarbejdere og kunder i portalen. Skærmbilleder kan indsættes med Ctrl+V. Billeder vises direkte i sagen.
+- Filer på en intern note kan kunden ikke se. Kunder kan ikke slette filer.
+- Vedhæftninger og indsatte billeder i mails fra kunder gemmes nu på sagen (små logoer i signaturer springes over).
+- Vidensbase: upload billeder og filer til en artikel og sæt billederne ind i teksten med "Indsæt i teksten". Kunder ser kun filer fra artikler, der er synlige for dem.
+- Billeder genkendes på indholdet og vises med en streng sikkerhedspolitik. Andre filer hentes som download. Størrelsen styres af MAX_UPLOAD_MB (standard 50 MB).
+- Rettet: en sag kunne ikke åbnes de første sekunder efter en ny installation.
+
 ## 0.29.0
 - UniFi: portalen holder øje med nye consoles og consoles, som ingen af nøglerne kan nå. Ubiquiti har intet API, der viser fabrics, men en console, som UniFi Independent-nøglen kan se og får "ingen adgang" fra, ligger som regel i en fabric uden nøgle, fx en ny kunde.
 - Besked via webhook og mail til direktørerne, en advarsel på Overblik og en liste under UniFi-sites med vejledning. Når fabric-nøglen er lagt på kunden, forsvinder advarslen af sig selv.

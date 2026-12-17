@@ -9,6 +9,7 @@ const bg = (pr) => Promise.resolve(pr).catch((e) => console.error('Mail:', e.mes
 
 const txt = (v, n = 20000) => (v == null || v === '' ? null : String(v).slice(0, n));
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const A = require('../attachments');
 const sysMsg = (id, userId, body, internal = 0) => db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,?)').run(id, userId, body, internal);
 
 function kindFields(kind, b) {
@@ -65,12 +66,16 @@ router.get('/tickets', requireRole('director', 'support'), (req, res) => {
 });
 
 // ---------- Opret ----------
-router.post('/tickets', requireLogin, (req, res) => {
+router.post('/tickets', requireLogin, A.upload, (req, res) => {
   const isCust = req.user.role === 'customer';
   const customerId = isCust ? req.user.customer_id : Number(req.body.customer_id);
-  if (!customerId || !req.body.subject) { flash(req, 'error', 'Udfyld kunde og titel.'); return res.redirect(req.get('referer') || '/'); }
+  if (!customerId || !req.body.subject) { A.discard(req.files); flash(req, 'error', 'Udfyld kunde og titel.'); return res.redirect(req.get('referer') || '/'); }
   const kind = isCust ? 'incident' : K.KINDS[req.body.kind] ? req.body.kind : 'incident';
   const id = createTicket({ customerId, subject: req.body.subject, body: req.body.body, priority: req.body.priority, userId: req.user.id, source: req.body.source, kind, fields: isCust ? {} : kindFields(kind, req.body), relatedId: num(req.body.related_id) });
+  if (req.files?.length) {
+    const first = db.prepare('SELECT id FROM ticket_messages WHERE ticket_id=? ORDER BY id LIMIT 1').get(id)?.id || sysMsg(id, req.user.id, '').lastInsertRowid;
+    A.save(req.files, { ticketId: id, messageId: first, userId: req.user.id });
+  }
   let pmeErr = null;
   if (kind === 'change' && req.body.pme && req.body.planned_start && req.body.planned_end) {
     try { K.saveMaintenance({ customerId, ticketId: id, title: req.body.subject, startsLocal: req.body.planned_start, endsLocal: req.body.planned_end, deviceIds: req.body.pme_devices, userId: req.user.id }); }
@@ -110,18 +115,23 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
   const tasks = db.prepare('SELECT p.*, u.name uname FROM project_tasks p LEFT JOIN users u ON u.id=p.assigned_to WHERE ticket_id=? ORDER BY done, sort, id').all(t.id);
   const maint = db.prepare('SELECT * FROM maintenance WHERE ticket_id=? ORDER BY starts_at').all(t.id);
   const devices = db.prepare('SELECT id, name, model, product_line FROM devices WHERE customer_id=? ORDER BY name').all(t.customer_id);
+  require('../alarms'); // sikrer kolonnen alerts.ticket_id
   const alarms = db.prepare('SELECT a.*, d.name dname FROM alerts a LEFT JOIN devices d ON d.id=a.device_id WHERE a.ticket_id=? ORDER BY a.created_at').all(t.id);
-  res.render('ticket', { kbHits: require('../kb').suggest(t.subject, t.customer_id), alarms, title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
+  res.render('ticket', { att: A.forTicket(t.id), kbHits: require('../kb').suggest(t.subject, t.customer_id), alarms, title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
     ps: t.kind === 'project' ? K.projectStats(t) : null, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });
 });
 
-router.post('/tickets/:id/reply', requireLogin, (req, res) => {
+router.post('/tickets/:id/reply', requireLogin, A.upload, (req, res) => {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(req.params.id);
-  if (!t || !canSee(req.user, t) || !req.body.body) return res.status(403).end();
+  const files = req.files || [], body = String(req.body.body || '').trim();
+  if (!t || !canSee(req.user, t)) { A.discard(files); return res.status(403).end(); }
+  if (!body && !files.length) { flash(req, 'error', 'Skriv et svar eller vedhæft en fil.'); return res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`); }
   const internal = req.user.role !== 'customer' && req.body.internal ? 1 : 0;
-  sysMsg(t.id, req.user.id, req.body.body, internal);
-  if (req.user.role === 'customer') bg(mail().notifyStaff(t.id, req.body.body, req.user.name));
-  else if (!internal) bg(mail().notifyCustomer(t.id, req.body.body, { intro: `${req.user.name} har svaret:` }));
+  const mid = sysMsg(t.id, req.user.id, body, internal).lastInsertRowid;
+  A.save(files, { ticketId: t.id, messageId: mid, internal, userId: req.user.id });
+  const note = files.length ? `${body ? '\n\n' : ''}[${files.length === 1 ? 'Vedhæftet fil' : files.length + ' vedhæftede filer'} – se dem på sagen i portalen]` : '';
+  if (req.user.role === 'customer') bg(mail().notifyStaff(t.id, body + note, req.user.name));
+  else if (!internal) bg(mail().notifyCustomer(t.id, body + note, { intro: `${req.user.name} har svaret:` }));
   if (req.user.role !== 'customer' && !internal && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
   if (req.user.role === 'customer' && t.status === 'waiting') db.prepare("UPDATE tickets SET status='open' WHERE id=?").run(t.id);
   res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);

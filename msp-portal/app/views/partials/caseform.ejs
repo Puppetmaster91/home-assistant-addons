@@ -1,7 +1,7 @@
 <%# Ny sag: incident, change eller projekt. Felterne skifter efter typen. %>
 <% const K = CASES, fid = locals.formId || 'new-case', k0 = locals.kind0 || 'incident'; %>
 <div class="card formcard" id="<%= fid %>" hidden><h2>Ny sag</h2>
-<form method="post" action="/tickets" class="caseform"><%- include('csrf') %>
+<form method="post" action="/tickets?_csrf=<%= csrf %>" enctype="multipart/form-data" class="caseform">
 <div class="row">
   <div style="max-width:200px"><label>Type</label><select name="kind" data-kindsel><% for (const [k, v] of Object.entries(K.KINDS)) { %><option value="<%= k %>" <%= k === k0 ? 'selected' : '' %>><%= v.label %></option><% } %></select></div>
   <% if (locals.cid) { %><input type="hidden" name="customer_id" value="<%= cid %>"><% } else { %>
@@ -10,6 +10,7 @@
 </div>
 <label>Titel</label><input name="subject" required maxlength="200">
 <label>Beskrivelse</label><textarea name="body"></textarea>
+<%- include('attinput', { fid: fid + '-files' }) %>
 <div data-k="change">
   <div class="row"><div><label>Change-type</label><select name="change_type"><% for (const [k,v] of Object.entries(K.CHANGE_TYPES)) { %><option value="<%= k %>" <%= k === 'normal' ? 'selected' : '' %>><%= v %></option><% } %></select></div>
   <div><label>Risiko</label><select name="risk"><% for (const [k,v] of Object.entries(K.RISKS)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>

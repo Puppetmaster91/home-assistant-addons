@@ -146,8 +146,12 @@ async function processInbound(raw) {
   if (from === fromAddr().toLowerCase() || isAuto(p.headers)) { log('ignored', null, 'autosvar eller egen mail'); return { status: 'ignored' }; }
 
   const body = stripQuoted(p.text || (p.html ? p.html.replace(/<[^>]+>/g, ' ') : '')).slice(0, 20000) || '(tom besked)';
-  const att = (p.attachments || []).filter((a) => a.contentDisposition === 'attachment').map((a) => a.filename).filter(Boolean);
+  // Vedhæftninger og indsatte billeder (ikke små logoer i signaturen) gemmes på sagen
+  const files = (p.attachments || []).filter((a) => a.contentDisposition === 'attachment' || (/^image\//.test(a.contentType || '') && (a.size || a.content?.length || 0) > 15000));
+  const att = files.map((a) => a.filename || 'vedhaeftning');
   const note = att.length ? `\n\n[Vedhæftet i mailen, ikke gemt i portalen: ${att.join(', ')}]` : '';
+  const keep = (ticketId, messageId) => { const r = require('./attachments').saveBuffers(files, { ticketId, messageId, userId: user?.id || null });
+    if (r.skipped.length) db.prepare("UPDATE ticket_messages SET body=body||? WHERE id=?").run(`\n\n[For store eller for mange filer, ikke gemt: ${r.skipped.join(', ')}]`, messageId); };
   const user = db.prepare('SELECT * FROM users WHERE lower(email)=? AND deleted_at IS NULL').get(from);
   const cust = user?.customer_id ? db.prepare('SELECT * FROM customers WHERE id=?').get(user.customer_id) : db.prepare('SELECT * FROM customers WHERE lower(email)=?').get(from);
 
@@ -158,7 +162,8 @@ async function processInbound(raw) {
     const staff = user && user.role !== 'customer';
     const belongs = staff || (user && user.customer_id === t.customer_id) || (cust && cust.id === t.customer_id) || customerRecipients(t).includes(from);
     if (!belongs) { log('rejected', t.id, 'afsenderen hører ikke til kunden'); return { status: 'rejected', ticketId: t.id }; }
-    db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + body + note);
+    const mid = db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + body).lastInsertRowid;
+    keep(t.id, mid);
     const reopen = K().isClosed(t) && t.kind === 'incident';
     if (!staff && (t.status === 'waiting' || reopen)) db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL WHERE id=?").run(t.id);
     if (staff && t.kind === 'incident' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
@@ -170,8 +175,10 @@ async function processInbound(raw) {
   if (cust) {
     // Ny mail fra en kendt kunde: ny incident
     const { createTicket } = require('./routes/tickets');
-    const id = createTicket({ customerId: cust.id, subject: (p.subject || 'Mail fra kunden').replace(/^(re|sv|fw|fwd|vs)\s*:\s*/i, '').slice(0, 200), body: (user ? '' : `${name} <${from}> skrev:\n`) + body + note, priority: 'normal', userId: user?.id || null, source: 'email' });
+    const id = createTicket({ customerId: cust.id, subject: (p.subject || 'Mail fra kunden').replace(/^(re|sv|fw|fwd|vs)\s*:\s*/i, '').slice(0, 200), body: (user ? '' : `${name} <${from}> skrev:\n`) + body, priority: 'normal', userId: user?.id || null, source: 'email' });
     db.prepare("UPDATE ticket_messages SET via='email' WHERE ticket_id=?").run(id);
+    const first = db.prepare('SELECT id FROM ticket_messages WHERE ticket_id=? ORDER BY id LIMIT 1').get(id);
+    if (first && files.length) keep(id, first.id);
     if (!user) db.prepare('UPDATE tickets SET notify_email=? WHERE id=?').run(from, id);
     log('created', id);
     notifyCustomer(id, `Tak for din henvendelse. Vi har oprettet sagen og vender tilbage hurtigst muligt.`).catch(() => {});

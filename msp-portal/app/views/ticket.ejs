@@ -41,8 +41,9 @@
 <% } %>
 
 <h2 style="margin:1rem 0 .5rem">Log og beskeder</h2>
-<% msgs.forEach(m => { %><div class="msg <%= m.internal ? 'internal' : m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname || 'System' %></strong> · <%= fmtDate(m.created_at) %><%= m.internal ? ' · intern note' : '' %><%= m.via === 'email' ? ' · via e-mail' : '' %></div><div class="body"><%= m.body %></div></div><% }) %>
-<form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Svar</label><textarea name="body" required></textarea>
+<% msgs.forEach(m => { %><div class="msg <%= m.internal ? 'internal' : m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname || 'System' %></strong> · <%= fmtDate(m.created_at) %><%= m.internal ? ' · intern note' : '' %><%= m.via === 'email' ? ' · via e-mail' : '' %></div><% if (m.body) { %><div class="body"><%= m.body %></div><% } %><%- include('partials/attlist', { list: att[m.id], del: true }) %></div><% }) %>
+<form class="card" method="post" action="/tickets/<%= t.id %>/reply?_csrf=<%= csrf %>" enctype="multipart/form-data"><label for="reply-body">Svar</label><textarea id="reply-body" name="body"></textarea>
+<%- include('partials/attinput') %>
 <label><input type="checkbox" name="internal" style="width:auto"> Intern note (kunden kan ikke se den<%= mailOn ? ' og får ingen mail' : '' %>)</label>
 <% if (mailOn) { %><p class="small muted">Svaret sendes også som mail til kunden. Svarer kunden på mailen, lander svaret her.</p><% } %><p><button class="btn">Send</button></p></form>
 </div>

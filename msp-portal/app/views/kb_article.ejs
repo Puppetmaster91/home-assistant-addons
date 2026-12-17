@@ -4,6 +4,7 @@
 <% if (!portal && can('director','support')) { %><a class="btn" href="/kb/<%= a.id %>/edit">Ret</a><% } %></div></div>
 <% if (!portal) { %><p class="small muted"><span class="pill <%= a.visibility === 'customer' ? 'ok' : '' %>"><%= a.visibility === 'customer' ? 'Synlig for kunden' : 'Kun internt' %></span>
 <%= a.cname ? ' · Kunde: ' + a.cname : ' · Alle kunder' %><%= a.category ? ' · ' + a.category : '' %> · opdateret <%= fmtDate(a.updated_at) %><%= a.uname ? ' af ' + a.uname : '' %> · <%= a.views %> visninger</p><% } %>
-<div class="card kb" translate="no"><%- html %></div>
+<div class="card kb" translate="no"><%- html %>
+<% if (files.length) { %><h3 style="margin-top:1.25rem">Filer</h3><%- include('partials/attlist', { list: files }) %><% } %></div>
 <% if (portal) { %><p class="small muted">Hjalp det ikke? <a href="/portal">Opret en supportsag</a>.</p><% } %>
 <%- include('partials/footer') %>

@@ -1,0 +1,7 @@
+<label for="<%= locals.fid || 'att-files' %>"><%= locals.label || 'Vedhæft filer eller billeder' %></label>
+<input type="file" id="<%= locals.fid || 'att-files' %>" name="files" multiple data-paste>
+<p class="small muted">Højst <%= ATT.MAX_FILES %> filer på op til <%= ATT.MAX_MB() %> MB hver. Du kan også indsætte et skærmbillede med Ctrl+V i tekstfeltet.</p>
+<script>(() => { const inp = document.getElementById('<%= locals.fid || 'att-files' %>'), ta = inp.form.querySelector('textarea');
+  if (!ta || !window.DataTransfer) return;
+  ta.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/')); if (!fs.length) return; e.preventDefault();
+    const dt = new DataTransfer(); [...inp.files].forEach(f => dt.items.add(f)); fs.forEach((f, i) => dt.items.add(new File([f], f.name && f.name !== 'image.png' ? f.name : 'skaermbillede-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + (i ? '-' + i : '') + '.png', { type: f.type }))); inp.files = dt.files; }); })();</script>
