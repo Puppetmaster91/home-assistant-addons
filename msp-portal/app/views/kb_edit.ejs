@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<h1><%= title %></h1>
+<form class="card" method="post" action="/kb<%= a.id ? '/' + a.id : '' %>"><%- include('partials/csrf') %>
+<% if (query.ticket) { %><input type="hidden" name="ticket_id" value="<%= query.ticket %>"><% } %>
+<label>Titel *</label><input name="title" required value="<%= a.title || '' %>" placeholder="fx Sådan forbinder du til gæste-WiFi">
+<div class="row"><div><label>Kategori</label><input name="category" list="kb-cats" value="<%= a.category || '' %>" placeholder="fx WiFi, VPN, Printer"><datalist id="kb-cats"><% cats.forEach(c => { %><option value="<%= c.category %>"><% }) %></datalist></div>
+<div><label>Søgeord</label><input name="tags" value="<%= a.tags || '' %>" placeholder="fx wifi gæst kode"></div></div>
+<div class="row"><div><label>Gælder</label><select name="customer_id"><option value="">Alle kunder</option><% customers.forEach(c => { %><option value="<%= c.id %>" <%= a.customer_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
+<div><label>Synlighed</label><select name="visibility"><option value="internal" <%= a.visibility !== 'customer' ? 'selected' : '' %>>Kun internt</option><option value="customer" <%= a.visibility === 'customer' ? 'selected' : '' %>>Synlig for kunden</option></select></div></div>
+<label>Tekst</label><textarea name="body" style="min-height:320px;font-family:ui-monospace,monospace"><%= a.body || '' %></textarea>
+<p class="small muted">## Overskrift, **fed**, *kursiv*, [linktekst](https://…), linjer med "- " bliver til punkter, og tekst mellem ``` og ``` vises som kode (fx konfiguration). Skriv aldrig adgangskoder i artikler, der er synlige for kunden.</p>
+<p><button class="btn">Gem</button> <a class="btn sec" href="<%= a.id ? '/kb/' + a.id : '/kb' %>">Annullér</a></p></form>
+<% if (a.id) { %><form method="post" action="/kb/<%= a.id %>/delete" onsubmit="return confirm('Slet artiklen?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet artiklen</button></form><% } %>
+<%- include('partials/footer') %>

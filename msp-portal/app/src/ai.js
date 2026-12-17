@@ -37,8 +37,12 @@ Lov aldrig priser, tider eller ting på firmaets vegne. Bed aldrig om adgangskod
 
 async function reply(history, customerId) {
   const client = getClient();
+  const lastQ = history.filter((m) => m.role === 'user').slice(-1)[0]?.content || '';
+  const KB = require('./kb');
   if (!client) {
-    const last = (history[history.length - 1]?.content || '').toLowerCase();
+    const hit = customerId ? KB.suggest(lastQ, customerId, { portal: true, limit: 1 })[0] : null;
+    if (hit) return `(Demo-svar: der er ingen Claude API-nøgle endnu.)\n\nMåske hjælper vejledningen "${hit.title}" under Vejledninger i menuen.\n\nHjælper det ikke, så tryk "Opret supportsag", så kigger en supporter på det.`;
+    const last = lastQ.toLowerCase();
     let tip = 'Prøv først at genstarte den enhed, der driller (sluk 30 sek., tænd igen).';
     if (last.includes('wifi') || last.includes('trådløs')) tip = 'Prøv at slå WiFi fra og til på din enhed, og glem netværket og forbind igen. Virker det stadig ikke for flere brugere, så opret en supportsag.';
     if (last.includes('langsom') || last.includes('hastighed')) tip = 'Prøv en hastighedstest tæt på routeren via kabel. Er den også langsom der, kan det være din internetforbindelse.';
@@ -51,7 +55,8 @@ async function reply(history, customerId) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low' },
-      system: SYSTEM + '\n\nKontekst om kunden (kun til dig):\n' + context(customerId),
+      system: SYSTEM + '\n\nKontekst om kunden (kun til dig):\n' + context(customerId)
+        + (() => { const k = customerId ? KB.forAi(customerId, lastQ) : ''; return k ? '\n\nRelevante vejledninger fra vores vidensbase (kunden kan se dem under Vejledninger; brug dem, når de passer):\n' + k : ''; })(),
       messages: history.slice(-20).map((m) => ({ role: m.role, content: m.content })),
     });
     if (res.stop_reason === 'refusal') return 'Det kan jeg desværre ikke hjælpe med her. Opret en supportsag, så hjælper en af os dig.';

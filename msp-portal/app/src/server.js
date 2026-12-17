@@ -8,6 +8,7 @@ const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 require('./status');
 require('./monitors');
+require('./kb');
 const unifi = require('./unifi');
 const U = require('./users');
 const shop = require('./shop');
@@ -85,6 +86,7 @@ app.use((req, res, next) => {
     req.session.flash = { type: 'error', msg: 'Vælg din egen adgangskode, før du fortsætter.' };
     return res.redirect('/profile');
   }
+  if (req.user?.role === 'customer') res.locals.kbPortal = db.prepare("SELECT 1 FROM kb_articles WHERE visibility='customer' AND (customer_id IS NULL OR customer_id=?) LIMIT 1").get(req.user.customer_id);
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
@@ -116,6 +118,7 @@ app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
+app.use(require('./routes/kb'));
 app.use(require('./routes/status'));
 app.use(require('./routes/monitors').router);
 app.use(require('./routes/admin'));

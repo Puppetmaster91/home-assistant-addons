@@ -129,3 +129,5 @@ tr.st-missing td{background:#fff5f5}tr.st-short td{background:#fffaf0}tr.st-off 
 .imgprev{display:flex;align-items:center;gap:1rem;margin:.3rem 0}.imgprev img{max-height:90px;max-width:220px;border-radius:6px;border:1px solid var(--line)}
 .langpick a{color:inherit;opacity:.65;text-decoration:none;padding:0 .1rem}.langpick a.on{opacity:1;font-weight:600}
 .side .langpick a{color:#9fb0cc;display:inline;padding:0}
+.kb h2,.kb h3,.kb h4{margin:1rem 0 .4rem}.kb h2:first-child,.kb h3:first-child{margin-top:0}
+pre.kbcode{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow:auto;font-size:.85rem}

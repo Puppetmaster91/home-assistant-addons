@@ -83,6 +83,10 @@
 <% if (devices.length) { %><details class="small"><summary>Kun udvalgte enheder (ellers alt udstyr)</summary><div class="devpick"><% devices.forEach(d => { %><label><input type="checkbox" name="devices" value="<%= d.id %>" style="width:auto"> <%= d.name %></label><% }) %></div></details><% } %>
 <p><button class="btn sm">Opret vindue</button></p></form></div>
 
+<div class="card"><h2>Vidensbase</h2>
+<% kbHits.forEach(a => { %><div class="small"><a href="/kb/<%= a.id %>"><%= a.title %></a><%= a.visibility === 'customer' ? '' : ' (intern)' %></div><% }) %>
+<% if (!kbHits.length) { %><p class="small muted">Ingen artikler matcher sagen.</p><% } %>
+<% if (can('director','support')) { %><p class="small"><a href="/kb/new?ticket=<%= t.id %>&customer=<%= t.customer_id %>&title=<%= encodeURIComponent(t.subject) %>">+ Skriv artikel ud fra sagen</a></p><% } %></div>
 <% if (related.length) { %><div class="card"><h2>Relaterede sager</h2><% related.forEach(r => { %><div class="small"><span class="pill k-<%= K.kindOf(r) %>"><%= K.ref(r) %></span> <a href="/tickets/<%= r.id %>"><%= r.subject %></a> · <%= K.statusLabel(r) %></div><% }) %></div><% } %>
 
 <div class="card <%= myGrant ? 'access' : '' %>"><h2>Netværksadgang</h2>

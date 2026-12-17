@@ -1,0 +1,9 @@
+<%- include('partials/header') %>
+<div class="head"><h1><%= a.title %></h1><div class="acts" style="display:flex;gap:.5rem">
+<a class="btn sec" href="<%= portal ? '/portal/kb' : '/kb' %>">← Tilbage</a>
+<% if (!portal && can('director','support')) { %><a class="btn" href="/kb/<%= a.id %>/edit">Ret</a><% } %></div></div>
+<% if (!portal) { %><p class="small muted"><span class="pill <%= a.visibility === 'customer' ? 'ok' : '' %>"><%= a.visibility === 'customer' ? 'Synlig for kunden' : 'Kun internt' %></span>
+<%= a.cname ? ' · Kunde: ' + a.cname : ' · Alle kunder' %><%= a.category ? ' · ' + a.category : '' %> · opdateret <%= fmtDate(a.updated_at) %><%= a.uname ? ' af ' + a.uname : '' %> · <%= a.views %> visninger</p><% } %>
+<div class="card kb" translate="no"><%- html %></div>
+<% if (portal) { %><p class="small muted">Hjalp det ikke? <a href="/portal">Opret en supportsag</a>.</p><% } %>
+<%- include('partials/footer') %>

@@ -1,3 +1,10 @@
+## 0.25.0
+- Vidensbase: artikler med kategori, søgeord og formatering (overskrifter, punkter, links og kodeblokke). En artikel kan være intern eller synlig for kunden, og gælde alle kunder eller én kunde. Direktør og support skriver, sælgere kan læse.
+- Kundeportalen får "Vejledninger" i menuen, når der er artikler til kunden.
+- Sager viser forslag fra vidensbasen ud fra emnet, og en supporter kan skrive en artikel direkte fra sagen (der skrives en intern note på sagen). Kunden ser forslag på sine åbne sager.
+- AI-supporten bruger de kundesynlige artikler, der passer til spørgsmålet, i sine svar og henviser til dem.
+- Nye installationer får tre eksempelartikler.
+
 ## 0.24.0
 - Tilbud til projekt og ordre: et accepteret tilbud kan med ét klik blive til et projekt (PRJ) med en opgave pr. linje, budget i kroner (engangsbeløbet) og timer (linjer om arbejde, installation og opsætning), og til en ordre på udstyret.
 - Ordren kobles til webshoppens varer, når navn eller model passer, og trækker fra lageret. Når ordren markeres som leveret, kommer udstyret på kundens garantiliste og med på næste faktura, som før.

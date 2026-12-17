@@ -43,7 +43,7 @@ router.get('/portal/tickets/:id', C, (req, res) => {
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? AND internal=0 ORDER BY created_at').all(t.id);
   const K = require('../cases');
-  res.render('portal_ticket', { title: `${K.ref(t)} ${t.subject}`, t, msgs, ps: t.kind === 'project' ? K.projectStats(t) : null,
+  res.render('portal_ticket', { kbHits: require('../kb').suggest(t.subject, t.customer_id, { portal: true }), title: `${K.ref(t)} ${t.subject}`, t, msgs, ps: t.kind === 'project' ? K.projectStats(t) : null,
     tasks: t.kind === 'project' ? db.prepare('SELECT * FROM project_tasks WHERE ticket_id=? ORDER BY done, sort, id').all(t.id) : [],
     maint: db.prepare('SELECT * FROM maintenance WHERE ticket_id=? ORDER BY starts_at').all(t.id) });
 });

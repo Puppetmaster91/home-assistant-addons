@@ -6,6 +6,7 @@
   <% if (user.role === 'customer') { %>
     <%- nav('/portal', 'Mit netværk') %>
     <%- nav('/portal/status', 'Status') %>
+    <% if (locals.kbPortal) { %><%- nav('/portal/kb', 'Vejledninger') %><% } %>
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
     <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
@@ -16,6 +17,7 @@
     <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
     <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><% } %>
+    <%- nav('/kb', 'Vidensbase') %>
     <% } %>
     <% if (can('director','sales')) { %>
       <div class="sec">Salg</div>

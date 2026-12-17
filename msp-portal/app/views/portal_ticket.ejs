@@ -18,6 +18,7 @@
 <p class="small"><%= ps.done %> af <%= ps.tasks %> opgaver færdige<%= t.start_date ? ' · start ' + t.start_date : '' %><%= t.due_date ? ' · deadline ' + t.due_date : '' %></p>
 <table class="tasks"><% tasks.forEach(x => { %><tr><td style="width:1.5rem"><%= x.done ? '✓' : '○' %></td><td class="<%= x.done ? 'done' : '' %>"><%= x.title %></td><td class="small muted"><%= x.due_date || '' %></td></tr><% }) %></table></div><% } %>
 <% msgs.forEach(m => { %><div class="msg <%= m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname %></strong> · <%= fmtDate(m.created_at) %></div><div class="body"><%= m.body %></div></div><% }) %>
+<% if (kbHits.length && !closed) { %><div class="card"><h2>Måske hjælper en vejledning</h2><% kbHits.forEach(a => { %><div><a href="/portal/kb/<%= a.id %>"><%= a.title %></a></div><% }) %></div><% } %>
 <% if (!closed) { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply"><%- include('partials/csrf') %><label>Skriv et svar</label><textarea name="body" required></textarea><p><button class="btn">Send</button></p></form><% } %>
 <p><a href="/portal">← Tilbage</a></p></div>
 <%- include('partials/footer') %>

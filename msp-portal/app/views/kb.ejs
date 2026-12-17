@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<% const base = portal ? '/portal/kb' : '/kb'; const edit = !portal && can('director','support'); %>
+<div class="head"><h1><%= title %></h1>
+<div class="acts" style="display:flex;gap:.5rem;flex-wrap:wrap">
+<form method="get" style="display:flex;gap:.5rem;flex-wrap:wrap"><input name="q" type="search" placeholder="Søg i vejledninger…" value="<%= query.q || '' %>" style="min-width:240px">
+<% if (!portal) { %><select name="cat" onchange="this.form.submit()"><option value="">Alle kategorier</option><% cats.forEach(c => { %><option <%= query.cat === c.category ? 'selected' : '' %>><%= c.category %></option><% }) %></select>
+<select name="customer" onchange="this.form.submit()"><option value="">Alle kunder</option><% customers.forEach(c => { %><option value="<%= c.id %>" <%= cid === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select><% } %>
+<button class="btn sec">Søg</button></form>
+<% if (edit) { %><a class="btn" href="/kb/new<%= cid ? '?customer=' + cid : '' %>">+ Ny artikel</a><% } %></div></div>
+<% if (portal) { %><p class="muted small">Vejledninger til jeres netværk og udstyr. Finder du ikke svaret, så opret en supportsag.</p><% } else { %>
+<p class="muted small">Interne artikler ser kun medarbejdere. Artikler, der er synlige for kunden, vises i kundeportalen under Vejledninger, for alle kunder eller kun for den valgte kunde, og AI-supporten bruger dem i sine svar.</p><% } %>
+<div class="card"><table>
+<tr><th>Titel</th><% if (!portal) { %><th>Kategori</th><th>Kunde</th><th>Synlighed</th><% } %><th>Opdateret</th></tr>
+<% items.forEach(a => { %><tr><td><a href="<%= base %>/<%= a.id %>"><%= a.title %></a><% if (a.tags) { %> <span class="small muted"><%= a.tags %></span><% } %></td>
+<% if (!portal) { %><td><%= a.category || '' %></td><td><%= a.cname || 'Alle' %></td><td><span class="pill <%= a.visibility === 'customer' ? 'ok' : '' %>"><%= a.visibility === 'customer' ? 'Kunden' : 'Internt' %></span></td><% } %>
+<td class="small"><%= fmtDate(a.updated_at) %></td></tr><% }) %>
+<% if (!items.length) { %><tr><td colspan="5" class="muted"><%= query.q ? 'Ingen artikler matcher søgningen.' : 'Ingen artikler endnu.' %></td></tr><% } %></table></div>
+<%- include('partials/footer') %>
