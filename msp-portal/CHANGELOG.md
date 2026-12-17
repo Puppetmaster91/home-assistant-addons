@@ -1,3 +1,8 @@
+## 0.36.0
+- E-mail: nye felter Til-adresser til sager og Til-adresser til henvendelser. Når de er udfyldt, henter portalen kun mails sendt til dem (To, Cc, Delivered-To, X-Original-To) samt svar på sager. Andre mails i postkassen bliver ikke rørt og forbliver ulæste.
+- Mail til sagsadressen fra en kendt kunde bliver en sag. Mail til henvendelsesadressen lægges altid under Henvendelser.
+- Henvendelser: faner for nye, håndterede og alle, afkrydsning med Vælg alle og Shift-klik, markér flere som håndteret eller nye, slet valgte, slet alle håndterede, og slet enkeltvis. Til-adressen vises på henvendelsen.
+
 ## 0.35.1
 - Proton Bridge findes nu som eget Home Assistant add-on i samme repository. Vejledningen og hjælpeteksten under E-mail peger på det.
 

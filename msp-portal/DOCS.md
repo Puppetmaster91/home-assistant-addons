@@ -63,6 +63,17 @@ Proton Mail kan sende direkte med et SMTP-token (smtp.protonmail.ch, port 587, b
 
 Kører bridgen et andet sted (Docker eller LXC), så husk, at den kun lytter på 127.0.0.1:1143, og at porten skal sendes videre til netværket.
 
+## Indgående mail: til-adresser
+
+Bruger portalen en postkasse, hvor der også kommer andre mails (fx din egen), så udfyld til-adresserne under Indstillinger → Integrationer → E-mail:
+
+- **Til-adresser til sager**, fx `sager@dit-domæne.dk`: mail fra en kendt kunde bliver en sag. Mail fra en ukendt afsender lægges under Henvendelser.
+- **Til-adresser til henvendelser**, fx `tilbud@dit-domæne.dk`: alt lægges under Henvendelser, også fra kendte kunder.
+
+Flere adresser adskilles med komma. Portalen kigger på To, Cc, Delivered-To og X-Original-To, så aliaser og videresendte adresser virker. Svar på en sag lander altid i sagen, uanset adressen. Alle andre mails i postkassen bliver ikke rørt og forbliver ulæste. Er begge felter tomme, behandles alle ulæste mails som før.
+
+Under Henvendelser kan du vælge flere (eller alle, også med Shift-klik) og markere dem som håndteret eller slette dem på én gang.
+
 ## Nye UniFi-fabrics
 
 Ubiquiti har intet API, der viser fabrics eller siger til, når en ny fabric kommer til. Portalen bruger derfor en omvej: Nøglen fra UniFi Independent kan se alle consoles, også dem i en fabric, men får "ingen adgang" (HTTP 401/403), når den prøver at hente data fra en console i en fabric. Efter hver synkronisering spørger portalen de consoles, ingen nøgle har data fra (højst hver 6. time pr. console). Svarer en med "ingen adgang", får du besked via webhook og mail, og den vises under UniFi-sites. Opret en API-nøgle i fabricen og læg den på kunden, så forsvinder advarslen. Det virker kun, hvis den fælles nøgle er oprettet under UniFi Independent.

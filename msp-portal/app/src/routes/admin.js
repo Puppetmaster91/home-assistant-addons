@@ -711,11 +711,37 @@ router.get('/audit', requirePerm('audit'), (req, res) => {
 });
 
 router.get('/contacts', requireRole('director', 'sales'), (req, res) => {
-  res.render('contacts', { title: 'Henvendelser', rows: db.prepare('SELECT * FROM contact_requests ORDER BY handled, created_at DESC').all() });
+  const vis = ['alle', 'haandterede'].includes(req.query.vis) ? req.query.vis : 'nye';
+  const where = vis === 'nye' ? 'WHERE handled=0' : vis === 'haandterede' ? 'WHERE handled=1' : '';
+  const counts = db.prepare('SELECT SUM(handled=0) nye, SUM(handled=1) haandterede, COUNT(*) alle FROM contact_requests').get();
+  res.render('contacts', { title: 'Henvendelser', vis, counts, rows: db.prepare(`SELECT * FROM contact_requests ${where} ORDER BY handled, created_at DESC, id DESC LIMIT 500`).all() });
 });
+const contactsBack = (req) => '/contacts' + (['alle', 'haandterede'].includes(req.body.vis) ? '?vis=' + req.body.vis : '');
 router.post('/contacts/:id/handled', requireRole('director', 'sales'), (req, res) => {
   db.prepare('UPDATE contact_requests SET handled=1 WHERE id=?').run(req.params.id);
-  res.redirect('/contacts');
+  res.redirect(contactsBack(req));
+});
+router.post('/contacts/:id/delete', requireRole('director', 'sales'), (req, res) => {
+  const n = db.prepare('DELETE FROM contact_requests WHERE id=?').run(req.params.id).changes;
+  if (n) audit(req.user.id, 'contacts.delete', null, '1 henvendelse');
+  res.redirect(contactsBack(req));
+});
+// Flere på én gang: markér som håndteret / ikke håndteret, eller slet
+router.post('/contacts/bulk', requireRole('director', 'sales'), (req, res) => {
+  const ids = [].concat(req.body.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const act = req.body.action;
+  let n = 0;
+  if (act === 'delete_handled') n = db.prepare('DELETE FROM contact_requests WHERE handled=1').run().changes;
+  else if (ids.length) {
+    const q = ids.map(() => '?').join(',');
+    if (act === 'handled') n = db.prepare(`UPDATE contact_requests SET handled=1 WHERE id IN (${q})`).run(...ids).changes;
+    else if (act === 'unhandled') n = db.prepare(`UPDATE contact_requests SET handled=0 WHERE id IN (${q})`).run(...ids).changes;
+    else if (act === 'delete') n = db.prepare(`DELETE FROM contact_requests WHERE id IN (${q})`).run(...ids).changes;
+  }
+  if (act === 'delete' || act === 'delete_handled') { if (n) audit(req.user.id, 'contacts.delete', null, `${n} henvendelser`); flash(req, 'ok', `${n} henvendelser slettet.`); }
+  else if (act === 'handled' || act === 'unhandled') flash(req, 'ok', `${n} henvendelser opdateret.`);
+  else if (!ids.length) flash(req, 'error', 'Vælg mindst én henvendelse.');
+  res.redirect(contactsBack(req));
 });
 
 module.exports = router;

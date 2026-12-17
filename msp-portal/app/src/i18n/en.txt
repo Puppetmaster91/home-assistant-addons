@@ -2420,3 +2420,21 @@ Ingen (kun på lokalnet) => None (local network only)
 Acceptér selvsigneret certifikat (fx Proton Bridge) => Accept self-signed certificate (e.g. Proton Bridge)
 SMTP: acceptér selvsigneret certifikat (fx Proton Bridge) => SMTP: accept self-signed certificate (e.g. Proton Bridge)
 SMTP sender mails fra sagerne. IMAP henter kundernes svar, så de lander i den rigtige sag. Brug en egen postkasse til support, fx support@dit-domæne.dk. Hos Microsoft 365 og Gmail skal du bruge en app-adgangskode. Proton Mail sender med et SMTP-token, men modtagelse kræver Proton Bridge-add-on (se dokumentationen): brug dets værtsnavn, port 143, bridgens adgangskode, STARTTLS og selvsigneret certifikat. => SMTP sends emails from the cases. IMAP fetches customers' replies so they land in the right case. Use a dedicated mailbox for support, e.g. support@your-domain.com. With Microsoft 365 and Gmail you need an app password. Proton Mail sends with an SMTP token, but receiving requires the Proton Bridge add-on (see the documentation): use its hostname, port 143, the bridge password, STARTTLS and self-signed certificate.
+# Til-adresser og henvendelser (0.36.0)
+Til-adresser til sager (kommasepareret, tom = alle mails i postkassen) => To addresses for cases (comma-separated, empty = all mail in the mailbox)
+Til-adresser til henvendelser (kommasepareret) => To addresses for inquiries (comma-separated)
+Nye ({0}) => New ({0})
+Håndterede ({0}) => Handled ({0})
+Alle ({0}) => All ({0})
+Markér valgte som håndteret => Mark selected as handled
+Markér valgte som nye => Mark selected as new
+Slet valgte => Delete selected
+Slet alle håndterede => Delete all handled
+Slet de valgte henvendelser permanent? => Permanently delete the selected inquiries?
+Slet alle håndterede henvendelser permanent? => Permanently delete all handled inquiries?
+Slet henvendelsen permanent? => Permanently delete the inquiry?
+valgt => selected
+· til {0} => · to {0}
+{0} henvendelser slettet. => {0} inquiries deleted.
+{0} henvendelser opdateret. => {0} inquiries updated.
+Vælg mindst én henvendelse. => Select at least one inquiry.

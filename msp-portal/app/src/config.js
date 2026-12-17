@@ -27,6 +27,7 @@ const INTEG = {
       ['imap_insecure', 'Acceptér selvsigneret certifikat (fx Proton Bridge)', 'bool', null, '0'],
       ['imap_user', 'IMAP-brugernavn (tom = samme som SMTP)', 'text', 'IMAP_USER'], ['imap_pass', 'IMAP-adgangskode (tom = samme som SMTP)', 'secret', 'IMAP_PASS'],
       ['imap_poll_minutes', 'Hent svar hvert (minutter)', 'number', 'IMAP_POLL_MINUTES', '2'],
+      ['mail_case_addrs', 'Til-adresser til sager (kommasepareret, tom = alle mails i postkassen)', 'text', null], ['mail_lead_addrs', 'Til-adresser til henvendelser (kommasepareret)', 'text', null],
       ['mail_notify_staff', 'Send mail til den ansvarlige, når kunden svarer', 'bool', null, '1']] },
   zabbix: { name: 'Zabbix', help: 'Problemer i Zabbix bliver til alarmer og incidents på den rigtige kunde, og de løses, når Zabbix løser dem. Opret et API-token i Zabbix under Users → API tokens (Zabbix 6.4 eller nyere). Kunden findes ud fra tagget customer (eller kunde) med kundens forkortelse, ud fra listen herunder eller ud fra en værtsgruppe, der hedder det samme som kunden eller forkortelsen.',
     fields: [['zabbix_enabled', 'Hent problemer fra Zabbix', 'bool', null, '0'], ['zabbix_url', 'Adresse, fx https://zabbix.firma.dk', 'text', 'ZABBIX_URL'], ['zabbix_token', 'API-token', 'secret', 'ZABBIX_TOKEN'],

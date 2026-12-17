@@ -1,11 +1,32 @@
 <%- include('partials/header') %>
-<h1>Henvendelser fra kontaktformularen</h1>
+<h1>Henvendelser</h1>
+<nav class="tabs"><a class="<%= vis==='nye'?'on':'' %>" href="/contacts">Nye (<%= counts.nye || 0 %>)</a><a class="<%= vis==='haandterede'?'on':'' %>" href="/contacts?vis=haandterede">Håndterede (<%= counts.haandterede || 0 %>)</a><a class="<%= vis==='alle'?'on':'' %>" href="/contacts?vis=alle">Alle (<%= counts.alle || 0 %>)</a></nav>
+<% if (rows.length) { %><form id="bulk" class="card row" method="post" action="/contacts/bulk" style="align-items:center;gap:.5rem;flex-wrap:wrap"><%- include('partials/csrf') %><input type="hidden" name="vis" value="<%= vis %>">
+<label class="shrink" style="margin:0"><input type="checkbox" id="chkall"> Vælg alle</label>
+<span class="small muted shrink" id="chkn"></span>
+<% if (vis !== 'haandterede') { %><button class="btn sm shrink" name="action" value="handled">Markér valgte som håndteret</button><% } %>
+<% if (vis !== 'nye') { %><button class="btn sm sec shrink" name="action" value="unhandled">Markér valgte som nye</button><% } %>
+<button class="btn sm bad sec shrink" name="action" value="delete" onclick="return confirm('Slet de valgte henvendelser permanent?')">Slet valgte</button>
+<% if (counts.haandterede) { %><button class="btn sm bad sec shrink" name="action" value="delete_handled" onclick="return confirm('Slet alle håndterede henvendelser permanent?')">Slet alle håndterede</button><% } %>
+</form><% } %>
 <% rows.forEach(r => { %><div class="card" style="<%= r.handled ? 'opacity:.6' : '' %>">
-<div class="head" style="margin-bottom:.4rem"><strong><%= r.name %><%= r.company ? ', ' + r.company : '' %></strong><span class="small muted"><%= fmtDate(r.created_at) %></span></div>
-<div class="small"><a href="mailto:<%= r.email %>"><%= r.email %></a> <%= r.phone || '' %></div>
+<div class="head" style="margin-bottom:.4rem"><label style="margin:0;display:flex;gap:.5rem;align-items:center"><input type="checkbox" class="chk" name="ids" value="<%= r.id %>" form="bulk"><strong><%= r.name %><%= r.company ? ', ' + r.company : '' %></strong></label><span class="small muted"><%= fmtDate(r.created_at) %></span></div>
+<div class="small"><a href="mailto:<%= r.email %>"><%= r.email %></a> <%= r.phone || '' %><% if (r.to_addr) { %> <span class="muted">· til <%= r.to_addr %></span><% } %></div>
 <p style="white-space:pre-wrap"><%= r.message %></p>
-<% if (!r.handled) { %><form class="inline" method="post" action="/contacts/<%= r.id %>/handled"><%- include('partials/csrf') %><button class="btn sm sec">Markér som håndteret</button></form>
+<% if (!r.handled) { %><form class="inline" method="post" action="/contacts/<%= r.id %>/handled"><%- include('partials/csrf') %><input type="hidden" name="vis" value="<%= vis %>"><button class="btn sm sec">Markér som håndteret</button></form>
 <form class="inline" method="post" action="/quotes"><%- include('partials/csrf') %><input type="hidden" name="prospect_name" value="<%= r.company || r.name %>"><input type="hidden" name="title" value="Tilbud til <%= r.company || r.name %>"><input type="hidden" name="package" value="drift"><button class="btn sm">Lav tilbud</button></form><% } %>
+<form class="inline" method="post" action="/contacts/<%= r.id %>/delete" onsubmit="return confirm('Slet henvendelsen permanent?')"><%- include('partials/csrf') %><input type="hidden" name="vis" value="<%= vis %>"><button class="btn sm bad sec">Slet</button></form>
 </div><% }) %>
 <% if (!rows.length) { %><p class="muted">Ingen henvendelser.</p><% } %>
+<span hidden id="l-valgt" data-l="valgt">valgt</span>
+<script>
+(() => {
+  const all = document.getElementById('chkall'); if (!all) return;
+  const boxes = [...document.querySelectorAll('.chk')], n = document.getElementById('chkn'), word = document.getElementById('l-valgt').textContent;
+  const upd = () => { const c = boxes.filter((b) => b.checked).length; n.textContent = c ? c + ' ' + word : ''; all.checked = c === boxes.length; };
+  all.addEventListener('change', () => { boxes.forEach((b) => { b.checked = all.checked; }); upd(); });
+  let last = null;
+  boxes.forEach((b, i) => b.addEventListener('click', (e) => { if (e.shiftKey && last !== null) { const [a, z] = [Math.min(last, i), Math.max(last, i)]; for (let k = a; k <= z; k++) boxes[k].checked = b.checked; } last = i; upd(); }));
+})();
+</script>
 <%- include('partials/footer') %>

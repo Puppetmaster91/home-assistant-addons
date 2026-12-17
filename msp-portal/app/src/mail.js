@@ -17,6 +17,8 @@ db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('public_url','')")
   if (!tc.includes('notify_email')) db.exec('ALTER TABLE tickets ADD COLUMN notify_email TEXT');
   const mc = db.prepare('PRAGMA table_info(ticket_messages)').all().map((c) => c.name);
   if (!mc.includes('via')) db.exec('ALTER TABLE ticket_messages ADD COLUMN via TEXT');
+  const cc = db.prepare('PRAGMA table_info(contact_requests)').all().map((c) => c.name);
+  if (!cc.includes('to_addr')) db.exec('ALTER TABLE contact_requests ADD COLUMN to_addr TEXT');
 }
 
 const on = () => cfg('mail_enabled') === '1' && !!cfg('smtp_host');
@@ -135,6 +137,45 @@ function findTicket(parsed) {
   return null;
 }
 
+// Til-adresser: hvilke mails i postkassen portalen skal kigge på. Tomme felter = alle mails (som før).
+const addrList = (k) => String(cfg(k) || '').toLowerCase().split(/[\s,;]+/).map((x) => x.trim()).filter((x) => x.includes('@'));
+const routing = () => ({ cases: addrList('mail_case_addrs'), leads: addrList('mail_lead_addrs') });
+const routingOn = (r = routing()) => r.cases.length > 0 || r.leads.length > 0;
+// Modtagerne af en mail: To, Cc, Delivered-To og X-Original-To (aliaser og videresendelse)
+function recipientsOf(parsedOrHeaders) {
+  const out = new Set();
+  const addAll = (v) => { for (const m of String(v || '').toLowerCase().matchAll(/[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/g)) out.add(m[0]); };
+  const p = parsedOrHeaders;
+  if (p.to || p.cc) for (const k of ['to', 'cc']) [].concat(p[k] || []).forEach((x) => (x.value || []).forEach((v) => addAll(v.address)));
+  if (p.headers?.get) for (const h of ['delivered-to', 'x-original-to']) addAll([].concat(p.headers.get(h) || []).map((x) => (x && typeof x === 'object' ? x.text || (x.value || []).map((v) => v.address).join(' ') : x)).join(' '));
+  if (p.raw) addAll(p.raw);
+  return [...out];
+}
+// 'case' | 'lead' | null (ikke til os). Sagsadressen vinder, hvis mailen er sendt til begge.
+function routeFor(recipients, r = routing()) {
+  if (!routingOn(r)) return 'case';
+  if (recipients.some((a) => r.cases.includes(a))) return 'case';
+  if (recipients.some((a) => r.leads.includes(a))) return 'lead';
+  return null;
+}
+// Rå mailhoveder (Buffer) til { navn: værdi }, med foldede linjer samlet
+function parseHeaders(buf) {
+  const out = {};
+  for (const line of String(buf || '').replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
+    const m = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (m) { const k = m[1].toLowerCase(); out[k] = out[k] ? out[k] + ' ' + m[2] : m[2]; }
+  }
+  return out;
+}
+// Er mailen et svar i en tråd, portalen kender (svar på en sagsmail)?
+function isKnownReply(ids) {
+  for (const id of String(ids || '').match(/<[^>]+>/g) || []) {
+    if (/^<t\d+\.[a-f0-9]+@/.test(id)) return true;
+    if (db.prepare("SELECT 1 FROM mail_log WHERE message_id=? AND ticket_id IS NOT NULL").get(id)) return true;
+  }
+  return false;
+}
+
 // Behandler én rå mail. Returnerer hvad der skete (til log og test).
 async function processInbound(raw) {
   const { simpleParser } = require('mailparser');
@@ -157,8 +198,11 @@ async function processInbound(raw) {
   const user = db.prepare('SELECT * FROM users WHERE lower(email)=? AND deleted_at IS NULL').get(from);
   const cust = user?.customer_id ? db.prepare('SELECT * FROM customers WHERE id=?').get(user.customer_id) : db.prepare('SELECT * FROM customers WHERE lower(email)=?').get(from);
 
+  const route = routeFor(recipientsOf(p));
   const tid = findTicket(p);
   const t = tid && db.prepare('SELECT * FROM tickets WHERE id=?').get(tid);
+  if (!t && !route) { log('ignored', null, 'ikke sendt til en af portalens adresser'); return { status: 'ignored' }; }
+  const toAddr = (() => { const r = routing(); const rc = recipientsOf(p); return rc.find((a) => r.cases.includes(a) || r.leads.includes(a)) || null; })();
   if (t) {
     // Kun afsendere, der hører til kunden (eller medarbejdere), må skrive i sagen
     const staff = user && user.role !== 'customer';
@@ -174,8 +218,8 @@ async function processInbound(raw) {
     if (!staff) notifyStaff(t.id, body, name).catch(() => {});
     return { status: 'added', ticketId: t.id, reopened: reopen };
   }
-  if (cust) {
-    // Ny mail fra en kendt kunde: ny incident
+  if (cust && route === 'case') {
+    // Ny mail fra en kendt kunde til sagsadressen: ny incident
     const { createTicket } = require('./routes/tickets');
     const id = createTicket({ customerId: cust.id, subject: (p.subject || 'Mail fra kunden').replace(/^(re|sv|fw|fwd|vs)\s*:\s*/i, '').slice(0, 200), body: (user ? '' : `${name} <${from}> skrev:\n`) + body, priority: 'normal', userId: user?.id || null, source: 'email' });
     db.prepare("UPDATE ticket_messages SET via='email' WHERE ticket_id=?").run(id);
@@ -187,8 +231,8 @@ async function processInbound(raw) {
     notifyStaff(id, body, name).catch(() => {});
     return { status: 'created', ticketId: id };
   }
-  // Ukendt afsender: lægges under Henvendelser
-  db.prepare('INSERT INTO contact_requests(name,email,message) VALUES (?,?,?)').run(name.slice(0, 120), from, `${p.subject ? 'Emne: ' + p.subject + '\n\n' : ''}${body}${note}`);
+  // Ukendt afsender, eller mail til henvendelsesadressen: lægges under Henvendelser
+  db.prepare('INSERT INTO contact_requests(name,email,message,to_addr) VALUES (?,?,?,?)').run(name.slice(0, 120), from, `${p.subject ? 'Emne: ' + p.subject + '\n\n' : ''}${body}${note}`, toAddr);
   log('contact');
   return { status: 'contact' };
 }
@@ -206,7 +250,17 @@ async function poll({ force = false } = {}) {
     await client.connect();
     const lock = await client.getMailboxLock('INBOX');
     try {
-      const uids = (await client.search({ seen: false }, { uid: true })) || [];
+      let uids = (await client.search({ seen: false }, { uid: true })) || [];
+      // Med til-adresser: kig kun på hovederne, og lad andre mails stå urørte og ulæste
+      if (routingOn() && uids.length) {
+        const keep = [];
+        for await (const m of client.fetch({ seen: false }, { uid: true, headers: ['to', 'cc', 'delivered-to', 'x-original-to', 'in-reply-to', 'references'] }, { uid: true })) {
+          const h = parseHeaders(m.headers);
+          if (routeFor(recipientsOf({ raw: [h.to, h.cc, h['delivered-to'], h['x-original-to']].join(' ') })) || isKnownReply(`${h['in-reply-to'] || ''} ${h.references || ''}`)) keep.push(m.uid);
+          else res.skipped = (res.skipped || 0) + 1;
+        }
+        uids = keep.sort((a, b) => a - b);
+      }
       for (const uid of uids.slice(0, 50)) {
         const m = await client.fetchOne(String(uid), { source: true }, { uid: true });
         if (!m?.source) continue;
@@ -251,4 +305,4 @@ async function testImap() {
   return st;
 }
 
-module.exports = { on, send, notifyCustomer, notifyStaff, processInbound, poll, testSmtp, testImap, stripQuoted, lastError: () => lastError };
+module.exports = { routeFor, recipientsOf, routing, on, send, notifyCustomer, notifyStaff, processInbound, poll, testSmtp, testImap, stripQuoted, lastError: () => lastError };
