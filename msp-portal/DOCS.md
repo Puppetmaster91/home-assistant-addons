@@ -53,6 +53,17 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte 
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Uden API-adgang kan kladderne eksporteres som CSV.
 
+## Proton Mail (Proton Bridge)
+
+Proton Mail kan sende direkte med et SMTP-token (smtp.protonmail.ch, port 587, brugernavnet er adressen og adgangskoden er tokenet). Proton har ingen almindelig IMAP-server, så for at portalen kan hente kundernes svar, skal Proton Bridge køre et sted på netværket, som portalen kan nå.
+
+1. Kør Proton Bridge headless på en maskine, der altid er tændt, fx i en Docker-container eller en LXC på Proxmox. Log ind i bridgens kommandolinje med din Proton-konto (og 2FA), og skriv `info` for at se bridgens brugernavn, adgangskode og porte. Adgangskoden er bridgens egen, ikke din Proton-adgangskode.
+2. Sørg for, at bridgens IMAP-port kan nås fra Home Assistant. Bridge lytter som udgangspunkt kun på 127.0.0.1:1143, så containeren eller LXC'en skal sende porten videre til netværket (fx 1143 eller 143).
+3. Under Indstillinger → Integrationer → E-mail: IMAP-server = bridgens IP-adresse, IMAP-port = den videresendte port, IMAP-kryptering = STARTTLS, slå "Acceptér selvsigneret certifikat" til, og brug bridgens brugernavn og adgangskode som IMAP-bruger og -adgangskode. Tryk Test forbindelsen.
+4. Brug gerne en egen Proton-adresse til support, for portalen markerer de hentede mails som læst.
+
+Proton Bridge-add-on'et til Home Assistant fra 2021 kan kun sende og er ikke opdateret i flere år, så brug en container eller LXC i stedet.
+
 ## Nye UniFi-fabrics
 
 Ubiquiti har intet API, der viser fabrics eller siger til, når en ny fabric kommer til. Portalen bruger derfor en omvej: Nøglen fra UniFi Independent kan se alle consoles, også dem i en fabric, men får "ingen adgang" (HTTP 401/403), når den prøver at hente data fra en console i en fabric. Efter hver synkronisering spørger portalen de consoles, ingen nøgle har data fra (højst hver 6. time pr. console). Svarer en med "ingen adgang", får du besked via webhook og mail, og den vises under UniFi-sites. Opret en API-nøgle i fabricen og læg den på kunden, så forsvinder advarslen. Det virker kun, hvis den fælles nøgle er oprettet under UniFi Independent.

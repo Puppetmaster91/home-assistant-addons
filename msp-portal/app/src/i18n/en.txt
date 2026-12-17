@@ -2411,3 +2411,12 @@ Kun linjer på kladder, der ikke er sendt, kan rettes. => Only lines on drafts t
 Ugyldigt tal. => Invalid number.
 Rabatten kan højst være 100 %. => The discount can be at most 100%.
 Rabatten kan ikke være større end linjens beløb. => The discount cannot exceed the line amount.
+# Proton Bridge (0.35.0)
+IMAP-port (993 = SSL, 143 eller 1143 = STARTTLS, Proton Bridge) => IMAP port (993 = SSL, 143 or 1143 = STARTTLS, Proton Bridge)
+IMAP-kryptering => IMAP encryption
+Automatisk ud fra porten => Automatic from the port
+STARTTLS (krævet) => STARTTLS (required)
+Ingen (kun på lokalnet) => None (local network only)
+Acceptér selvsigneret certifikat (fx Proton Bridge) => Accept self-signed certificate (e.g. Proton Bridge)
+SMTP: acceptér selvsigneret certifikat (fx Proton Bridge) => SMTP: accept self-signed certificate (e.g. Proton Bridge)
+SMTP sender mails fra sagerne. IMAP henter kundernes svar, så de lander i den rigtige sag. Brug en egen postkasse til support, fx support@dit-domæne.dk. Hos Microsoft 365 og Gmail skal du bruge en app-adgangskode. Proton Mail sender med et SMTP-token, men modtagelse kræver Proton Bridge (se dokumentationen): brug bridgens adresse, port og adgangskode, STARTTLS og selvsigneret certifikat. => SMTP sends emails from the cases. IMAP fetches customers' replies so they land in the right case. Use a dedicated mailbox for support, e.g. support@your-domain.com. With Microsoft 365 and Gmail you need an app password. Proton Mail sends with an SMTP token, but receiving requires Proton Bridge (see the documentation): use the bridge's address, port and password, STARTTLS and self-signed certificate.

@@ -31,12 +31,13 @@ const baseUrl = () => (getSettings().public_url || process.env.PUBLIC_URL || '')
 let transport = null, transportKey = '';
 function smtp() {
   const port = Number(cfg('smtp_port')) || 587;
-  const key = [cfg('smtp_host'), port, cfg('smtp_user'), cfg('smtp_pass')].join('|');
+  const key = [cfg('smtp_host'), port, cfg('smtp_user'), cfg('smtp_pass'), cfg('smtp_insecure')].join('|');
   if (!transport || key !== transportKey) {
     transport = require('nodemailer').createTransport({
       host: cfg('smtp_host'), port, secure: port === 465, requireTLS: port === 587,
       auth: cfg('smtp_user') ? { user: cfg('smtp_user'), pass: cfg('smtp_pass') } : undefined,
       connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+      ...(cfg('smtp_insecure') === '1' ? { tls: { rejectUnauthorized: false } } : {}),
     });
     transportKey = key;
   }
@@ -199,10 +200,7 @@ async function poll({ force = false } = {}) {
   const every = Math.max(1, Number(cfg('imap_poll_minutes')) || 2) * 60e3;
   if (!force && Date.now() - lastPoll < every) return { skipped: true };
   polling = true; lastPoll = Date.now();
-  const { ImapFlow } = require('imapflow');
-  const port = Number(cfg('imap_port')) || 993;
-  const client = new ImapFlow({ host: cfg('imap_host'), port, secure: port === 993, logger: false,
-    auth: { user: cfg('imap_user') || cfg('smtp_user'), pass: cfg('imap_pass') || cfg('smtp_pass') }, socketTimeout: 60000 });
+  const client = imapClient({ socketTimeout: 60000 });
   const res = { fetched: 0, results: [] };
   try {
     await client.connect();
@@ -226,16 +224,28 @@ async function poll({ force = false } = {}) {
   return res;
 }
 
+// IMAP-forbindelse. Kryptering: automatisk (993 = SSL, ellers STARTTLS hvis serveren tilbyder det), SSL, krævet STARTTLS
+// eller ingen. Proton Bridge bruger STARTTLS på 1143 med et selvsigneret certifikat.
+function imapClient(extra = {}) {
+  const { ImapFlow } = require('imapflow');
+  const port = Number(cfg('imap_port')) || 993, mode = cfg('imap_security') || 'auto';
+  const tls = { ...(require('net').isIP(cfg('imap_host')) ? {} : { servername: cfg('imap_host') }), ...(cfg('imap_insecure') === '1' ? { rejectUnauthorized: false } : {}) };
+  const sec = mode === 'ssl' ? { secure: true } : mode === 'starttls' ? { secure: false, doSTARTTLS: true } : mode === 'none' ? { secure: false, doSTARTTLS: false } : { secure: port === 993 };
+  return new ImapFlow({ host: cfg('imap_host'), port, ...sec, tls, logger: false,
+    auth: { user: cfg('imap_user') || cfg('smtp_user'), pass: cfg('imap_pass') || cfg('smtp_pass') }, ...extra });
+}
+
 async function testSmtp(to) {
   await smtp().verify();
   const id = await send({ to, subject: `Testmail fra ${getSettings().company_name}`, text: 'Hvis du kan læse denne mail, virker SMTP-opsætningen i MSP-portalen.' });
   if (!id) throw new Error('Mailen blev ikke sendt. Se mailloggen.');
 }
 async function testImap() {
-  const { ImapFlow } = require('imapflow');
-  const port = Number(cfg('imap_port')) || 993;
-  const client = new ImapFlow({ host: cfg('imap_host'), port, secure: port === 993, logger: false, auth: { user: cfg('imap_user') || cfg('smtp_user'), pass: cfg('imap_pass') || cfg('smtp_pass') } });
-  await client.connect();
+  const client = imapClient({ socketTimeout: 30000 });
+  try { await client.connect(); } catch (e) {
+    if (/SELF_SIGNED|self-signed|UNABLE_TO_VERIFY/i.test(`${e.code} ${e.message}`)) throw new Error(`IMAP-serveren bruger et selvsigneret certifikat (fx Proton Bridge). Slå "Acceptér selvsigneret certifikat" til. (${e.message})`);
+    throw e;
+  }
   const st = await client.status('INBOX', { messages: true, unseen: true });
   await client.logout();
   return st;

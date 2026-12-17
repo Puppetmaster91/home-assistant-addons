@@ -1,3 +1,8 @@
+## 0.35.0
+- E-mail: IMAP kan nu bruge STARTTLS (krævet), SSL eller ingen kryptering, og acceptere et selvsigneret certifikat. Det gør det muligt at hente svar via Proton Bridge. SMTP kan også acceptere et selvsigneret certifikat.
+- Testen af IMAP siger tydeligt til, hvis serveren bruger et selvsigneret certifikat.
+- Vejledning til Proton Mail og Proton Bridge i dokumentationen.
+
 ## 0.34.0
 - Timepris pr. tidsregistrering: feltet Timepris på kunden, på sagen og i ugesedlen. Tomt felt = kundens timepris. Prisen kommer med på fakturaen.
 - Rabat på fakturalinjer: på en fakturakladde kan hver linje få rabat i procent eller i kr., og stykprisen kan rettes. Totalen, CSV-eksporten og Dinero regner med rabatten. I Dinero sendes procentrabat som linjens rabat og rabat i kr. som en minuslinje, så beløbet passer på øren.
