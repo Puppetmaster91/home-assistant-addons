@@ -5,6 +5,7 @@ const { db } = require('../db');
 const H = require('../hr');
 const OT = require('../overtime');
 const IC = require('../ical');
+const CS = require('../calsync');
 const U = require('../users');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
@@ -47,7 +48,8 @@ router.get('/calendar', ANY, (req, res) => {
   const myTransfers = db.prepare('SELECT t.*, x.name decider FROM vacation_transfers t LEFT JOIN users x ON x.id=t.decided_by WHERE t.user_id=? ORDER BY t.created_at DESC LIMIT 10').all(uid);
   const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
   res.render('calendar', { mine: mineLv, myTransfers, hols, title: self ? 'Min kalender' : 'Kalender: ' + u.name, u, self, m, prev: ym(m, -1), next: ym(m, 1), days, bank, recentOt, pays, otTodo, payTodo, team, H, OT, kr,
-    showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u), ical: self ? IC.urls(req, uid) : null });
+    showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u), ical: self ? IC.urls(req, uid) : null,
+    calsync: self && CS.on() ? { google: CS.provider() === 'google', enabled: u.calsync !== 0, email: u.email } : null });
 });
 
 // ---------- iCal-abonnement (uden login, nøglen i adressen er adgangen) ----------
@@ -63,6 +65,14 @@ router.post('/calendar/ical/reset', ANY, (req, res) => {
   IC.reset(req.user.id);
   U.log(req.user.id, req.user, 'ical.reset', 'Ny kalenderadresse', req.ip);
   flash(req, 'ok', 'Du har fået en ny kalenderadresse. Den gamle virker ikke længere, så opdatér abonnementet i din kalender.');
+  res.redirect('/calendar#ical');
+});
+
+// Medarbejderen kan selv slå kalendersynkroniseringen fra og til (fra = begivenhederne fjernes igen)
+router.post('/calendar/sync', ANY, (req, res) => {
+  const v = req.body.calsync ? 1 : 0;
+  db.prepare('UPDATE users SET calsync=? WHERE id=?').run(v, req.user.id);
+  flash(req, 'ok', v ? 'Din ferie, dit fravær og dine vagter lægges i din kalender om lidt.' : 'Synkroniseringen er slået fra. Begivenhederne fjernes fra din kalender om lidt.');
   res.redirect('/calendar#ical');
 });
 

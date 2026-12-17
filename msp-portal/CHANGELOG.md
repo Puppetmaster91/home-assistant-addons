@@ -1,3 +1,9 @@
+## 0.28.0
+- Kalendersynk med Microsoft 365 (Graph) og Google Workspace: ferie, fravær, overarbejde og vagter lægges direkte i medarbejderens egen kalender, og lederen får teamets fravær. Begivenhederne er private.
+- Synkroniserer hvert 10. minut og få sekunder efter en ændring. Kun ændrede begivenheder sendes. Slettes en begivenhed i kalenderen, oprettes den igen.
+- Hver medarbejder kan slå det fra for sig selv under Min kalender, og så fjernes begivenhederne igen.
+- Vejledning til app-registrering hos Microsoft (med RBAC for Applications) og servicekonto hos Google i dokumentationen.
+
 ## 0.27.0
 - TP-Link Omada: integrationen virker nu via Omada Open API (Omada Cloud eller egen controller 5.9+, Client ID og secret eller API-nøgle på 6.4+). Test forbindelsen viser de sites, klienten kan se.
 - Vælg Omada-sitet på kunden under Rediger (og evt. kundens eget Omada ID ved MSP). Enhederne hentes med navn, model, IP, MAC, firmware, opdatering og serienummer.

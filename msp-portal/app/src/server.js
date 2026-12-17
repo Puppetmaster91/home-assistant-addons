@@ -109,6 +109,11 @@ app.use((req, res, next) => {
 // Sprog (dansk/engelsk): ?lang=en skifter og huskes på brugeren
 app.use(require('./i18n').middleware(() => getSettings().default_lang, (id, l) => db.prepare('UPDATE users SET lang=? WHERE id=?').run(l, id)));
 
+// Ændringer i ferie, overarbejde og vagter sendes hurtigt videre til medarbejdernes kalendere
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/(leave|overtime|oncall|calendar\/sync)/.test(req.path)) res.on('finish', () => require('./calsync').nudge());
+  next();
+});
 app.use(require('./routes/public'));
 app.use(require('./routes/auth'));
 app.use(require('./routes/users'));
@@ -145,6 +150,7 @@ async function tick() {
   require('./xpay').tick();
   require('./report').tick();
   require('./extalerts').tick();
+  require('./calsync').tick();
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }

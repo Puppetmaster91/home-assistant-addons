@@ -482,16 +482,17 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { extState: require('../extalerts').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { extState: require('../extalerts').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
 // Integrationer: gem felter (tomme hemmelige felter beholder den gamle værdi)
 function saveInteg(req, g) {
   const C = require('../config');
-  for (const [key, , type] of g.fields) {
+  for (const [key, , type, , def, opts] of g.fields) {
     const v = req.body[key];
-    if (type === 'bool') C.set(key, v ? '1' : '0');
+    if (type === 'select') C.set(key, opts.some((o) => o[0] === v) ? v : def);
+    else if (type === 'bool') C.set(key, v ? '1' : '0');
     else if (type === 'secret') { if (req.body[key + '_clear']) C.set(key, ''); else if (v) C.set(key, v.trim()); }
     else C.set(key, (v || '').trim());
   }
@@ -537,6 +538,14 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       const OM = require('../omada'); if (!OM.on()) throw new Error('Udfyld adresse, Omada ID og Client ID og secret (eller en API-nøgle).');
       const sites = await OM.listSites(null); const st = await OM.sync();
       flash(req, 'ok', `Forbindelsen til Omada virker. ${sites.length} ${sites.length === 1 ? 'site' : 'sites'}: ${sites.slice(0, 15).map((s) => s.name).join(', ')}${sites.length > 15 ? ' …' : ''}. ${st.customers ? `${st.devices} enheder hentet for ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'}.` : 'Vælg sitet på kunden under Rediger.'}${st.errors.length ? ' Fejl: ' + st.errors.join(' · ') : ''}`);
+    } else if (k === 'calsync') {
+      const CS = require('../calsync'), who = await CS.test(req.user);
+      const name = CS.provider() === 'google' ? 'Google Kalender' : 'Microsoft 365';
+      if (C.cfg('calsync_enabled') !== '1') flash(req, 'ok', `Forbindelsen til ${name} virker (kalenderen for ${who}). Slå synkroniseringen til for at lægge begivenhederne i kalenderne.`);
+      else {
+        const st = await CS.sync();
+        flash(req, st.ok ? 'ok' : 'error', `Forbindelsen til ${name} virker. ${st.users} ${st.users === 1 ? 'medarbejder' : 'medarbejdere'} synkroniseret: ${st.created} oprettet, ${st.updated} opdateret, ${st.deleted} slettet.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
+      }
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);

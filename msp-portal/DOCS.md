@@ -56,3 +56,29 @@ Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke 
 3. Sæt kunden til TP-Link Omada under Rediger og vælg sitet. Ligger kunden under et MSP-kontor med sit eget Omada ID, skrives det i feltet ved siden af.
 
 Enhederne hentes ved hver synkronisering (samme interval som UniFi) med navn, model, IP, MAC, firmware og serienummer. Går en enhed offline, laves der en alarm og en incident som for UniFi, og planlagt vedligehold (PME) tæller ikke i oppetiden.
+
+## Kalendersynk med Microsoft 365 og Google Workspace
+
+Portalen lægger hver medarbejders ferie, fravær, overarbejde og vagter direkte i deres egen kalender, og lederen får teamets fravær. Det går kun den ene vej: portalen er kilden, og retter man en begivenhed i Outlook eller Google, bliver den sat tilbage ved næste ændring. Begivenhederne er private, så kolleger kun ser optaget eller fraværende. Medarbejderen findes ud fra sin e-mailadresse i portalen, og hver medarbejder kan slå det fra for sig selv under Min kalender.
+
+### Microsoft 365
+
+1. Gå til Microsoft Entra admin center → App registrations → New registration. Kald den fx MSP-portal. Noter Application (client) ID og Directory (tenant) ID.
+2. Under Certificates & secrets oprettes en Client secret. Noter værdien (den vises kun én gang) og udløbsdatoen.
+3. Giv appen adgang til kalenderne. Anbefalet er at begrænse den til medarbejderne med RBAC for Applications i Exchange Online:
+   ```
+   Connect-ExchangeOnline
+   New-ServicePrincipal -AppId <client id> -ObjectId <enterprise app object id> -DisplayName "MSP-portal"
+   New-ManagementScope -Name "MSP-portal medarbejdere" -RecipientRestrictionFilter "MemberOfGroup -eq '<DN på medarbejdergruppen>'"
+   New-ManagementRoleAssignment -App <client id> -Role "Application Calendars.ReadWrite" -CustomResourceScope "MSP-portal medarbejdere"
+   ```
+   Det enkle alternativ er Graph-tilladelsen Calendars.ReadWrite (Application) under API permissions med Grant admin consent. Den giver adgang til alle postkasser i organisationen.
+4. Udfyld Kalendersynk under Indstillinger → Integrationer med tenant, Client ID og secret, og tryk Test forbindelsen. Slå synkroniseringen til, når testen virker.
+
+### Google Workspace
+
+1. Opret et projekt i Google Cloud Console, slå Google Calendar API til, og opret en servicekonto. Hent en JSON-nøgle til den.
+2. I Google Admin → Sikkerhed → Adgang og datastyring → API-styring → Domæneomfattende delegering tilføjes servicekontoens Client ID med scopet `https://www.googleapis.com/auth/calendar.events`.
+3. Vælg Google Workspace under Kalendersynk, indsæt hele JSON-filens indhold, og tryk Test forbindelsen.
+
+Der synkroniseres hvert 10. minut (kan ændres) og få sekunder efter, at ferie, overarbejde eller vagter ændres. Begivenheder fra de sidste 30 dage og frem kommer med. Skifter man fra Microsoft til Google, bliver de gamle begivenheder i Outlook liggende.
