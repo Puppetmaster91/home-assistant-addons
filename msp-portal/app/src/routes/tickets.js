@@ -19,6 +19,7 @@ function kindFields(kind, b) {
     planned_start: K.toIso(b.planned_start), planned_end: K.toIso(b.planned_end),
     needs_approval: b.change_type === 'standard' ? 0 : b.needs_approval ? 1 : 0,
   };
+  if (kind === 'problem') return { root_cause: txt(b.root_cause), workaround: txt(b.workaround) };
   if (kind === 'project') return { start_date: txt(b.start_date, 10), due_date: txt(b.due_date, 10), budget_hours: num(b.budget_hours), budget_amount: num(b.budget_amount) };
   return {};
 }
@@ -43,7 +44,7 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
 }
 
 function canSee(user, t) {
-  return is(user, 'director') || is(user, 'support') || (user.role === 'customer' && user.customer_id === t.customer_id);
+  return is(user, 'director') || is(user, 'support') || (user.role === 'customer' && user.customer_id === t.customer_id && t.kind !== 'problem'); // problemer er interne
 }
 const getT = (id) => db.prepare('SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.id=?').get(id);
 
@@ -160,8 +161,10 @@ router.post('/tickets/:id/update', requireRole('director', 'support'), (req, res
     // Kunden får besked om de statusskift, der betyder noget for dem
     const say = { resolved: 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.', waiting: 'Vi venter på svar fra jer for at komme videre. Svar gerne på denne mail.',
       in_progress: kind === 'change' ? 'Vi går i gang med ændringen nu.' : null, completed: 'Ændringen er gennemført.', failed: 'Ændringen gik ikke som planlagt og er rullet tilbage. Vi vender tilbage med en ny plan.', done: 'Projektet er afsluttet. Tak for samarbejdet.' }[status];
-    if (say && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say, { intro: `Status: ${K.STATUS[kind][status]}` }));
+    if (say && kind !== 'problem' && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say, { intro: `Status: ${K.STATUS[kind][status]}` }));
   }
+  // Et løst problem lukker de åbne incidents, der hører til det
+  if (kind === 'problem' && status === 'resolved' && t.status !== 'resolved') require('../alarms').resolveProblem(t.id, req.user.id);
   audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}`, req.ip);
   if (nowClosed && !wasClosed) db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE ticket_id=? AND status='active'").run(req.user.id, t.id);
   res.redirect(`/tickets/${t.id}`);

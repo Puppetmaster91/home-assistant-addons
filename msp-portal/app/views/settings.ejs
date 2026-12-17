@@ -58,6 +58,14 @@
 <label><input type="checkbox" name="report_mail_enabled" value="1" style="width:auto" <%= settings.report_mail_enabled === '1' ? 'checked' : '' %>> Send månedsrapporter automatisk</label>
 <% let rl = null; try { rl = JSON.parse(settings.report_last || 'null'); } catch (e) {} %><% if (rl) { %><p class="small">Seneste udsendelse <%= fmtDate(rl.at) %> (<%= rl.month %>): <%= rl.sent %> sendt<%= rl.failed ? ', ' + rl.failed + ' fejlede' : '' %>.</p><% } %>
 <p><button class="btn">Gem</button></p></form>
+<form class="card" id="alarmcases" method="post" action="/settings/alarmcases"><%- include('partials/csrf') %><h2>Alarmsager</h2>
+<p class="small muted">En alarm laver en incident. Er enheden online igen, lukkes sagen automatisk efter ventetiden, medmindre nogen har taget sagen eller skrevet på den. Går en enhed ned flere gange inden for perioden, laves en problemsag til at finde årsagen, og enhedens incidents knyttes til den i stedet for at blive lukket.</p>
+<label><input type="checkbox" name="autoclose_enabled" value="1" style="width:auto" <%= settings.autoclose_enabled !== '0' ? 'checked' : '' %>> Luk alarmsager automatisk</label>
+<div class="row"><div class="shrink"><label for="ac-w">Når enheden har været oppe i (minutter)</label><input id="ac-w" type="number" min="1" max="1440" name="autoclose_minutes" value="<%= settings.autoclose_minutes || 15 %>" style="width:7rem"></div></div>
+<label><input type="checkbox" name="problem_enabled" value="1" style="width:auto" <%= settings.problem_enabled !== '0' ? 'checked' : '' %>> Lav problemsager for ustabile enheder</label>
+<div class="row"><div class="shrink"><label for="ac-n">Antal udfald</label><input id="ac-n" type="number" min="2" max="50" name="flap_count" value="<%= settings.flap_count || 3 %>" style="width:6rem"></div>
+<div class="shrink"><label for="ac-h">Inden for (timer)</label><input id="ac-h" type="number" min="1" max="720" name="flap_hours" value="<%= settings.flap_hours || 24 %>" style="width:6rem"></div></div>
+<p><button class="btn">Gem</button></p></form>
 <form class="card" id="renewals" method="post" action="/settings/renewals"><%- include('partials/csrf') %><h2>Udløbsadvarsler</h2>
 <p class="small muted">Hver morgen kl. 7 sendes én samlet mail om licenser, aftaler, garanti og service, der når advarselsgrænsen, 30 dage, 7 dage eller udløb. Hver ting nævnes kun én gang pr. trin.</p>
 <label><input type="checkbox" name="renew_mail_enabled" value="1" style="width:auto" <%= settings.renew_mail_enabled !== '0' ? 'checked' : '' %>> Send udløbsmails</label>

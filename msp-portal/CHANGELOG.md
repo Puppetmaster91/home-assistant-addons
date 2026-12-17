@@ -1,3 +1,10 @@
+## 0.31.0
+- Autoluk: en alarm-incident lukkes automatisk, når alle alarmer er løst, og enheden har været online i 15 minutter (kan ændres). Ikke hvis nogen har taget sagen (ændret status) eller skrevet på den. Åbne alarmsager, der allerede opfylder det, lukkes ved opdateringen.
+- Ny sagstype Problem (PRB): går en enhed ned 3 gange inden for 24 timer (kan ændres), laves en problemsag med udfaldene. Enhedens incidents knyttes til problemet og lukkes ikke automatisk. Nye udfald skrives på problemet.
+- Problemet har felter til årsag og midlertidig løsning og status Åben, Under undersøgelse, Kendt fejl og Løst. Når problemet er løst, lukkes de knyttede incidents med årsagen.
+- Problemer er interne: kunden ser dem ikke i portalen, får ingen mail om dem, og de er ikke med i månedsrapporten.
+- Indstillinger under Indstillinger → Alarmsager. Et problem kan også oprettes manuelt fra en incident.
+
 ## 0.30.0
 - Filer og billeder på sager: vedhæft op til 10 filer pr. svar og ved oprettelse, både for medarbejdere og kunder i portalen. Skærmbilleder kan indsættes med Ctrl+V. Billeder vises direkte i sagen.
 - Filer på en intern note kan kunden ikke se. Kunder kan ikke slette filer.

@@ -2290,3 +2290,23 @@ Når du gemmer, bliver filerne lagt på artiklen, og du kan sætte billederne in
 Filerne lægges på artiklen, når du gemmer. Billederne kan derefter sættes ind i teksten under Ret. => The files are added to the article when you save. The images can then be inserted in the text under Edit.
 Skriv et svar eller vedhæft en fil. => Write a reply or attach a file.
 Artiklen er gemt. Tryk "Indsæt i teksten" for at vise et billede i artiklen. => The article is saved. Press "Insert in text" to show an image in the article.
+# Autoluk og problemer (0.31.0)
+Problemer => Problems
+Under undersøgelse => Under investigation
+Kendt fejl => Known error
+Opret problem => Create problem
+Årsag (root cause) => Root cause
+Midlertidig løsning (workaround) => Workaround
+Gem problem => Save problem
+Sæt status til Kendt fejl, når årsagen er fundet, og til Løst, når den er fjernet. Så lukkes de knyttede incidents. => Set the status to Known error when the cause is found, and to Resolved when it is removed. The linked incidents are then closed.
+Hvad er den egentlige årsag? Fx defekt PoE-port, ustabil strøm, firmwarefejl => What is the actual cause? E.g. faulty PoE port, unstable power, firmware bug
+Hvad gør man, indtil årsagen er fjernet? => What do you do until the cause is removed?
+årsag fundet => cause found
+Alarmsager => Alarm cases
+En alarm laver en incident. Er enheden online igen, lukkes sagen automatisk efter ventetiden, medmindre nogen har taget sagen eller skrevet på den. Går en enhed ned flere gange inden for perioden, laves en problemsag til at finde årsagen, og enhedens incidents knyttes til den i stedet for at blive lukket. => An alarm creates an incident. When the device is back online, the case is closed automatically after the waiting time, unless someone has taken the case or written on it. If a device goes down several times within the period, a problem case is created to find the cause, and the device's incidents are linked to it instead of being closed.
+Luk alarmsager automatisk => Close alarm cases automatically
+Når enheden har været oppe i (minutter) => When the device has been up for (minutes)
+Lav problemsager for ustabile enheder => Create problem cases for unstable devices
+Antal udfald => Number of outages
+Inden for (timer) => Within (hours)
+Indstillingerne for alarmsager er gemt. => The alarm case settings are saved.

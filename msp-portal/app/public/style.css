@@ -136,3 +136,4 @@ pre.kbcode{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;ove
 .attfile{display:inline-flex;gap:.3rem;align-items:center;padding:.3rem .55rem;border:1px solid var(--line,#e5e7eb);border-radius:6px;background:#fff;font-size:.85rem;text-decoration:none}
 .attdel{width:100%}.attdel form{display:inline}
 .kbimg{margin:.75rem 0}.kbimg img{max-width:100%;border-radius:6px;border:1px solid var(--line,#e5e7eb)}.kbimg figcaption{font-size:.8rem;color:var(--muted)}
+.pill.k-problem{background:#fff4d6;color:#8a5a00}

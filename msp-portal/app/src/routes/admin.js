@@ -555,6 +555,17 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
 });
 // ---------- Backup og sikkerhed ----------
 const BK = require('../backup');
+router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
+  const b = req.body, n = (v, d, lo, hi) => String(Math.min(hi, Math.max(lo, Math.round(Number(v)) || d)));
+  setSetting('autoclose_enabled', b.autoclose_enabled ? '1' : '0');
+  setSetting('autoclose_minutes', n(b.autoclose_minutes, 15, 1, 1440));
+  setSetting('problem_enabled', b.problem_enabled ? '1' : '0');
+  setSetting('flap_count', n(b.flap_count, 3, 2, 50));
+  setSetting('flap_hours', n(b.flap_hours, 24, 1, 720));
+  audit(req.user.id, 'settings.alarmcases', null, null, req.ip);
+  flash(req, 'ok', 'Indstillingerne for alarmsager er gemt.');
+  res.redirect('/settings#alarmcases');
+});
 router.post('/settings/backup', requirePerm('settings'), (req, res) => {
   const b = req.body, dir = String(b.backup_copy_dir || '').trim();
   if (dir && (!dir.startsWith('/') || dir.includes('..'))) { flash(req, 'error', 'Mappen skal være en fuld sti, fx /share/msp-portal-backup.'); return res.redirect('/settings#backup'); }

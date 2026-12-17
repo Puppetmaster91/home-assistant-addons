@@ -12,6 +12,8 @@ const { db } = require('./db');
   add('change_type', 'TEXT'); add('risk', 'TEXT'); add('impact', 'TEXT'); add('plan', 'TEXT'); add('rollback', 'TEXT');
   add('planned_start', 'TEXT'); add('planned_end', 'TEXT');
   add('needs_approval', 'INTEGER DEFAULT 1'); add('approval', 'TEXT'); add('approved_by', 'INTEGER'); add('approved_name', 'TEXT'); add('approved_at', 'TEXT'); add('approval_note', 'TEXT');
+  // problem
+  add('root_cause', 'TEXT'); add('workaround', 'TEXT'); add('problem_device_id', 'INTEGER');
   // projekt
   add('start_date', 'TEXT'); add('due_date', 'TEXT'); add('budget_hours', 'REAL'); add('budget_amount', 'REAL');
   add('closed_at', 'TEXT');
@@ -42,13 +44,15 @@ const KINDS = {
   incident: { label: 'Incident', prefix: 'INC', plural: 'Incidents' },
   change: { label: 'Change', prefix: 'CHG', plural: 'Changes' },
   project: { label: 'Projekt', prefix: 'PRJ', plural: 'Projekter' },
+  problem: { label: 'Problem', prefix: 'PRB', plural: 'Problemer' },
 };
 const STATUS = {
   incident: { open: 'Åben', in_progress: 'I gang', waiting: 'Afventer kunde', resolved: 'Løst' },
   change: { draft: 'Kladde', awaiting_approval: 'Afventer godkendelse', approved: 'Godkendt', in_progress: 'Udføres', completed: 'Gennemført', failed: 'Fejlet / rullet tilbage', rejected: 'Afvist', cancelled: 'Annulleret' },
   project: { planned: 'Planlagt', active: 'I gang', on_hold: 'På pause', done: 'Afsluttet', cancelled: 'Annulleret' },
+  problem: { open: 'Åben', investigating: 'Under undersøgelse', known_error: 'Kendt fejl', resolved: 'Løst' },
 };
-const FIRST = { incident: 'open', change: 'draft', project: 'planned' };
+const FIRST = { incident: 'open', change: 'draft', project: 'planned', problem: 'open' };
 const CLOSED = new Set(['resolved', 'completed', 'failed', 'rejected', 'cancelled', 'done']);
 const CHANGE_TYPES = { standard: 'Standard (forhåndsgodkendt)', normal: 'Normal', emergency: 'Akut' };
 const RISKS = { low: 'Lav', medium: 'Mellem', high: 'Høj' };

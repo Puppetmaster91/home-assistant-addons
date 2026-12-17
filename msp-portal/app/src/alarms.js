@@ -1,7 +1,9 @@
-// Alarmer laver incidents, og PME lukker dem.
+// Alarmer laver incidents, og PME lukker dem. Er enheden oppe igen i et stykke tid, lukkes sagen automatisk.
+// Går en enhed op og ned flere gange inden for en periode, laves en problemsag til at finde årsagen,
+// og incidents for enheden lukkes ikke automatisk, men knyttes til problemet.
 // En åben alarm uden sag får en incident (eller lægges på den åbne alarm-incident for samme enhed).
 // Kommer udstyret i planlagt vedligehold (PME), lukkes alarmen og incidenten, og den tæller ikke i SLA.
-const { db, audit } = require('./db');
+const { db, audit, getSettings } = require('./db');
 const K = require('./cases');
 
 const acols = db.prepare('PRAGMA table_info(alerts)').all().map((c) => c.name);
@@ -11,16 +13,25 @@ if (!tcols.includes('sla_excluded')) db.exec('ALTER TABLE tickets ADD COLUMN sla
 
 const msg = (id, body) => db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(id, null, body);
 const isOpen = (t) => t && !K.isClosed(t);
+const local = (sql) => (sql ? new Date(String(sql).replace(' ', 'T') + (String(sql).includes('Z') ? '' : 'Z')).toLocaleString('da-DK', { timeZone: process.env.TZ || 'Europe/Copenhagen', dateStyle: 'short', timeStyle: 'short' }) : '');
+function opts() {
+  const s = getSettings(), n = (k, d, lo, hi) => Math.min(hi, Math.max(lo, Number(s[k]) || d));
+  return { autoclose: s.autoclose_enabled !== '0', wait: n('autoclose_minutes', 15, 1, 1440), flaps: n('flap_count', 3, 2, 50), hours: n('flap_hours', 24, 1, 720), problems: s.problem_enabled !== '0' };
+}
+const openProblem = (deviceId) => db.prepare(`SELECT * FROM tickets WHERE kind='problem' AND problem_device_id=? AND status NOT IN ${K.closedSql} ORDER BY id DESC LIMIT 1`).get(deviceId);
 
 function incidentFor(a) {
   // Åben incident for samme enhed fra en tidligere alarm?
   const prev = a.device_id && db.prepare(`SELECT t.* FROM alerts x JOIN tickets t ON t.id=x.ticket_id WHERE x.device_id=? AND x.id!=? ORDER BY x.id DESC LIMIT 1`).get(a.device_id, a.id);
+  const pr = a.device_id && openProblem(a.device_id);
+  if (pr) msg(pr.id, `Nyt udfald ${local(a.created_at)}: ${a.message}.`);
   if (isOpen(prev)) { msg(prev.id, `Ny alarm: ${a.message}.`); return prev.id; }
   const d = a.device_id && db.prepare('SELECT * FROM devices WHERE id=?').get(a.device_id);
   const prio = d && ['gateway', 'nvr', 'controller'].includes(d.type) ? 'critical' : 'high';
   const { createTicket } = require('./routes/tickets');
   const id = createTicket({ customerId: a.customer_id, subject: `Alarm: ${a.message}`, priority: prio, userId: null, source: 'alarm',
-    body: `Oprettet automatisk fra en alarm${a.created_at ? ' ' + new Date(a.created_at.replace(' ', 'T') + 'Z').toLocaleString('da-DK', { timeZone: process.env.TZ || 'Europe/Copenhagen', dateStyle: 'short', timeStyle: 'short' }) : ''}.\n${a.message}${d ? `\nEnhed: ${d.name}${d.model ? ' (' + d.model + ')' : ''}${d.ip ? ', ' + d.ip : ''}` : ''}\n\nSættes udstyret i PME, lukkes alarmen og sagen automatisk.` });
+    body: `Oprettet automatisk fra en alarm${a.created_at ? ' ' + new Date(a.created_at.replace(' ', 'T') + 'Z').toLocaleString('da-DK', { timeZone: process.env.TZ || 'Europe/Copenhagen', dateStyle: 'short', timeStyle: 'short' }) : ''}.\n${a.message}${d ? `\nEnhed: ${d.name}${d.model ? ' (' + d.model + ')' : ''}${d.ip ? ', ' + d.ip : ''}` : ''}\n\nSættes udstyret i PME, lukkes alarmen og sagen automatisk.${opts().autoclose ? ` Er enheden online igen i ${opts().wait} minutter, lukkes sagen også automatisk.` : ''}` });
+  if (pr) link(id, pr);
   return id;
 }
 
@@ -56,13 +67,91 @@ function sweep() {
     const m = a.device_id ? K.activeMaintenance(a.customer_id, a.device_id) || db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND starts_at<=? AND ends_at>=?').all(a.customer_id, new Date(a.created_at.replace(' ', 'T') + 'Z').toISOString(), new Date(a.created_at.replace(' ', 'T') + 'Z').toISOString()).find((x) => K.covers(x, a.device_id)) : null;
     if (m && closeTicket(a.ticket_id, m)) closed++;
   }
-  return { created, closed };
+  const problems = flapping();
+  closed += autoclose();
+  return { created, closed, problems };
 }
-// Enheden er online igen: skriv det på sagen (sagen lukkes ikke automatisk, så I kan nå at se på årsagen)
+// Enheden er online igen: skriv det på sagen
 function recovered(deviceId) {
+  const o = opts(), pr = openProblem(deviceId);
   for (const a of db.prepare("SELECT * FROM alerts WHERE device_id=? AND ticket_id IS NOT NULL AND resolved_at >= datetime('now','-1 minute')").all(deviceId)) {
     const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(a.ticket_id);
-    if (isOpen(t)) msg(t.id, `Enheden er online igen. Alarmen er løst. Luk sagen, når årsagen er fundet.`);
+    if (!isOpen(t)) continue;
+    msg(t.id, pr ? `Enheden er online igen. Alarmen er løst. Sagen lukkes ikke automatisk, fordi enheden er knyttet til problemet ${K.ref(pr)}.`
+      : o.autoclose && t.source === 'alarm' ? `Enheden er online igen. Alarmen er løst. Sagen lukkes automatisk, hvis enheden er online i ${o.wait} minutter.`
+        : 'Enheden er online igen. Alarmen er løst. Luk sagen, når årsagen er fundet.');
   }
 }
-module.exports = { sweep, recovered };
+
+// Knyt en incident til et problem (lukkes så ikke automatisk)
+function link(ticketId, pr) {
+  const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
+  if (!t || t.kind !== 'incident' || t.related_id === pr.id) return;
+  db.prepare('UPDATE tickets SET related_id=? WHERE id=?').run(pr.id, t.id);
+  if (!isOpen(t)) { msg(pr.id, `${K.ref(t)} (lukket) hører til samme enhed.`); return; }
+  msg(t.id, `Knyttet til problemet ${K.ref(pr)}, fordi enheden er gået ned flere gange. Sagen lukkes ikke automatisk. Den lukkes, når problemet er løst.`);
+  msg(pr.id, `${K.ref(t)} er knyttet til problemet.`);
+}
+
+// Går en enhed ned mindst N gange inden for X timer, laves der en problemsag
+function flapping() {
+  const o = opts(); let made = 0;
+  if (!o.problems) return 0;
+  const rows = db.prepare(`SELECT device_id, customer_id, COUNT(*) n FROM alerts WHERE device_id IS NOT NULL AND maint=0 AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') GROUP BY device_id HAVING n >= ?`).all(`-${o.hours} hours`, o.flaps);
+  for (const r of rows) {
+    let pr = openProblem(r.device_id);
+    const list = db.prepare(`SELECT * FROM alerts WHERE device_id=? AND maint=0 AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') ORDER BY id`).all(r.device_id, `-${o.hours} hours`);
+    if (!pr) {
+      const d = db.prepare('SELECT * FROM devices WHERE id=?').get(r.device_id);
+      const { createTicket } = require('./routes/tickets');
+      const id = createTicket({ customerId: r.customer_id, kind: 'problem', priority: 'high', userId: null, source: 'alarm', fields: { problem_device_id: r.device_id },
+        subject: `Ustabil enhed: ${d?.name || 'enhed ' + r.device_id}`,
+        body: `Oprettet automatisk: ${d?.name || 'Enheden'}${d?.model ? ' (' + d.model + ')' : ''}${d?.ip ? ', ' + d.ip : ''} er gået ned ${r.n} gange inden for ${o.hours} timer.\n\n`
+          + list.map((a) => `- ${local(a.created_at)}${a.resolved_at ? ' til ' + local(a.resolved_at) : ' (stadig nede)'}: ${a.message}`).join('\n')
+          + `\n\nFind årsagen, fx strøm, kabel, PoE-budget, firmware, overophedning eller uplink. Skriv årsagen og en evt. midlertidig løsning på problemet. Incidents for enheden knyttes hertil og lukkes, når problemet er løst.` });
+      pr = db.prepare('SELECT * FROM tickets WHERE id=?').get(id);
+      audit(null, 'problem.created', r.customer_id, `${K.ref(pr)} ${pr.subject}`);
+      made++;
+    }
+    for (const a of list) if (a.ticket_id) link(a.ticket_id, pr);
+  }
+  return made;
+}
+
+// Luk alarm-incidents, når alle alarmer er løst, og enheden har været oppe i ventetiden.
+// Ikke hvis nogen har taget sagen (status ændret), kunden har skrevet, eller sagen er knyttet til et problem.
+function autoclose() {
+  const o = opts(); let n = 0;
+  if (!o.autoclose) return 0;
+  const cands = db.prepare(`SELECT t.* FROM tickets t WHERE t.kind='incident' AND t.source='alarm' AND t.status='open'
+    AND EXISTS (SELECT 1 FROM alerts a WHERE a.ticket_id=t.id) AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.ticket_id=t.id AND a.resolved_at IS NULL)
+    AND (SELECT MAX(resolved_at) FROM alerts a WHERE a.ticket_id=t.id) <= datetime('now', ?)`).all(`-${o.wait} minutes`);
+  for (const t of cands) {
+    const rel = t.related_id && db.prepare('SELECT * FROM tickets WHERE id=?').get(t.related_id);
+    if (rel && rel.kind === 'problem' && isOpen(rel)) continue;
+    if (db.prepare('SELECT 1 FROM ticket_messages WHERE ticket_id=? AND user_id IS NOT NULL').get(t.id)) continue; // nogen har skrevet på sagen
+    const dev = db.prepare('SELECT device_id FROM alerts WHERE ticket_id=? AND device_id IS NOT NULL LIMIT 1').get(t.id)?.device_id;
+    if (dev && openProblem(dev)) continue;
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now') WHERE id=?").run(t.id);
+    msg(t.id, `Lukket automatisk: enheden har været online igen i mindst ${o.wait} minutter. Sagen åbnes ikke igen, men et nyt udfald laver en ny sag. Går enheden ned ${o.flaps} gange inden for ${o.hours} timer, laves en problemsag.`);
+    audit(null, 'incident.autoclosed', t.customer_id, `${K.ref(t)} ${t.subject}`);
+    n++;
+  }
+  return n;
+}
+
+// Problemet er løst: luk de åbne incidents, der er knyttet til det
+function resolveProblem(problemId, userId = null) {
+  const pr = db.prepare('SELECT * FROM tickets WHERE id=?').get(problemId); if (!pr) return 0;
+  let n = 0;
+  for (const t of db.prepare(`SELECT * FROM tickets WHERE kind='incident' AND (related_id=? OR id=?) AND status NOT IN ${K.closedSql}`).all(pr.id, pr.related_id || -1)) {
+    if (db.prepare('SELECT 1 FROM alerts WHERE ticket_id=? AND resolved_at IS NULL').get(t.id)) { msg(t.id, `Problemet ${K.ref(pr)} er løst, men sagen har stadig en aktiv alarm og er ikke lukket.`); continue; }
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now') WHERE id=?").run(t.id);
+    db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(t.id, userId, `Lukket, fordi problemet ${K.ref(pr)} er løst.${pr.root_cause ? ' Årsag: ' + pr.root_cause : ''}`);
+    n++;
+  }
+  if (n) msg(pr.id, `${n === 1 ? 'Én knyttet incident' : n + ' knyttede incidents'} er lukket.`);
+  return n;
+}
+
+module.exports = { sweep, recovered, flapping, autoclose, resolveProblem, opts };

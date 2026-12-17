@@ -18,7 +18,7 @@ function data(c, month) {
   const perDevice = db.prepare('SELECT d.name, d.model, AVG(s.online)*100 pct FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=? AND s.ts>=? AND s.ts<? GROUP BY d.id ORDER BY pct, d.name').all(c.id, from, to);
   const fs_ = from.replace('T', ' ').slice(0, 19), ts_ = to.replace('T', ' ').slice(0, 19);
   const alerts = db.prepare('SELECT * FROM alerts WHERE customer_id=? AND created_at>=? AND created_at<? ORDER BY created_at').all(c.id, fs_, ts_);
-  const tickets = db.prepare('SELECT * FROM tickets WHERE customer_id=? AND created_at>=? AND created_at<? ORDER BY created_at').all(c.id, fs_, ts_).map((t) => ({ ...t, sla: lib.slaState(t) }));
+  const tickets = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' AND created_at>=? AND created_at<? ORDER BY created_at").all(c.id, fs_, ts_).map((t) => ({ ...t, sla: lib.slaState(t) }));
   const products = db.prepare('SELECT * FROM products WHERE customer_id=?').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state !== 'ok');
   const renewals = require('./renewals').forCustomer(c.id).filter((r) => r.s.daysLeft <= 90);
   const maint = db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND starts_at<? AND ends_at>=? ORDER BY starts_at').all(c.id, ts_, fs_);

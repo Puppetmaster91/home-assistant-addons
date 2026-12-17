@@ -92,8 +92,8 @@ function canSee(user, a) {
   const staffCase = is(user, 'director') || is(user, 'support');
   if (a.ticket_id) {
     if (user.role === 'customer') {
-      const t = db.prepare('SELECT customer_id FROM tickets WHERE id=?').get(a.ticket_id);
-      return !!t && t.customer_id === user.customer_id && !a.internal;
+      const t = db.prepare('SELECT customer_id, kind FROM tickets WHERE id=?').get(a.ticket_id);
+      return !!t && t.customer_id === user.customer_id && t.kind !== 'problem' && !a.internal;
     }
     return staffCase;
   }

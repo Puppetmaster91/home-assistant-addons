@@ -31,7 +31,7 @@ router.get('/portal', C, async (req, res) => {
     renewals: require('../renewals').forCustomer(cid),
     statusPosts: require('../status').postsFor(cid).map((p) => ({ ...p, stateLabel: require('../status').STATES[p.updates[0]?.state] || '' })),
     docs: db.prepare('SELECT * FROM documents WHERE customer_id=? ORDER BY created_at DESC').all(cid),
-    tickets: db.prepare('SELECT * FROM tickets WHERE customer_id=? ORDER BY created_at DESC LIMIT 10').all(cid),
+    tickets: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' ORDER BY created_at DESC LIMIT 10").all(cid),
     grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),
     accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%' OR a.action LIKE 'protect.%') ORDER BY ts DESC LIMIT 15").all(cid),
     invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status!='draft' ORDER BY period DESC").all(cid),
@@ -39,7 +39,7 @@ router.get('/portal', C, async (req, res) => {
 });
 
 router.get('/portal/tickets/:id', C, (req, res) => {
-  const t = db.prepare('SELECT * FROM tickets WHERE id=? AND customer_id=?').get(req.params.id, req.user.customer_id);
+  const t = db.prepare("SELECT * FROM tickets WHERE id=? AND customer_id=? AND kind!='problem'").get(req.params.id, req.user.customer_id);
   if (!t) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Sagen findes ikke.' });
   const msgs = db.prepare('SELECT m.*, u.name uname, u.role FROM ticket_messages m LEFT JOIN users u ON u.id=m.user_id WHERE ticket_id=? AND internal=0 ORDER BY created_at').all(t.id);
   const K = require('../cases');
