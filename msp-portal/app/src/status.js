@@ -59,7 +59,7 @@ function page(c) {
   return {
     c, st, open, past, level, bars, up90: lib.uptime(c.id, 90), up30: lib.uptime(c.id, 30),
     maint: db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND ends_at>=? ORDER BY starts_at LIMIT 10').all(c.id, now),
-    devices: db.prepare("SELECT name, model, type, status FROM devices WHERE customer_id=? AND source!='manual' ORDER BY CASE status WHEN 'online' THEN 1 ELSE 0 END, type, name").all(c.id),
+    devices: db.prepare("SELECT name, model, type, status FROM devices WHERE customer_id=? AND source NOT IN ('manual','netbox') ORDER BY CASE status WHEN 'online' THEN 1 ELSE 0 END, type, name").all(c.id),
   };
 }
 const token = () => crypto.randomBytes(16).toString('hex');

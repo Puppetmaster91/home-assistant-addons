@@ -9,18 +9,18 @@
 <div class="row"><div><label>Navn</label><input name="name" required placeholder="fx Tandlæger, Roskilde, Pilotkunder"></div><div class="shrink"><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-group">Annullér</button></div></div></form><% } %>
 <p class="small muted" style="margin:.25rem 0 .75rem"><a href="#" id="g-all-open">Fold alle ud</a> · <a href="#" id="g-all-close">Fold alle sammen</a></p>
 <% sections.forEach((g, gi) => { const st = { ok: 0, bad: 0 }; g.customers.forEach(c => (c.st.state === 'ok' || c.st.state === 'unknown') ? st.ok++ : st.bad++); %>
-<details class="card grp" data-g="<%= g.id %>" open>
+<details class="card grp" data-g="<%= g.id %>"<%= g.id === -1 && !q ? '' : ' open' %>>
 <summary><span class="gname"><strong><%= g.name %></strong> <span class="muted small"><%= g.customers.length %> kunde<%= g.customers.length === 1 ? '' : 'r' %></span>
-<% if (st.bad) { %><span class="pill bad"><%= st.bad %> med fejl</span><% } else if (g.customers.length) { %><span class="pill ok">alt kører</span><% } %></span>
-<% if (edit && g.id) { %><span class="gtools"><button type="button" class="btn sm sec" data-open="gedit-<%= g.id %>">Ret</button></span><% } %></summary>
-<% if (edit && g.id) { %><div id="gedit-<%= g.id %>" hidden class="gedit">
+<% if (g.id === -1) { %><% } else if (st.bad) { %><span class="pill bad"><%= st.bad %> med fejl</span><% } else if (g.customers.length) { %><span class="pill ok">alt kører</span><% } %></span>
+<% if (edit && g.id > 0) { %><span class="gtools"><button type="button" class="btn sm sec" data-open="gedit-<%= g.id %>">Ret</button></span><% } %></summary>
+<% if (edit && g.id > 0) { %><div id="gedit-<%= g.id %>" hidden class="gedit">
 <form method="post" action="/groups/<%= g.id %>" class="row"><%- include('partials/csrf') %><div><input name="name" value="<%= g.name %>" aria-label="Gruppenavn" required></div>
 <div class="shrink"><button class="btn sm">Gem navn</button> <button class="btn sm sec" name="move" value="up" <%= gi === 0 ? 'disabled' : '' %>>↑ Op</button> <button class="btn sm sec" name="move" value="down" <%= !sections[gi + 1] || !sections[gi + 1].id ? 'disabled' : '' %>>↓ Ned</button>
 <button class="btn sm bad" formaction="/groups/<%= g.id %>/delete" onclick="return confirm('Slet gruppen? Kunderne bliver ikke slettet.')">Slet gruppe</button></div></form></div><% } %>
 <table>
 <tr><th>Kunde</th><th>Pakke</th><th>Udstyr</th><th>Status</th><th class="right">Oppetid</th><% if (can('director')) { %><th class="right">Pris/md.</th><% } %><% if (edit && groups.length) { %><th>Gruppe</th><% } %><% if (may('network.always')) { %><th></th><% } %></tr>
 <% g.customers.forEach(c => { %><tr>
-<td><a href="/customers/<%= c.id %>"><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><strong><%= c.name %></strong></a><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
+<td><a href="/customers/<%= c.id %>"><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><strong><%= c.name %></strong></a><% if (c.active === 0) { %> <span class="pill small">ophørt <%= fmtDate(String(c.ended_at).slice(0, 10)) %></span><% } %><div class="small muted"><%= c.contact_name || '' %> <%= c.phone || '' %></div></td>
 <td><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill small">Ingen SLA</span><% } %></td>
 <td class="small"><%= c.vendor === 'omada' ? 'TP-Link Omada' : 'UniFi' %></td>
 <td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %></td>

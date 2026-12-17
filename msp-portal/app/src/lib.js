@@ -39,7 +39,7 @@ function dailyUptime(customerId, days = 30) {
 }
 
 function customerStatus(customerId) {
-  const r = db.prepare("SELECT COUNT(*) total, SUM(status='online') online FROM devices WHERE customer_id=? AND source!='manual'").get(customerId);
+  const r = db.prepare("SELECT COUNT(*) total, SUM(status='online') online FROM devices WHERE customer_id=? AND source NOT IN ('manual','netbox')").get(customerId);
   const state = r.total === 0 ? 'unknown' : r.online === r.total ? 'ok' : r.online === 0 ? 'down' : 'degraded';
   return { total: r.total, online: r.online || 0, state };
 }
@@ -67,6 +67,9 @@ function sqlNow(offsetHours = 0) {
 }
 // Kunder uden SLA (fx gratis eller ikke-betalende) får ingen svar- og løsningstider og ingen oppetidsgaranti
 { const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name); if (!cc.includes('no_sla')) db.exec('ALTER TABLE customers ADD COLUMN no_sla INTEGER NOT NULL DEFAULT 0');
+  // Ophørte kunder: beholdes med historik, men markeres (og sættes som udfaset i NetBox)
+  if (!cc.includes('active')) db.exec('ALTER TABLE customers ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+  if (!cc.includes('ended_at')) db.exec('ALTER TABLE customers ADD COLUMN ended_at TEXT');
   const tc = db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name); if (!tc.includes('sla_excluded')) db.exec('ALTER TABLE tickets ADD COLUMN sla_excluded INTEGER NOT NULL DEFAULT 0'); }
 function slaFor(pkg, s = getSettings()) {
   return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };

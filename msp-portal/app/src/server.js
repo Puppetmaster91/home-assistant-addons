@@ -152,6 +152,7 @@ async function tick() {
   require('./report').tick();
   require('./extalerts').tick();
   require('./calsync').tick();
+  require('./netbox').tick();
   lib.expireGrants();
   try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-fejl:', e.message); }
   try { require('./users').lifecycle(); } catch (e) { console.error('Brugerjob-fejl:', e.message); }

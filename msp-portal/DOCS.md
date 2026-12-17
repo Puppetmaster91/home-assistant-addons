@@ -61,6 +61,21 @@ Ubiquiti har intet API, der viser fabrics eller siger til, når en ny fabric kom
 
 Enhederne hentes ved hver synkronisering (samme interval som UniFi) med navn, model, IP, MAC, firmware og serienummer. Går en enhed offline, laves der en alarm og en incident som for UniFi, og planlagt vedligehold (PME) tæller ikke i oppetiden.
 
+## NetBox
+
+Portalen og NetBox (4.0 eller nyere) holdes synkroniseret begge veje.
+
+1. Opret et API-token i NetBox under dit brugernavn → API Tokens. Tokenet skal kunne se, oprette og ændre i tenancy, dcim, ipam og extras (tags). Det behøver ikke ret til at slette. Både nye tokens (`nbt_…`) og ældre tokens virker.
+2. Udfyld NetBox under Indstillinger → Integrationer med adressen, du åbner NetBox på (fx `http://homeassistant.local:8000`, når NetBox kører som app på samme Home Assistant), og tokenet. Tryk Test forbindelsen, og slå synkroniseringen til.
+
+**Fra portalen til NetBox.** Hver kunde bliver en tenant (slug = kundekoden) med ét site og én VRF. Findes der allerede en tenant med samme slug eller navn, overtages den i stedet for at oprette en ny. Kundens kontaktperson bliver kontakt på tenanten. Kundens enheder (UniFi, Omada og manuelle) oprettes på sitet med producent, model, rolle og serienummer, og enhedens IP bliver primær IP på en interface, der hedder mgmt0. Producenter, device types og roller oprettes automatisk. Kundens IP-scopes (fanen IP-scopes på kunden) bliver prefixes i kundens VRF, og et VLAN-ID bliver et VLAN på sitet. VRF'en gør, at flere kunder kan have det samme net, fx 192.168.1.0/24, uden at NetBox afviser det.
+
+Ændringer på kunden sendes med det samme, og hele synkroniseringen kører hvert 15. minut (kan ændres). Portalen ejer de felter, den selv skriver: retter du dem i NetBox, bliver de sat tilbage senest dagen efter, eller med det samme når du trykker Synkronisér nu.
+
+**Ophør og sletning.** Markér en kunde som ophørt på kundens side under Kontakt. Så sættes sitet til retired, enhederne til decommissioning og prefixes, VLAN'er og IP-adresser til deprecated. Genaktiverer du kunden, sættes det hele aktivt igen. Portalen sletter aldrig noget i NetBox: sletter du en enhed, et scope eller en hel kunde i portalen, bliver det kun udfaset i NetBox, og du sletter det selv, når du er klar.
+
+**Fra NetBox til portalen.** Enheder og prefixes, du selv opretter i NetBox på kundens tenant (eller site) og giver tagget `msp-portal`, hentes ind i portalen. De står med mærket NetBox, rettes i NetBox og overvåges ikke af sig selv (du kan lægge et check på dem under Overvågning). Fjerner du tagget eller sletter dem i NetBox, forsvinder de fra portalen ved næste synkronisering. Det, portalen selv har oprettet, hentes aldrig ind igen.
+
 ## Kalendersynk med Microsoft 365 og Google Workspace
 
 Portalen lægger hver medarbejders ferie, fravær, overarbejde og vagter direkte i deres egen kalender, og lederen får teamets fravær. Det går kun den ene vej: portalen er kilden, og retter man en begivenhed i Outlook eller Google, bliver den sat tilbage ved næste ændring. Begivenhederne er private, så kolleger kun ser optaget eller fraværende. Medarbejderen findes ud fra sin e-mailadresse i portalen, og hver medarbejder kan slå det fra for sig selv under Min kalender.

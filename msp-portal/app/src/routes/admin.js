@@ -41,6 +41,7 @@ router.post('/alerts/:id/ack', requireRole('director', 'support'), (req, res) =>
   res.redirect(req.get('referer') || '/dashboard');
 });
 
+const NB = require('../netbox');
 // ---------- Kunder ----------
 router.get('/customers', requireRole(...STAFF), (req, res) => {
   const q = `%${req.query.q || ''}%`;
@@ -48,9 +49,11 @@ router.get('/customers', requireRole(...STAFF), (req, res) => {
     .map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id), price: lib.driftPrice(c) }));
   const groups = groupsAll();
   const ids = new Set(groups.map((g) => g.id));
-  const sections = [...groups.map((g) => ({ ...g, customers: customers.filter((c) => c.group_id === g.id) })),
-    { id: 0, name: 'Uden gruppe', customers: customers.filter((c) => !ids.has(c.group_id)) }]
+  const act = customers.filter((c) => c.active !== 0), ended = customers.filter((c) => c.active === 0);
+  const sections = [...groups.map((g) => ({ ...g, customers: act.filter((c) => c.group_id === g.id) })),
+    { id: 0, name: 'Uden gruppe', customers: act.filter((c) => !ids.has(c.group_id)) }]
     .filter((g) => g.id || g.customers.length || !groups.length);
+  if (ended.length) sections.push({ id: -1, name: 'Ophørte kunder', customers: ended });
   res.render('customers', { title: 'Kunder', customers, groups, sections });
 });
 
@@ -141,6 +144,7 @@ router.post('/customers', requireRole('director', 'sales'), (req, res) => {
   const cols = Object.keys(f);
   const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
   audit(req.user.id, 'customer.created', id, f.name, req.ip);
+  NB.soon(id);
   flash(req, 'ok', 'Kunden er oprettet.');
   res.redirect('/customers/' + id);
 });
@@ -154,6 +158,7 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
   const before = db.prepare('SELECT no_sla FROM customers WHERE id=?').get(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
+  NB.soon(req.params.id);
   if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
     // Åbne incidents følger kunden: uden SLA fjernes fristerne, med SLA beregnes de fra nu
     const open = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='incident' AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").all(req.params.id);
@@ -169,10 +174,62 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
 });
 router.post('/customers/:id/delete', requireRole('director'), (req, res) => {
   const c = getCustomer(req.params.id);
+  NB.retireCustomer(c); // NetBox-ID'erne læses før sletningen; i NetBox udfases kunden kun
   db.prepare('DELETE FROM customers WHERE id=?').run(req.params.id);
   audit(req.user.id, 'customer.deleted', null, c?.name, req.ip);
   flash(req, 'ok', 'Kunden er slettet.');
   res.redirect('/customers');
+});
+
+// Ophørt kunde: beholdes med historik, men står for sig i kundelisten og udfases i NetBox
+router.post('/customers/:id/active', requireRole('director', 'sales'), (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  const on = req.body.active === '1';
+  db.prepare('UPDATE customers SET active=?, ended_at=? WHERE id=?').run(on ? 1 : 0, on ? null : lib.sqlNow(), c.id);
+  audit(req.user.id, on ? 'customer.reactivated' : 'customer.ended', c.id, c.name, req.ip);
+  NB.soon(c.id);
+  flash(req, 'ok', on ? `${c.name} er aktiv igen.` : `${c.name} er markeret som ophørt.${NB.enabled() ? ' I NetBox sættes kunden som retired, men intet slettes.' : ''}`);
+  res.redirect('/customers/' + c.id);
+});
+// Synkronisér én kunde med NetBox nu (alle felter skrives igen)
+router.post('/customers/:id/netbox', requireRole('director', 'support'), async (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  const st = await NB.sync({ force: true, only: c.id }).catch((e) => ({ ok: false, errors: [e.message] }));
+  flash(req, st.ok && !st.errors.length ? 'ok' : 'error', st.ok && !st.errors.length ? `${c.name} er synkroniseret med NetBox: ${st.created} oprettet og ${st.updated} opdateret.` : 'NetBox-synkroniseringen fejlede: ' + st.errors.join(' · '));
+  res.redirect(`/customers/${c.id}?tab=${req.body.tab === 'scopes' ? 'scopes' : 'overview'}`);
+});
+
+// ---------- IP-scopes ----------
+const IPS = require('../ipscopes');
+router.post('/customers/:id/scopes', requireRole('director', 'support'), (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  const f = IPS.fields(req.body);
+  if (!f.prefix) { flash(req, 'error', 'Skriv nettet som adresse/længde, fx 192.168.10.0/24.'); return res.redirect(`/customers/${c.id}?tab=scopes`); }
+  if (db.prepare('SELECT 1 FROM ip_scopes WHERE customer_id=? AND prefix=?').get(c.id, f.prefix)) { flash(req, 'error', `${f.prefix} findes allerede hos kunden.`); return res.redirect(`/customers/${c.id}?tab=scopes`); }
+  db.prepare("INSERT INTO ip_scopes(customer_id,name,prefix,vlan_id,gateway,description,source) VALUES (@cid,@name,@prefix,@vlan_id,@gateway,@description,'portal')").run({ ...f, cid: c.id });
+  audit(req.user.id, 'scope.created', c.id, f.prefix, req.ip);
+  NB.soon(c.id);
+  flash(req, 'ok', `${f.prefix} er tilføjet.`);
+  res.redirect(`/customers/${c.id}?tab=scopes`);
+});
+router.post('/scopes/:id', requireRole('director', 'support'), (req, res) => {
+  const s = db.prepare("SELECT * FROM ip_scopes WHERE id=? AND source='portal'").get(req.params.id); if (!s) return res.status(404).end();
+  const f = IPS.fields(req.body);
+  if (!f.prefix) { flash(req, 'error', 'Skriv nettet som adresse/længde, fx 192.168.10.0/24.'); return res.redirect(`/customers/${s.customer_id}?tab=scopes`); }
+  db.prepare('UPDATE ip_scopes SET name=@name,prefix=@prefix,vlan_id=@vlan_id,gateway=@gateway,description=@description WHERE id=@id').run({ ...f, id: s.id });
+  if (s.netbox_vlan_id && s.vlan_id !== f.vlan_id) { NB.retire('vlan', s.netbox_vlan_id); db.prepare('UPDATE ip_scopes SET netbox_vlan_id=NULL WHERE id=?').run(s.id); }
+  audit(req.user.id, 'scope.updated', s.customer_id, f.prefix, req.ip);
+  NB.soon(s.customer_id);
+  flash(req, 'ok', 'Gemt.');
+  res.redirect(`/customers/${s.customer_id}?tab=scopes`);
+});
+router.post('/scopes/:id/delete', requireRole('director', 'support'), (req, res) => {
+  const s = db.prepare("SELECT * FROM ip_scopes WHERE id=? AND source='portal'").get(req.params.id); if (!s) return res.status(404).end();
+  NB.retire('prefix', s.netbox_id); NB.retire('vlan', s.netbox_vlan_id);
+  db.prepare('DELETE FROM ip_scopes WHERE id=?').run(s.id);
+  audit(req.user.id, 'scope.deleted', s.customer_id, s.prefix, req.ip);
+  flash(req, 'ok', `${s.prefix} er slettet${NB.enabled() && s.netbox_id ? ' i portalen og sat som deprecated i NetBox' : ''}.`);
+  res.redirect(`/customers/${s.customer_id}?tab=scopes`);
 });
 
 router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
@@ -200,6 +257,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
     price: lib.driftPrice(c), rate: lib.hourlyRate(c),
+    scopes: IPS.forCustomer(c.id), NB,
   };
   const K = require('../cases');
   data.maint = db.prepare("SELECT m.*, t.kind tkind, u.name uname FROM maintenance m LEFT JOIN tickets t ON t.id=m.ticket_id LEFT JOIN users u ON u.id=m.created_by WHERE m.customer_id=? ORDER BY CASE WHEN m.ends_at >= ? THEN 0 ELSE 1 END, m.starts_at DESC LIMIT 30").all(c.id, new Date().toISOString());
@@ -239,22 +297,26 @@ router.post('/customers/:id/devices', requireRole('director', 'support'), (req, 
   if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${c.id}?tab=devices`); }
   const id = db.prepare("INSERT INTO devices(customer_id,name,vendor,model,type,serial,mac,ip,location,notes,status,source,product_line) VALUES (@cid,@name,@vendor,@model,@type,@serial,@mac,@ip,@location,@notes,'manual','manual','network')").run({ ...f, cid: c.id }).lastInsertRowid;
   audit(req.user.id, 'device.created', c.id, `${f.name}${f.serial ? ' · S/N ' + f.serial : ''}`, req.ip);
+  NB.soon(c.id);
   flash(req, 'ok', `${f.name} er tilføjet.`);
   res.redirect(`/customers/${c.id}?tab=devices#dev-${id}`);
 });
 router.post('/devices/:id', requireRole('director', 'support'), (req, res) => {
   const d = db.prepare('SELECT * FROM devices WHERE id=?').get(req.params.id); if (!d) return res.status(404).end();
+  if (d.source === 'netbox') { flash(req, 'error', 'Enheden kommer fra NetBox. Ret den dér.'); return res.redirect(`/customers/${d.customer_id}?tab=devices`); }
   const f = DEV.fields(req.body);
   if (d.source === 'manual') {
     if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${d.customer_id}?tab=devices`); }
     db.prepare('UPDATE devices SET name=@name,vendor=@vendor,model=@model,type=@type,serial=@serial,mac=@mac,ip=@ip,location=@location,notes=@notes WHERE id=@id').run({ ...f, id: d.id });
   } else db.prepare('UPDATE devices SET serial=@serial, location=@location, notes=@notes WHERE id=@id').run({ serial: f.serial, location: f.location, notes: f.notes, id: d.id }); // resten styres af UniFi
   audit(req.user.id, 'device.updated', d.customer_id, d.name, req.ip);
+  NB.soon(d.customer_id);
   flash(req, 'ok', 'Enheden er gemt.');
   res.redirect(`/customers/${d.customer_id}?tab=devices#dev-${d.id}`);
 });
 router.post('/devices/:id/delete', requireRole('director', 'support'), (req, res) => {
   const d = db.prepare("SELECT * FROM devices WHERE id=? AND source='manual'").get(req.params.id); if (!d) return res.status(404).end();
+  NB.retire('device', d.netbox_id); NB.retire('ip', d.netbox_ip_id); // udfases i NetBox, slettes ikke
   db.prepare('DELETE FROM devices WHERE id=?').run(d.id);
   audit(req.user.id, 'device.deleted', d.customer_id, d.name, req.ip);
   flash(req, 'ok', `${d.name} er slettet.`);
@@ -482,7 +544,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { extState: require('../extalerts').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -546,12 +608,24 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
         const st = await CS.sync();
         flash(req, st.ok ? 'ok' : 'error', `Forbindelsen til ${name} virker. ${st.users} ${st.users === 1 ? 'medarbejder' : 'medarbejdere'} synkroniseret: ${st.created} oprettet, ${st.updated} opdateret, ${st.deleted} slettet.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
       }
+    } else if (k === 'netbox') {
+      const st = await require('../netbox').sync();
+      if (!st.ok) throw new Error(st.errors[0]);
+      flash(req, st.errors.length ? 'error' : 'ok', `Forbindelsen til NetBox ${st.version} virker. ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'} synkroniseret: ${st.created} oprettet og ${st.updated} opdateret i NetBox, ${st.imported.devices} enheder og ${st.imported.scopes} prefixes hentet ind.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}${C.cfg('netbox_enabled') !== '1' ? ' Slå synkroniseringen til, så det sker automatisk.' : ''}`);
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);
+});
+// Fuld synkronisering med NetBox (overskriver også felter, der er rettet i NetBox)
+router.post('/settings/netbox/sync', requirePerm('settings'), async (req, res) => {
+  const C = require('../config'); saveInteg(req, C.INTEG.netbox);
+  const st = await require('../netbox').sync({ force: true }).catch((e) => ({ ok: false, errors: [e.message] }));
+  if (!st.ok) flash(req, 'error', 'Synkroniseringen fejlede: ' + st.errors[0]);
+  else flash(req, st.errors.length ? 'error' : 'ok', `NetBox er synkroniseret: ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'}, ${st.created} oprettet og ${st.updated} opdateret, ${st.imported.devices} enheder og ${st.imported.scopes} prefixes hentet ind.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
+  res.redirect('/settings?edit=netbox#integ-netbox');
 });
 // ---------- Backup og sikkerhed ----------
 const BK = require('../backup');

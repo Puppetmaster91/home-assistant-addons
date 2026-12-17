@@ -1,11 +1,12 @@
 <%- include('partials/header') %>
 <div class="head">
   <div><h1><% if (c.code) { %><span class="ini"><%= c.code %></span> <% } %><%= c.name %></h1>
-  <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill">Ingen SLA</span><% } %> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
+  <div class="muted small"><span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span><% if (c.no_sla) { %> <span class="pill">Ingen SLA</span><% } %><% if (c.active === 0) { %> <span class="pill bad">Ophørt <%= fmtDate(String(c.ended_at).slice(0, 10)) %></span><% } %> · <%= c.vendor === 'omada' ? 'TP-Link Omada' : 'Ubiquiti UniFi' %> · <%= c.address || '' %></div></div>
   <div>
     <% if (canNet) { %><a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn i <%= c.vendor === 'omada' ? 'Omada' : 'unifi.ui.com' %> ↗</a><% if (protDevices.length) { %> <a class="btn" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open?app=protect">Åbn Protect ↗</a><% } %>
     <% } else if (can('support','director')) { %><a class="btn sec" href="?tab=access">🔒 Anmod om adgang</a><% } %>
     <% if (can('director','sales')) { %><a class="btn sec" href="/customers/<%= c.id %>/edit">Rediger</a><% } %>
+    <% if (NB.on() && c.netbox_tenant_id && can('director','support')) { %><a class="btn sec" target="_blank" rel="noopener" href="<%= NB.webUrl('tenancy/tenants', c.netbox_tenant_id) %>">NetBox ↗</a><% } %>
     <a class="btn sec" target="_blank" href="/customers/<%= c.id %>/report">Månedsrapport</a>
   </div>
 </div>
@@ -17,6 +18,7 @@
    if (protDevices.length) tabs.cctv = 'Kameraer (' + cams.length + ')';
    if (can('director','support')) { const bad = monitors.filter(m => m.enabled && ['crit','warn'].includes(m.state)).length; tabs.checks = 'Overvågning' + (monitors.length ? ' (' + (bad ? bad + ' fejl' : monitors.length) + ')' : ''); }
    if (can('director','support')) tabs.net = 'Internet';
+   if (can('director','support')) tabs.scopes = 'IP-scopes' + (scopes.length ? ' (' + scopes.length + ')' : '');
    const activeMaint = maint.filter(m => CASES.maintState(m)[1] !== 'afsluttet');
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
@@ -42,6 +44,10 @@
 <p><%= c.contact_name || '–' %><br><% if (c.email) { %><a href="mailto:<%= c.email %>"><%= c.email %></a><br><% } %><%= c.phone || '' %><br><span class="muted small">CVR <%= c.cvr || '–' %></span></p>
 <% if (can('director')) { %><p class="small">Pris: <strong><%= c.package === 'drift' ? kr(price) + ' / md.' : c.package === 'tm' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
 <% if (can('director') && c.vendor === 'unifi') { const ua = unifiAccess(c); %><p class="small">UniFi-adgang: <span class="pill <%= ua[0] %>"><%= ua[1] %></span><%= c.ukey_mode === 'fabric' && c.fabric_name ? ' · ' + c.fabric_name : '' %></p><% } %>
+<% if (can('director','support') && NB.enabled()) { %><p class="small">NetBox: <% if (c.netbox_error) { %><span class="pill bad">fejl</span> <span class="muted"><%= c.netbox_error %></span><% } else if (c.netbox_synced_at) { %><span class="pill ok">synkroniseret</span> <span class="muted"><%= fmtDate(c.netbox_synced_at) %></span><% } else { %><span class="pill">venter</span><% } %>
+<form class="inline" method="post" action="/customers/<%= c.id %>/netbox"><%- include('partials/csrf') %><button class="btn sm sec">Synkronisér nu</button></form></p><% } %>
+<% if (can('director','sales')) { %><form method="post" action="/customers/<%= c.id %>/active" <%- c.active === 0 ? '' : `onsubmit="return confirm('Markér kunden som ophørt? Historikken bevares, og i NetBox sættes kunden som retired. Intet slettes.')"` %>><%- include('partials/csrf') %>
+<input type="hidden" name="active" value="<%= c.active === 0 ? '1' : '0' %>"><button class="btn sm sec"><%= c.active === 0 ? 'Genaktivér kunden' : 'Markér som ophørt' %></button></form><% } %>
 <% if (c.notes) { %><h3>Noter</h3><p class="small" style="white-space:pre-wrap"><%= c.notes %></p><% } %>
 <h3>Portal-logins</h3>
 <% users.filter(u => !u.deleted_at).forEach(u => { %><div class="small"><% if (can('director','support')) { %><a href="/users/<%= u.id %>"><%= u.name %></a><% } else { %><%= u.name %><% } %> · <%= u.email %><%= u.totp_enabled ? ' · 2FA' : '' %><%= !u.active ? ' · deaktiveret' : u.locked ? ' · låst' : '' %></div><% }) %>
@@ -64,16 +70,30 @@
 <% const pmeOk = can('director','support'); %>
 <form id="pmepick-net" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="devices"></form>
 <table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Serienummer</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th><% if (pmeOk) { %><th></th><% } %></tr>
-<% netDevices.forEach(d => { const man = d.source === 'manual'; %><tr id="dev-<%= d.id %>">
+<% netDevices.forEach(d => { const man = d.source === 'manual', nb = d.source === 'netbox'; %><tr id="dev-<%= d.id %>">
 <% if (pmeOk) { %><td><input type="checkbox" form="pmepick-net" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
 <td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %><% if (d.location || d.notes) { %><div class="small muted"><%= [d.location, d.notes].filter(Boolean).join(' · ') %></div><% } %></td><td><%= d.model || '–' %><% if (d.vendor && d.vendor !== 'Ubiquiti') { %><div class="small muted"><%= d.vendor %></div><% } %></td><td class="small"><%= DEVTYPES[d.type] || d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td><td class="small mono"><%= d.serial || '–' %></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
-<td><% if (man) { %><span class="pill">manuel</span><% } else { %><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %><% } %></td>
-<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td><% if (pmeOk) { %><td class="right"><button class="btn sm sec" data-open="ed-<%= d.id %>">Ret</button></td><% } %></tr>
-<% if (pmeOk) { %><tr id="ed-<%= d.id %>" hidden><td colspan="10"><form method="post" action="/devices/<%= d.id %>"><%- include('partials/csrf') %><%- include('partials/devfields', { d, px: 'ed' + d.id }) %>
+<td><% if (nb) { %><span class="pill" title="Hentet fra NetBox. Ret den dér.">NetBox</span><% } else if (man) { %><span class="pill">manuel</span><% } else { %><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %><% } %></td>
+<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td><% if (pmeOk) { %><td class="right"><% if (nb) { %><% if (NB.on()) { %><a class="btn sm sec" target="_blank" rel="noopener" href="<%= NB.webUrl('dcim/devices', d.netbox_id) %>">NetBox ↗</a><% } %><% } else { %><button class="btn sm sec" data-open="ed-<%= d.id %>">Ret</button><% } %></td><% } %></tr>
+<% if (pmeOk && !nb) { %><tr id="ed-<%= d.id %>" hidden><td colspan="10"><form method="post" action="/devices/<%= d.id %>"><%- include('partials/csrf') %><%- include('partials/devfields', { d, px: 'ed' + d.id }) %>
 <p class="row"><button class="btn shrink">Gem</button><button type="button" class="btn sec shrink" data-open="ed-<%= d.id %>">Annullér</button><% if (man) { %><button class="btn bad shrink" formaction="/devices/<%= d.id %>/delete" formnovalidate onclick="return confirm('Slet <%= d.name.replace(/'/g, '') %>?')">Slet</button><% } %></p></form></td></tr><% } %><% }) %>
 </table></div>
+<% } %>
+
+<% if (tab === 'scopes' && can('director','support')) { %>
+<div class="tbar"><span class="small muted">Kundens IP-net og VLAN'er.<%= NB.enabled() ? ' De oprettes som prefixes og VLAN\'er i NetBox, og prefixes med NetBox-tagget hentes herind.' : '' %></span>
+<div class="acts"><button class="btn" data-open="new-scope">+ Tilføj scope</button></div></div>
+<form class="card formcard" id="new-scope" hidden method="post" action="/customers/<%= c.id %>/scopes"><%- include('partials/csrf') %><h2>Tilføj IP-scope</h2>
+<%- include('partials/scopefields', { s: null, px: 'ns' }) %><p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-scope">Annullér</button></p></form>
+<div class="card"><table><tr><th>Net</th><th>Navn</th><th>VLAN</th><th>Gateway</th><th>Beskrivelse</th><th>Kilde</th><th></th></tr>
+<% scopes.forEach(s => { const nb = s.source === 'netbox'; %><tr id="scope-<%= s.id %>"><td class="mono"><strong><%= s.prefix %></strong></td><td><%= s.name || '–' %></td><td><%= s.vlan_id || '–' %></td><td class="mono small"><%= s.gateway || '–' %></td><td class="small"><%= s.description || '' %></td>
+<td><span class="pill"><%= nb ? 'NetBox' : 'portal' %></span></td>
+<td class="right"><% if (nb) { %><% if (NB.on()) { %><a class="btn sm sec" target="_blank" rel="noopener" href="<%= NB.webUrl('ipam/prefixes', s.netbox_id) %>">NetBox ↗</a><% } %><% } else { %><button class="btn sm sec" data-open="es-<%= s.id %>">Ret</button><% } %></td></tr>
+<% if (!nb) { %><tr id="es-<%= s.id %>" hidden><td colspan="7"><form method="post" action="/scopes/<%= s.id %>"><%- include('partials/csrf') %><%- include('partials/scopefields', { s, px: 'es' + s.id }) %>
+<p class="row"><button class="btn shrink">Gem</button><button type="button" class="btn sec shrink" data-open="es-<%= s.id %>">Annullér</button><button class="btn bad shrink" formaction="/scopes/<%= s.id %>/delete" formnovalidate onclick="return confirm('Slet <%= s.prefix %>?<%= NB.enabled() ? ' I NetBox sættes det som deprecated.' : '' %>')">Slet</button></p></form></td></tr><% } %><% }) %>
+<% if (!scopes.length) { %><tr><td colspan="7" class="muted small">Ingen IP-scopes endnu.</td></tr><% } %></table></div>
 <% } %>
 
 <% if (tab === 'net' && locals.net) { %><%- include('partials/mtr', { net, c }) %><% } %>

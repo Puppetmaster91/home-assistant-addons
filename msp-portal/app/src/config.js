@@ -34,6 +34,11 @@ const INTEG = {
     fields: [['orion_enabled', 'Hent alarmer fra Orion', 'bool', null, '0'], ['orion_url', 'Server, fx https://orion.firma.local:17774', 'text', 'ORION_URL'], ['orion_user', 'Brugernavn', 'text', 'ORION_USER'], ['orion_pass', 'Adgangskode', 'secret', 'ORION_PASS'],
       ['orion_property', 'Custom property med kunden', 'text', null, 'Customer'], ['orion_severities', 'Alvor, der hentes (0 info, 1 advarsel, 2 kritisk, 3 alvorlig, 4 notits)', 'text', null, '1,2,3'],
       ['orion_map', 'Værdi eller node til kunde, én pr. linje: Bager Hansen = BHA', 'textarea'], ['orion_insecure', 'Acceptér selvsigneret certifikat', 'bool', null, '1'], ['orion_poll_minutes', 'Hent hvert (minutter)', 'number', null, '2']] },
+  netbox: { name: 'NetBox', help: 'Tovejs-synkronisering med NetBox 4.0 eller nyere. Hver kunde bliver en tenant med et site og en VRF, og kundens enheder og IP-scopes oprettes under den. Ophørte kunder sættes som retired, decommissioning og deprecated; portalen sletter aldrig noget i NetBox. Enheder og prefixes, du selv opretter i NetBox på kundens tenant med tagget herunder, hentes ind i portalen. Opret et API-token i NetBox under dit brugernavn → API Tokens, med skriveadgang (ikke slet) til tenancy, dcim, ipam og extras.',
+    fields: [['netbox_enabled', 'Synkronisering slået til', 'bool', null, '0'], ['netbox_url', 'Adresse, fx https://netbox.firma.dk', 'text', 'NETBOX_URL'], ['netbox_token', 'API-token', 'secret', 'NETBOX_TOKEN'],
+      ['netbox_tag', 'Tag, der styrer synkroniseringen', 'text', null, 'msp-portal'], ['netbox_import', 'Hent taggede enheder og prefixes fra NetBox ind i portalen', 'bool', null, '1'],
+      ['netbox_vrf', 'Én VRF pr. kunde (anbefalet, så ens IP-net hos flere kunder ikke støder sammen)', 'bool', null, '1'], ['netbox_contacts', 'Opret kundens kontaktperson som kontakt i NetBox', 'bool', null, '1'],
+      ['netbox_insecure', 'Acceptér selvsigneret certifikat', 'bool', null, '0'], ['netbox_minutes', 'Synkronisér hvert (minutter)', 'number', null, '15']] },
   hook: { name: 'Alarmer via webhook', help: 'Discord, Teams, Slack eller ntfy. Der sendes en besked, når en enhed går offline.',
     fields: [['alert_webhook_url', 'Webhook-adresse', 'secret', 'ALERT_WEBHOOK_URL']] },
 };

@@ -1,0 +1,6 @@
+<% const s = locals.s || {}, px = locals.px || 'ns'; %>
+<div class="row"><div><label for="<%= px %>-prefix">Net *</label><input id="<%= px %>-prefix" name="prefix" value="<%= s.prefix || '' %>" required maxlength="50" placeholder="fx 192.168.10.0/24"></div>
+<div><label for="<%= px %>-name">Navn</label><input id="<%= px %>-name" name="name" value="<%= s.name || '' %>" maxlength="80" placeholder="fx Kontor, Gæster, Kameraer"></div></div>
+<div class="row"><div><label for="<%= px %>-vlan">VLAN-ID</label><input id="<%= px %>-vlan" name="vlan_id" type="number" min="1" max="4094" value="<%= s.vlan_id || '' %>"></div>
+<div><label for="<%= px %>-gw">Gateway</label><input id="<%= px %>-gw" name="gateway" value="<%= s.gateway || '' %>" maxlength="45" placeholder="fx 192.168.10.1"></div></div>
+<label for="<%= px %>-desc">Beskrivelse</label><input id="<%= px %>-desc" name="description" value="<%= s.description || '' %>" maxlength="200">

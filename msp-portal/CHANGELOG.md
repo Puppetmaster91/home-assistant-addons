@@ -1,3 +1,10 @@
+## 0.33.0
+- NetBox, begge veje: hver kunde bliver en tenant med et site og en VRF i NetBox, med kontaktperson, enheder (producent, model, rolle, serienummer, IP og MAC på en mgmt-interface) og IP-scopes som prefixes og VLAN'er. Nye og rettede kunder sendes med det samme, resten hvert 15. minut. Opsætning under Indstillinger → Integrationer → NetBox.
+- Enheder og prefixes, du opretter i NetBox på kundens tenant med tagget msp-portal, hentes ind i portalen som skrivebeskyttede og forsvinder igen, når tagget fjernes.
+- Portalen sletter aldrig noget i NetBox. Slettes en enhed, et scope eller en kunde i portalen, sættes det som decommissioning, deprecated eller retired.
+- Ophørte kunder: markér en kunde som ophørt på kundens side. Den beholder sin historik, står for sig under Ophørte kunder i kundelisten og sættes som retired i NetBox. Kan genaktiveres.
+- Ny fane IP-scopes på kunden med net, navn, VLAN, gateway og beskrivelse.
+
 ## 0.32.0
 - Checks: grafen under Forløb har nu tal på akserne og viser værdien, status og beskeden, når man holder musen over et punkt.
 - Zoom: træk hen over et område for at zoome ind, brug musehjulet til at zoome ind og ud, eller tryk Zoom ud og Nulstil. Klik på et punkt for at se detaljerne. Nye perioder: 1 time og 6 timer.

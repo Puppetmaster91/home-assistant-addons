@@ -248,7 +248,7 @@ router.get('/alarms', requireRole('director', 'support'), (req, res) => {
   const now = new Date().toISOString();
   const alerts = db.prepare(`SELECT a.*, c.name cname, d.name dname, d.model, u.name ackname FROM alerts a JOIN customers c ON c.id=a.customer_id LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN users u ON u.id=a.acknowledged_by
     WHERE a.resolved_at IS NULL ORDER BY a.acknowledged_by IS NOT NULL, a.created_at DESC`).all();
-  const offline = db.prepare("SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.status!='online' AND d.source!='manual' ORDER BY d.last_seen").all()
+  const offline = db.prepare("SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.status!='online' AND d.source NOT IN ('manual','netbox') ORDER BY d.last_seen").all()
     .map((d) => ({ ...d, pme: K.activeMaintenance(d.customer_id, d.id) }));
   const inPme = K.devicesInMaintenance();
   const upcoming = db.prepare('SELECT m.*, c.name cname FROM maintenance m JOIN customers c ON c.id=m.customer_id WHERE m.starts_at>? AND m.starts_at<? ORDER BY m.starts_at').all(now, new Date(Date.now() + 14 * 864e5).toISOString());

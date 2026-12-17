@@ -25,6 +25,7 @@
 <% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_client_secret') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_url') && C.cfg('omada_id') && (C.cfg('omada_api_key') || (C.cfg('omada_client_id') && C.cfg('omada_client_secret'))) ? ['ok','sat op'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'],
   calsync: C.cfg('calsync_enabled') !== '1' ? ['','slået fra'] : locals.calState?.ok === false ? ['bad','fejl'] : ['ok', C.cfg('calsync_provider') === 'google' ? 'Google' : 'Microsoft 365'],
   zabbix: C.cfg('zabbix_enabled') !== '1' ? ['','slået fra'] : locals.extState?.zabbix?.ok === false ? ['bad','fejl'] : ['ok','aktiv'], orion: C.cfg('orion_enabled') !== '1' ? ['','slået fra'] : locals.extState?.orion?.ok === false ? ['bad','fejl'] : ['ok','aktiv'],
+  netbox: C.cfg('netbox_enabled') !== '1' ? ['','slået fra'] : locals.nbState?.ok === false || locals.nbState?.errors?.length ? ['bad','fejl'] : ['ok','aktiv'],
   mail: C.cfg('mail_enabled') !== '1' ? ['','slået fra'] : !C.cfg('smtp_host') ? ['warn','mangler SMTP'] : C.cfg('imap_host') ? ['ok','sender og modtager'] : ['ok','sender'] }; %>
 <% for (const [k, g] of Object.entries(C.INTEG)) { %>
 <details id="integ-<%= k %>"<%= open === k ? ' open' : '' %>><summary><span><strong><%= g.name %></strong> <span class="pill <%= st[k][0] %>"><%= st[k][1] %></span></span><span class="edit">Ret</span></summary>
@@ -42,8 +43,10 @@
 <% } %>
 <p class="row"><button class="btn shrink">Gem</button>
 <% if (['zabbix','orion'].includes(k) && locals.extState?.[k]) { const x = extState[k]; %><p class="small">Seneste hentning <%= fmtDate(x.at) %>: <%= x.ok ? x.active + ' aktive, ' + x.mapped + ' på kunder' + (x.unmapped.length ? ', ' + x.unmapped.length + ' uden kunde (' + x.unmapped.slice(0, 8).join(', ') + ')' : '') : 'fejl: ' + x.error %></p><% } %>
+<% if (k === 'netbox' && locals.nbState) { const x = nbState; %><p class="small">Seneste synkronisering <%= fmtDate(x.at) %><%= x.version ? ' (NetBox ' + x.version + ')' : '' %>: <%= x.customers %> kunder, <%= x.created %> oprettet og <%= x.updated %> opdateret i NetBox, <%= x.imported.devices %> enheder og <%= x.imported.scopes %> prefixes hentet ind<%= x.errors.length ? '. Fejl: ' + x.errors.slice(0, 5).join(' · ') : '' %></p><% } %>
 <% if (k === 'calsync' && locals.calState) { const x = calState; %><p class="small">Seneste synkronisering <%= fmtDate(x.at) %>: <%= x.users %> medarbejdere, <%= x.created %> oprettet, <%= x.updated %> opdateret, <%= x.deleted %> slettet<%= x.errors.length ? '. Fejl: ' + x.errors.slice(0, 5).join(' · ') : '' %></p><% } %>
-<% if (['unifi','hook','ai','mail','zabbix','orion','dinero','omada','calsync'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (['unifi','hook','ai','mail','zabbix','orion','dinero','omada','calsync','netbox'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (k === 'netbox') { %><button class="btn sec shrink" formaction="/settings/netbox/sync">Synkronisér alt nu</button><% } %>
 <% if (k === 'mail') { %><button class="btn sec shrink" formaction="/settings/mail/poll">Hent svar nu</button><% } %>
 <% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %></p>
 </form></details>
