@@ -524,6 +524,9 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       const st = await require('../extalerts').sync(k);
       if (!st.ok) throw new Error(st.error);
       flash(req, 'ok', `Forbindelsen virker. ${st.active} ${st.active === 1 ? 'aktivt problem' : 'aktive problemer'}, ${st.mapped} på kunder${st.created ? `, ${st.created} ${st.created === 1 ? 'ny alarm' : 'nye alarmer'}` : ''}${st.unmapped.length ? `. Uden kunde: ${st.unmapped.slice(0, 10).join(', ')}` : ''}.${C.cfg(k + '_enabled') !== '1' ? ' Slå hentningen til, så det sker automatisk.' : ''}`);
+    } else if (k === 'dinero') {
+      const n = await require('../billing').testDinero();
+      flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);

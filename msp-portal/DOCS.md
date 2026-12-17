@@ -35,3 +35,16 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 - Proben henter den nyeste version fra portalen, hver gang den starter.
 - **Overlappende IP-net:** hvert check hører til én kunde og én probe. Proben henter kun sine egne checks og rapporterer på checkets id, så to kunder med samme net (fx 10.1.0.0/24) blandes aldrig sammen.
 - Når et check er kritisk det valgte antal gange i træk, kommer der en alarm og en incident. Udstyr i planlagt vedligehold (PME) giver ingen alarm. Svarer en probe ikke i 5 minutter, kommer der også en alarm.
+
+## Fakturering og Dinero
+
+Under Fakturering laver du månedens fakturakladder. Drift-kunder får den faste månedspris én gang pr. måned. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er sendt.
+
+Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte til Dinero:
+
+1. Opret en API-nøgle i Dinero under Indstillinger → Integrationer.
+2. Få en Client ID og et client secret til en personlig integration hos Dinero.
+3. Udfyld Dinero under Indstillinger → Integrationer i portalen sammen med organisations-ID'et (står i Dineros adresse efter login), og tryk Test forbindelsen.
+4. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme eller lægges som kladder i Dinero.
+
+Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Uden API-adgang kan kladderne eksporteres som CSV.

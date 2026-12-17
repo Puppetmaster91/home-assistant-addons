@@ -26,13 +26,13 @@ router.post('/customers/:id/renewals', VIEW, (req, res) => {
     const r = db.prepare('SELECT * FROM renewals WHERE id=? AND customer_id=?').get(req.body.renewal_id, c.id);
     if (!r) return res.redirect(back(c.id));
     db.prepare(`UPDATE renewals SET kind=@kind,name=@name,vendor=@vendor,quantity=@quantity,expires_on=@expires_on,period_months=@period_months,auto_renew=@auto_renew,
-      notify_days=@notify_days,notify_customer=@notify_customer,cost=@cost,price=@price,reference=@reference,notes=@notes WHERE id=@id`).run({ ...v, id: r.id });
+      notify_days=@notify_days,notify_customer=@notify_customer,cost=@cost,price=@price,bill=@bill,reference=@reference,notes=@notes WHERE id=@id`).run({ ...v, id: r.id });
     if (r.expires_on !== v.expires_on) db.prepare('DELETE FROM renewal_notices WHERE key=?').run('r' + r.id);
     audit(req.user.id, 'renewal.updated', c.id, v.name, req.ip);
     flash(req, 'ok', `${v.name} er gemt.`);
   } else {
-    db.prepare(`INSERT INTO renewals(customer_id,kind,name,vendor,quantity,expires_on,period_months,auto_renew,notify_days,notify_customer,cost,price,reference,notes)
-      VALUES (@customer_id,@kind,@name,@vendor,@quantity,@expires_on,@period_months,@auto_renew,@notify_days,@notify_customer,@cost,@price,@reference,@notes)`).run({ ...v, customer_id: c.id });
+    db.prepare(`INSERT INTO renewals(customer_id,kind,name,vendor,quantity,expires_on,period_months,auto_renew,notify_days,notify_customer,cost,price,bill,reference,notes)
+      VALUES (@customer_id,@kind,@name,@vendor,@quantity,@expires_on,@period_months,@auto_renew,@notify_days,@notify_customer,@cost,@price,@bill,@reference,@notes)`).run({ ...v, customer_id: c.id });
     audit(req.user.id, 'renewal.created', c.id, v.name, req.ip);
     flash(req, 'ok', `${v.name} er tilføjet.`);
   }

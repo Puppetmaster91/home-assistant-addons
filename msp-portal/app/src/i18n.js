@@ -50,7 +50,7 @@ function tr(s, depth = 0) {
     const m = p.re.exec(s); if (!m) continue;
     // Korte, generiske mønstre (fx "{0} til {1}") må kun bruges, når værdierne er tal eller kendte tekster
     const caps = p.order.map((n, k) => m[k + 1]); const trs = caps.map((v) => (v.trim() ? tr(norm(v), depth + 1) : null));
-    if (p.weak && caps.some((v) => v.trim() && !dict.has(norm(v)) && !(/\d/.test(v) && v.length <= 25))) continue;
+    if (p.weak && caps.some((v) => v.trim() && !dict.has(norm(v)) && !/^[\d\s.,:/%–+-]*\d[\d\s.,:/%–+-]*(\s?\p{L}{1,4}\.?)?$/u.test(v))) continue;
     const vals = {};
     p.order.forEach((n, k) => { vals[n] = trs[k] ?? wordsOnly(caps[k], true); });
     return p.en.replace(/\{(\d)\}/g, (_, n) => vals[n] ?? '');

@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS renewals (
 CREATE INDEX IF NOT EXISTS idx_renewals_exp ON renewals(expires_on);
 CREATE TABLE IF NOT EXISTS renewal_notices (key TEXT NOT NULL, stage TEXT NOT NULL, sent_at TEXT DEFAULT (datetime('now')), PRIMARY KEY (key, stage));
 `);
+{ const rc = db.prepare('PRAGMA table_info(renewals)').all().map((c) => c.name);
+  if (!rc.includes('bill')) db.exec('ALTER TABLE renewals ADD COLUMN bill INTEGER NOT NULL DEFAULT 0'); // faktureres via portalen
+  if (!rc.includes('billed_to')) db.exec('ALTER TABLE renewals ADD COLUMN billed_to TEXT'); }
 
 const KINDS = { license: 'Licens', subscription: 'Abonnement', domain: 'Domæne', cert: 'Certifikat (SSL)', support: 'Support- og serviceaftale', contract: 'Kundeaftale', other: 'Andet' };
 const PERIODS = { 0: 'Engang', 1: 'Månedlig', 3: 'Kvartalsvis', 12: 'Årlig', 24: 'Hvert 2. år', 36: 'Hvert 3. år' };
@@ -34,7 +37,7 @@ function fields(b) {
   return { kind: KINDS[b.kind] ? b.kind : 'other', name: clean(b.name, 120), vendor: clean(b.vendor, 60), quantity: num(b.quantity) == null ? null : Math.max(0, Math.round(num(b.quantity))),
     expires_on: validDate(b.expires_on) ? b.expires_on : null, period_months: PERIODS[b.period_months] ? Number(b.period_months) : 12, auto_renew: b.auto_renew ? 1 : 0,
     notify_days: Math.min(365, Math.max(0, Math.round(num(b.notify_days) ?? 60))), notify_customer: b.notify_customer ? 1 : 0,
-    cost: num(b.cost), price: num(b.price), reference: clean(b.reference, 120), notes: clean(b.notes, 1000) };
+    cost: num(b.cost), price: num(b.price), bill: b.bill ? 1 : 0, reference: clean(b.reference, 120), notes: clean(b.notes, 1000) };
 }
 
 // Fornyer én periode frem (eller til en given dato) og nulstiller advarslerne

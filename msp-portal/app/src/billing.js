@@ -2,28 +2,43 @@
 const { db, getSettings } = require('./db');
 const { driftPrice, hourlyRate, PACKAGES } = require('./lib');
 
+// Ekstra kolonner: Dinero-ID'er og fakturering af abonnementer (licenser og aftaler)
+const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
+if (!has('invoices', 'dinero_guid')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_guid TEXT');
+if (!has('customers', 'dinero_contact')) db.exec('ALTER TABLE customers ADD COLUMN dinero_contact TEXT');
+require('./renewals');
+if (!has('invoice_lines', 'renewal_id')) db.exec('ALTER TABLE invoice_lines ADD COLUMN renewal_id INTEGER');
+const addMonths = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); };
+
 // Lav fakturakladder for en periode (YYYY-MM) for alle betalende kunder.
 function generate(period) {
   const s = getSettings();
   const created = [];
   const customers = db.prepare("SELECT * FROM customers WHERE package != 'pilot'").all();
-  const [y, m] = period.split('-').map(Number);
-  const from = `${period}-01`;
+    const [y, m] = period.split('-').map(Number);
   const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   db.transaction(() => {
     for (const c of customers) {
-      if (db.prepare('SELECT id FROM invoices WHERE customer_id=? AND period=?').get(c.id, period)) continue;
+      // Findes der allerede en faktura for perioden, kommer kun det nye med (driften faktureres én gang).
+      // Er den stadig en kladde i portalen, lægges linjerne på den, ellers laves en ny.
+      const prev = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period=? ORDER BY id').all(c.id, period);
+      const open = prev.find((i) => i.status === 'draft' && !i.dinero_guid);
       const lines = [];
-      if (c.package === 'drift') lines.push({ d: `Drift af netværk ${period} (${PACKAGES.drift})`, q: 1, u: 'mdr.', p: driftPrice(c, s) });
-      const times = db.prepare('SELECT * FROM time_entries WHERE customer_id=? AND billable=1 AND invoice_id IS NULL AND date>=? AND date<?').all(c.id, from, to);
-      for (const t of times) lines.push({ d: `${t.date}: ${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: hourlyRate(c, s), te: t.id });
-      const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date>=? AND date<?').all(c.id, from, to);
+      if (c.package === 'drift' && !prev.length) lines.push({ d: `Drift af netværk ${period} (${PACKAGES.drift})`, q: 1, u: 'mdr.', p: driftPrice(c, s) });
+      // Abonnementer: næste periode faktureres forud i den måned, hvor den nuværende udløber (eller er udløbet uden at være faktureret)
+      const subs = db.prepare('SELECT * FROM renewals WHERE customer_id=? AND bill=1 AND price>0 AND period_months>0 AND expires_on<? AND (billed_to IS NULL OR billed_to<=expires_on)').all(c.id, to);
+      for (const r of subs) { const next = addMonths(r.expires_on, r.period_months); lines.push({ d: `${r.name}${r.quantity ? ` (${r.quantity} stk.)` : ''}, ${r.expires_on} til ${next}`, q: r.quantity || 1, u: 'stk.', p: r.quantity ? r.price / r.quantity : r.price, rn: r.id, to: next }); }
+      const times = db.prepare('SELECT t.*, k.kind tkind, k.subject ttitle FROM time_entries t LEFT JOIN tickets k ON k.id=t.ticket_id WHERE t.customer_id=? AND t.billable=1 AND t.invoice_id IS NULL AND t.date<? ORDER BY t.date').all(c.id, to);
+      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: hourlyRate(c, s), te: t.id });
+      const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
       for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: 'stk.', p: mm.unit_price, ma: mm.id });
       if (!lines.length) continue;
       const total = lines.reduce((a, l) => a + l.q * l.p, 0);
-      const inv = db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, total).lastInsertRowid;
+      const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
+      db.prepare('UPDATE invoices SET total=total+? WHERE id=?').run(total, inv);
       for (const l of lines) {
-        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price) VALUES (?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p);
+        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id) VALUES (?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null);
+        if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
         if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
       }
@@ -46,11 +61,79 @@ function toCsv(invoiceIds) {
   return '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 }
 
-// Dinero API (kræver API-adgang/udvikler-app hos Dinero). Krog til senere:
-// POST https://api.dinero.dk/v1/{organizationId}/invoices med OAuth-token.
-const dineroConfigured = () => { const { cfg } = require('./config'); return !!(cfg('dinero_client_id') && cfg('dinero_api_key') && cfg('dinero_org_id')); };
-async function pushToDinero(/* invoiceId */) {
-  throw new Error('Dinero API er ikke sat op endnu. Brug CSV-eksport.');
+// ---------- Dinero API ----------
+// Personlig integration: token fra authz.dinero.dk (client id/secret + API-nøgle), derefter
+// kontakter og fakturaer under api.dinero.dk/v1/{organisation}. Tokenet gælder en time.
+const C = () => require('./config');
+const API = () => (process.env.DINERO_API_URL || 'https://api.dinero.dk').replace(/\/$/, '');
+const AUTH = () => process.env.DINERO_AUTH_URL || 'https://authz.dinero.dk/dineroapi/oauth/token';
+const dineroConfigured = () => ['dinero_client_id', 'dinero_client_secret', 'dinero_api_key', 'dinero_org_id'].every((k) => C().cfg(k));
+let tok = null;
+async function token() {
+  if (tok && tok.until > Date.now() && tok.key === C().cfg('dinero_api_key')) return tok.value;
+  const key = C().cfg('dinero_api_key');
+  const r = await fetch(AUTH(), { method: 'POST', signal: AbortSignal.timeout(15000),
+    headers: { Authorization: 'Basic ' + Buffer.from(C().cfg('dinero_client_id') + ':' + C().cfg('dinero_client_secret')).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'password', scope: 'read write', username: key, password: key }) });
+  if (!r.ok) throw new Error(`Dinero afviste login (${r.status}). Tjek Client ID, secret og API-nøgle.`);
+  const j = await r.json();
+  tok = { value: j.access_token, until: Date.now() + ((j.expires_in || 3600) - 60) * 1000, key };
+  return tok.value;
+}
+async function api(method, p, body) {
+  const r = await fetch(`${API()}/v1/${encodeURIComponent(C().cfg('dinero_org_id'))}${p}`, { method, signal: AbortSignal.timeout(20000),
+    headers: { Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json', Accept: 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const txt = await r.text();
+  if (r.status === 429) throw new Error('Dinero beder os vente (for mange kald). Prøv igen om et minut.');
+  if (!r.ok) { let m = txt; try { const j = JSON.parse(txt); m = j.message || j.Message || j.error || txt; if (j.validationErrors || j.ValidationErrors) m += ' ' + JSON.stringify(j.validationErrors || j.ValidationErrors); } catch {} throw new Error(`Dinero svarede ${r.status}: ${String(m).slice(0, 300)}`); }
+  return txt ? JSON.parse(txt) : {};
+}
+// Find kunden i Dinero (gemt GUID, CVR, e-mail eller navn), ellers opret den
+async function contactFor(c) {
+  if (c.dinero_contact) return c.dinero_contact;
+  const all = (await api('GET', '/contacts?fields=Name,ContactGuid,Email,VatNumber&pageSize=1000')).Collection || [];
+  const low = (s) => String(s || '').trim().toLowerCase();
+  let hit = (c.cvr && all.find((x) => low(x.VatNumber).replace(/\D/g, '') === low(c.cvr).replace(/\D/g, ''))) || (c.email && all.find((x) => low(x.Email) === low(c.email))) || all.find((x) => low(x.Name) === low(c.name));
+  let guid = hit?.ContactGuid || hit?.contactGuid;
+  if (!guid) {
+    const m = String(c.address || '').match(/^(.*?),\s*(\d{4})\s+(.+)$/);
+    const r = await api('POST', '/contacts', { Name: c.name, CountryKey: 'DK', IsPerson: !c.cvr, VatNumber: c.cvr || null, Email: c.email || null, Phone: c.phone || null,
+      Street: m ? m[1] : c.address || null, ZipCode: m ? m[2] : null, City: m ? m[3] : null, ExternalReference: 'msp-' + c.id });
+    guid = r.ContactGuid || r.contactGuid;
+    if (!guid) throw new Error('Dinero oprettede ikke kontakten.');
+  }
+  db.prepare('UPDATE customers SET dinero_contact=? WHERE id=?').run(guid, c.id);
+  return guid;
+}
+const UNIT = { 'mdr.': 'month', timer: 'hours', 'stk.': 'parts', km: 'km' };
+// Send én kladde til Dinero. Bogføres, hvis det er slået til.
+async function pushToDinero(id) {
+  if (!dineroConfigured()) throw new Error('Dinero API er ikke sat op endnu. Brug CSV-eksport.');
+  const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(id);
+  if (!inv) throw new Error('Fakturaen findes ikke.');
+  if (inv.dinero_guid) throw new Error(`Faktura #${id} er allerede sendt til Dinero.`);
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id);
+  const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id);
+  const account = Number(C().cfg('dinero_account')) || 1000;
+  const r = await api('POST', '/invoices', { ContactGuid: await contactFor(c), Currency: 'DKK', Language: 'da-DK', ShowLinesInclVat: false,
+    Date: new Date().toISOString().slice(0, 10), ExternalReference: `MSP-${id}`, Description: `Faktura ${inv.period}`, Comment: `Portalens faktura #${id}`,
+    ProductLines: lines.map((l) => ({ Description: l.description.slice(0, 250), Quantity: l.qty, BaseAmountValue: l.unit_price, AccountNumber: account, Unit: UNIT[l.unit] || 'parts', LineType: 'Product' })) });
+  const guid = r.Guid || r.guid; if (!guid) throw new Error('Dinero returnerede ikke et faktura-ID.');
+  db.prepare("UPDATE invoices SET dinero_guid=?, status='exported' WHERE id=?").run(guid, id);
+  let booked = null;
+  if (C().cfg('dinero_book') === '1') {
+    const b = await api('POST', `/invoices/${guid}/book`, { Timestamp: r.TimeStamp || r.Timestamp || r.timestamp });
+    booked = b.Number ?? b.number ?? null;
+    db.prepare('UPDATE invoices SET dinero_ref=? WHERE id=?').run(booked != null ? String(booked) : 'bogført', id);
+  }
+  return { guid, booked };
+}
+async function testDinero() {
+  if (!dineroConfigured()) throw new Error('Udfyld Client ID, secret, API-nøgle og organisations-ID.');
+  tok = null; await token();
+  const r = await api('GET', '/contacts?fields=Name&pageSize=1');
+  return r.Pagination?.Result ?? r.Pagination?.ResultWithoutFilter ?? (r.Collection || []).length;
 }
 
-module.exports = { generate, toCsv, dineroConfigured, pushToDinero };
+const cfgBook = () => C().cfg('dinero_book') === '1';
+module.exports = { generate, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };

@@ -40,7 +40,7 @@
 <% } %>
 <p class="row"><button class="btn shrink">Gem</button>
 <% if (['zabbix','orion'].includes(k) && locals.extState?.[k]) { const x = extState[k]; %><p class="small">Seneste hentning <%= fmtDate(x.at) %>: <%= x.ok ? x.active + ' aktive, ' + x.mapped + ' på kunder' + (x.unmapped.length ? ', ' + x.unmapped.length + ' uden kunde (' + x.unmapped.slice(0, 8).join(', ') + ')' : '') : 'fejl: ' + x.error %></p><% } %>
-<% if (['unifi','hook','ai','mail','zabbix','orion'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (['unifi','hook','ai','mail','zabbix','orion','dinero'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
 <% if (k === 'mail') { %><button class="btn sec shrink" formaction="/settings/mail/poll">Hent svar nu</button><% } %>
 <% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %></p>
 </form></details>

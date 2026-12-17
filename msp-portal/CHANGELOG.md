@@ -1,3 +1,10 @@
+## 0.23.0
+- Dinero: fakturakladder sendes direkte til Dinero via API'et, én ad gangen eller alle på én gang. Kunden findes i Dinero ud fra CVR, e-mail eller navn, ellers oprettes den. Vælg salgskonto, og om fakturaerne bogføres med det samme eller lægges som kladder i Dinero. Test forbindelsen under Indstillinger → Integrationer.
+- Abonnementer: licenser og aftaler kan markeres "Faktureres via portalen". Salgsprisen kommer så med på fakturakladden forud for hver ny periode.
+- Tid fra sager vises med sagens nummer og titel på fakturaen.
+- Rettet: tid og materialer, der blev registreret efter månedens kladde var lavet, kom aldrig med. Nu kommer al ikke-faktureret tid med, og nye kladder i samme måned lægges på den åbne kladde (driften faktureres kun én gang). Bemærk, at den første kørsel derfor også tager gammel, ikke-faktureret tid med.
+- Sprog: flere tekster oversat, og korte mønstre oversætter ikke længere kunders egne tekster ved en fejl.
+
 ## 0.22.0
 - Sprogvalg: portalen kan nu vises på engelsk. Skift mellem DA og EN nederst i menuen, på login-siden og på den offentlige hjemmeside. Valget huskes på brugeren.
 - Standardsproget sættes under Indstillinger → Firma og priser.

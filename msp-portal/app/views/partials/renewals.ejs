@@ -11,6 +11,7 @@
 <div class="row"><div><label for="<%= px %>-cost">Kostpris pr. periode</label><input id="<%= px %>-cost" type="number" step="0.01" name="cost" value="<%= r.cost ?? '' %>"></div>
 <div><label for="<%= px %>-price">Salgspris pr. periode</label><input id="<%= px %>-price" type="number" step="0.01" name="price" value="<%= r.price ?? '' %>"></div></div>
 <label><input type="checkbox" name="auto_renew" value="1" style="width:auto" <%= r.auto_renew ? 'checked' : '' %>> Fornyes automatisk (datoen rykkes en periode frem, når den er passeret)</label>
+<label><input type="checkbox" name="bill" value="1" style="width:auto" <%= r.bill ? 'checked' : '' %>> Faktureres via portalen (salgsprisen kommer med på fakturakladden forud for hver ny periode)</label>
 <label><input type="checkbox" name="notify_customer" value="1" style="width:auto" <%= r.notify_customer ? 'checked' : '' %>> Giv kunden besked på mail, når den nærmer sig udløb</label>
 <label for="<%= px %>-notes">Noter</label><textarea id="<%= px %>-notes" name="notes" maxlength="1000" style="min-height:50px"><%= r.notes || '' %></textarea>
 <% } %>
@@ -23,7 +24,7 @@
 <% renewals.forEach(r => { %><tr id="rn-<%= r.id %>"><td><strong><%= r.name %></strong><%= r.quantity ? ' · ' + r.quantity + ' stk.' : '' %><div class="small muted"><%= [r.vendor, r.reference].filter(Boolean).join(' · ') %></div></td>
 <td class="small"><%= RNK.KINDS[r.kind] %></td>
 <td class="nowrap"><%= fmtDate(r.expires_on) %> <span class="pill <%= r.s.state %>"><%= r.s.daysLeft < 0 ? 'udløbet' : r.s.daysLeft === 0 ? 'i dag' : r.s.daysLeft + ' dage' %></span></td>
-<td class="small"><%= RNK.PERIODS[r.period_months] %><%= r.auto_renew ? ', automatisk' : '' %><% if (r.notify_customer) { %><br>kunden får besked<% } %></td>
+<td class="small"><%= RNK.PERIODS[r.period_months] %><%= r.auto_renew ? ', automatisk' : '' %><%= r.bill ? ', faktureres' : '' %><% if (r.notify_customer) { %><br>kunden får besked<% } %></td>
 <% if (edit) { %><td class="right small nowrap"><%= mny(r.price) %><% if (r.cost != null) { %><div class="muted">kost <%= mny(r.cost) %></div><% } %></td>
 <td class="right nowrap"><% if (r.period_months) { %><form class="inline" method="post" action="/renewals/<%= r.id %>/renew"><%- include('csrf') %><button class="btn sm sec" title="Ryk udløbsdatoen en periode frem">Forny</button></form><% } %>
 <details style="display:inline-block"><summary class="small">Ret</summary><form method="post" action="/customers/<%= c.id %>/renewals" style="min-width:320px;text-align:left"><%- include('csrf') %><input type="hidden" name="renewal_id" value="<%= r.id %>"><% rform(r, 'rn' + r.id) %><p><button class="btn sm">Gem</button></p></form>

@@ -9,6 +9,7 @@
 <% if (may('billing')) { %><div class="card noprint"><form method="post" action="/billing/<%= inv.id %>/status" class="row"><%- include('partials/csrf') %>
 <div><label>Status</label><select name="status"><% for (const [k,v] of Object.entries({draft:'Kladde',exported:'Eksporteret til Dinero',paid:'Betalt'})) { %><option value="<%= k %>" <%= inv.status===k?'selected':'' %>><%= v %></option><% } %></select></div>
 <div><label>Dinero fakturanr.</label><input name="dinero_ref" value="<%= inv.dinero_ref || '' %>"></div><button class="btn shrink">Gem</button></form>
-<p><a class="btn sm sec" href="/billing/export.csv?period=<%= inv.period %>">CSV for perioden</a></p>
-<% if (inv.status === 'draft') { %><form method="post" action="/billing/<%= inv.id %>/delete"><%- include('partials/csrf') %><button class="btn sm bad">Slet kladde (frigiver tid/materialer)</button></form><% } %></div><% } %>
+<p><% if (inv.dinero_guid) { %><span class="pill ok">Sendt til Dinero</span> <% } else if (dinero && inv.status === 'draft') { %><button class="btn sm" form="f-dinero">Send til Dinero</button> <% } %><a class="btn sm sec" href="/billing/export.csv?period=<%= inv.period %>">CSV for perioden</a></p>
+<form id="f-dinero" method="post" action="/billing/<%= inv.id %>/dinero"><%- include('partials/csrf') %></form>
+<% if (inv.status === 'draft' && !inv.dinero_guid) { %><form method="post" action="/billing/<%= inv.id %>/delete"><%- include('partials/csrf') %><button class="btn sm bad">Slet kladde (frigiver tid/materialer)</button></form><% } %></div><% } %>
 <%- include('partials/footer') %>

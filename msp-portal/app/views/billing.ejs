@@ -2,12 +2,15 @@
 <h1>Fakturering</h1>
 <div class="grid g2">
 <div class="card"><h2>Lav månedens fakturakladder</h2>
-<p class="small muted">Drift-kunder får den faste månedspris. Time and material-kunder får registreret tid og materialer. Pilotkunder faktureres ikke.</p>
+<p class="small muted">Drift-kunder får den faste månedspris. Registreret tid (med sagens nummer) og materialer kommer med for alle betalende kunder. Licenser og aftaler, der er markeret til fakturering, kommer med forud i den måned, hvor perioden udløber. Pilotkunder faktureres ikke.</p>
 <form method="post" action="/billing/generate" class="row"><%- include('partials/csrf') %><div><label>Periode</label><input type="month" name="period" value="<%= period %>"></div><button class="btn shrink">Generér kladder</button></form></div>
 <div class="card"><h2>Dinero</h2>
-<% if (dinero) { %><p>Dinero API er konfigureret.</p><% } else { %>
-<p class="small">Dinero API er ikke sat op. Eksportér kladderne som CSV og opret fakturaerne i Dinero, eller sæt API-nøgler i <code>.env</code>, når du har adgang til Dineros API.</p><% } %>
-<a class="btn" href="/billing/export.csv?mark=1">Eksportér alle kladder (CSV)</a></div></div>
+<% if (dinero) { %><p class="small">Dinero API er konfigureret. Kladder sendes til Dinero med kunden som kontakt<%= book ? ' og bogføres med det samme' : ' og lægges som kladder i Dinero, hvor du bogfører dem' %>. Kunden oprettes i Dinero, hvis den ikke findes (ud fra CVR, e-mail eller navn).</p>
+<form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><button class="btn" <%= drafts ? '' : 'disabled' %>>Send <%= drafts %> <%= drafts === 1 ? 'kladde' : 'kladder' %> til Dinero</button></form>
+<a class="btn sec" href="/billing/export.csv">CSV</a>
+<% } else { %>
+<p class="small">Dinero API er ikke sat op. Eksportér kladderne som CSV og opret fakturaerne i Dinero, eller udfyld Dinero under <a href="/settings?edit=dinero#integ-dinero">Indstillinger → Integrationer</a>, når du har adgang til Dineros API.</p>
+<a class="btn" href="/billing/export.csv?mark=1">Eksportér alle kladder (CSV)</a><% } %></div></div>
 <% if (unbilled.length) { %><div class="card"><h2>Ikke-faktureret tid og materialer</h2><table>
 <% unbilled.forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a></td><td><%= (u.minutes/60).toFixed(2) %> timer</td><td><%= kr(u.mat) %> materialer</td></tr><% }) %></table></div><% } %>
 <div class="card"><h2>Fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb ekskl. moms</th></tr>
