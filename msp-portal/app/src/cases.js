@@ -1,5 +1,5 @@
 // Sagssystem: incident, change og projekt i én tabel (tickets) + planlagt vedligehold (PME).
-const { db } = require('./db');
+const { db, getSettings } = require('./db');
 
 // --- Skema ---
 {
@@ -59,7 +59,28 @@ const RISKS = { low: 'Lav', medium: 'Mellem', high: 'Høj' };
 const statusPill = (s) => (CLOSED.has(s) ? (['failed', 'rejected'].includes(s) ? 'bad' : s === 'cancelled' ? '' : 'ok') : s === 'awaiting_approval' || s === 'waiting' || s === 'on_hold' ? 'warn' : 'info');
 
 const kindOf = (t) => (KINDS[t?.kind] ? t.kind : 'incident');
-const ref = (t) => `${KINDS[kindOf(t)].prefix}-${t.id}`;
+// Sagsnumre: formatet sættes pr. sagstype under Indstillinger, fx INC{yyyy}{nr} eller INC-{yy}{mm}-{nr:5}.
+// {nr} er sagens nummer, {nr:5} med nuller foran, {yyyy}, {yy} og {mm} er oprettelsesåret og -måneden.
+const defFormat = (k) => `${KINDS[k].prefix}-{nr}`;
+const formatOf = (k) => { const f = getSettings()['caseno_' + k]; return f && /\{nr(:\d)?\}/.test(f) ? f : defFormat(k); };
+function renderRef(fmt, id, created) {
+  const c = String(created || ''), d = c ? new Date(c.includes('T') ? c : c.replace(' ', 'T') + 'Z') : new Date();
+  const dk = new Date((Number.isNaN(d.getTime()) ? new Date() : d).toLocaleString('en-US', { timeZone: process.env.TZ || 'Europe/Copenhagen' }));
+  const yyyy = String(dk.getFullYear()), mm = String(dk.getMonth() + 1).padStart(2, '0');
+  return fmt.replace(/\{yyyy\}/g, yyyy).replace(/\{yy\}/g, yyyy.slice(2)).replace(/\{mm\}/g, mm).replace(/\{nr(?::(\d))?\}/g, (m, w) => String(id).padStart(Number(w) || 0, '0'));
+}
+const ref = (t) => renderRef(formatOf(kindOf(t)), t.id, t.created_at);
+// Find sagen ud fra et sagsnummer i et vilkårligt format (det aktuelle eller det gamle PREFIX-123)
+function parseRef(str) {
+  const s = String(str || '').trim();
+  const reOf = (fmt) => new RegExp('^' + fmt.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{yyyy\}/g, '\\d{4}').replace(/\{yy\}|\{mm\}/g, '\\d{2}').replace(/\{nr(?::\d)?\}/g, '(\\d+)') + '$', 'i');
+  for (const k of Object.keys(KINDS)) for (const f of [formatOf(k), defFormat(k)]) {
+    let m = null; try { m = reOf(f).exec(s); } catch (e) { /* ugyldigt format */ } if (!m) continue;
+    const t = db.prepare('SELECT id, kind, created_at FROM tickets WHERE id=?').get(Number(m[1]));
+    if (t && kindOf(t) === k && (f === defFormat(k) || ref(t).toLowerCase() === s.toLowerCase())) return t.id;
+  }
+  return null;
+}
 const statusLabel = (t) => STATUS[kindOf(t)][t.status] || Object.values(STATUS).find((m) => m[t.status])?.[t.status] || t.status;
 const isClosed = (t) => CLOSED.has(t.status);
 const closedSql = `(${[...CLOSED].map((s) => `'${s}'`).join(',')})`;
@@ -145,5 +166,5 @@ function maintState(m) {
   return now < m.starts_at ? ['info', 'planlagt'] : now > m.ends_at ? ['', 'afsluttet'] : ['warn', 'i gang'];
 }
 
-module.exports = { KINDS, STATUS, FIRST, CLOSED, CHANGE_TYPES, RISKS, kindOf, ref, statusLabel, statusPill, isClosed, closedSql, projectStats,
+module.exports = { parseRef, renderRef, formatOf, defFormat, KINDS, STATUS, FIRST, CLOSED, CHANGE_TYPES, RISKS, kindOf, ref, statusLabel, statusPill, isClosed, closedSql, projectStats,
   toIso, toLocal, covers, activeMaintenance, applyMaintenance, saveMaintenance, deleteMaintenance, endMaintenance, devicesInMaintenance, maintState };

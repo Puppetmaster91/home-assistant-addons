@@ -129,8 +129,9 @@ function findTicket(parsed) {
     const m = /^<t(\d+)\.[a-f0-9]+@/.exec(id);
     if (m) return Number(m[1]);
   }
-  const m = /\[(INC|CHG|PRJ)-(\d+)\]/i.exec(parsed.subject || '');
-  return m ? Number(m[2]) : null;
+  // Sagsnummeret i emnet, fx [INC-12] eller [INC2026012] (formatet fra Indstillinger)
+  for (const m of String(parsed.subject || '').matchAll(/\[([^\]]{2,40})\]/g)) { const id = K().parseRef(m[1]); if (id) return id; }
+  return null;
 }
 
 // Behandler én rå mail. Returnerer hvad der skete (til log og test).

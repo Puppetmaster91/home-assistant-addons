@@ -39,7 +39,7 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
   const cols = Object.keys(row);
   const id = db.prepare(`INSERT INTO tickets(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(row).lastInsertRowid;
   if (body) sysMsg(id, userId, body);
-  audit(userId, `${kind}.created`, customerId, `${K.KINDS[kind].prefix}-${id} ${subject}`);
+  audit(userId, `${kind}.created`, customerId, `${K.ref({ id, kind })} ${subject}`);
   return id;
 }
 
@@ -60,7 +60,7 @@ router.get('/tickets', requireRole('director', 'support'), (req, res) => {
   if (req.query.q) w.push("(t.subject LIKE @q OR c.name LIKE @q OR CAST(t.id AS TEXT)=@qid)");
   const tickets = db.prepare(`SELECT t.*, c.name cname, c.package, u.name aname FROM tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=t.assigned_to
     WHERE ${w.join(' AND ')} ORDER BY CASE WHEN t.status IN ${K.closedSql} THEN 1 ELSE 0 END, CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, COALESCE(t.planned_start, t.due_date, t.created_at)`)
-    .all({ kind, uid: req.user.id, q: `%${req.query.q || ''}%`, qid: String(req.query.q || '').replace(/^\D+-?/, '') })
+    .all({ kind, uid: req.user.id, q: `%${req.query.q || ''}%`, qid: String(K.parseRef(req.query.q) || String(req.query.q || '').replace(/^\D+-?/, '')) })
     .map((t) => ({ ...t, sla: lib.slaState(t), ps: t.kind === 'project' ? K.projectStats(t) : null }));
   const counts = Object.fromEntries(Object.keys(K.KINDS).map((k) => [k, db.prepare(`SELECT COUNT(*) n FROM tickets WHERE kind=? AND status NOT IN ${K.closedSql}`).get(k).n]));
   res.render('tickets', { title: 'Sager', tickets, kind, status, counts, f: { q: req.query.q || '', mine: !!req.query.mine }, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
@@ -90,7 +90,7 @@ router.post('/tickets', requireLogin, A.upload, (req, res) => {
     bg(mail().notifyCustomer(id, `${req.body.body || ''}`.trim() || `Vi har oprettet ${K2.label.toLowerCase()} "${req.body.subject}".`, { intro: `Vi har oprettet en ${K2.label.toLowerCase()} hos jer: ${req.body.subject}` }));
   }
   if (pmeErr) flash(req, 'error', `Sagen er oprettet, men vedligeholdsvinduet blev ikke: ${pmeErr}`);
-  else flash(req, 'ok', `${K.KINDS[kind].label} ${K.KINDS[kind].prefix}-${id} er oprettet.`);
+  else flash(req, 'ok', `${K.KINDS[kind].label} ${K.ref({ id, kind })} er oprettet.`);
   res.redirect(isCust ? `/portal/tickets/${id}` : `/tickets/${id}`);
 });
 
@@ -99,8 +99,8 @@ router.post('/tickets/:id/spawn', requireRole('director', 'support'), (req, res)
   const t = getT(req.params.id); if (!t) return res.status(404).end();
   const kind = K.KINDS[req.body.kind] ? req.body.kind : 'change';
   const id = createTicket({ customerId: t.customer_id, subject: t.subject, body: `Oprettet ud fra ${K.ref(t)}.`, priority: t.priority, userId: req.user.id, source: 'staff', kind, relatedId: t.id });
-  sysMsg(t.id, req.user.id, `${K.KINDS[kind].label} ${K.KINDS[kind].prefix}-${id} er oprettet ud fra denne sag.`, 1);
-  flash(req, 'ok', `${K.KINDS[kind].prefix}-${id} er oprettet. Udfyld detaljerne.`);
+  sysMsg(t.id, req.user.id, `${K.KINDS[kind].label} ${K.ref({ id, kind })} er oprettet ud fra denne sag.`, 1);
+  flash(req, 'ok', `${K.ref({ id, kind })} er oprettet. Udfyld detaljerne.`);
   res.redirect(`/tickets/${id}`);
 });
 

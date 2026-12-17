@@ -1,3 +1,10 @@
+## 0.32.0
+- Checks: grafen under Forløb har nu tal på akserne og viser værdien, status og beskeden, når man holder musen over et punkt.
+- Zoom: træk hen over et område for at zoome ind, brug musehjulet til at zoome ind og ud, eller tryk Zoom ud og Nulstil. Klik på et punkt for at se detaljerne. Nye perioder: 1 time og 6 timer.
+- Flere målinger: vælg mellem værdien (fx svartid), checkets svartid og pakketab. Nøgletal for den viste periode: laveste, gennemsnit, median, 95 %, højeste, antal udfald, advarsler og gennemsnitligt pakketab. De følger med, når man zoomer.
+- Ved mange målinger vises gennemsnit pr. tidsrum med et bånd for laveste og højeste værdi, så grafen er hurtig, også over 30 dage.
+- Sagsnumre: formatet kan sættes pr. sagstype under Indstillinger → Sagsnumre, fx INC{yyyy}{nr} eller CHG-{yy}{mm}-{nr:5}. Gamle numre som INC-123 virker stadig i søgning og i svar på mails.
+
 ## 0.31.0
 - Autoluk: en alarm-incident lukkes automatisk, når alle alarmer er løst, og enheden har været online i 15 minutter (kan ændres). Ikke hvis nogen har taget sagen (ændret status) eller skrevet på den. Åbne alarmsager, der allerede opfylder det, lukkes ved opdateringen.
 - Ny sagstype Problem (PRB): går en enhed ned 3 gange inden for 24 timer (kan ændres), laves en problemsag med udfaldene. Enhedens incidents knyttes til problemet og lukkes ikke automatisk. Nye udfald skrives på problemet.

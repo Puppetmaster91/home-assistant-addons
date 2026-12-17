@@ -79,12 +79,49 @@ router.post('/monitors/:id/delete', STAFF, (req, res) => {
 router.get('/monitors/:id', STAFF, (req, res) => {
   const m = db.prepare('SELECT m.*, c.name cname, d.name dname, p.name pname FROM monitors m JOIN customers c ON c.id=m.customer_id LEFT JOIN devices d ON d.id=m.device_id LEFT JOIN probes p ON p.id=m.probe_id WHERE m.id=?').get(req.params.id);
   if (!m) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Checket findes ikke.' });
-  const hours = [24, 168, 720].includes(Number(req.query.h)) ? Number(req.query.h) : 24;
-  const since = new Date(Date.now() - hours * 3600e3).toISOString();
-  const pts = db.prepare('SELECT ts, state, value, ms FROM monitor_results WHERE monitor_id=? AND ts>=? ORDER BY ts').all(m.id, since);
+  const hours = RANGES.includes(Number(req.query.h)) ? Number(req.query.h) : 24;
   const recent = db.prepare('SELECT * FROM monitor_results WHERE monitor_id=? ORDER BY ts DESC LIMIT 50').all(m.id);
-  const okPct = pts.length ? Math.round((pts.filter((p) => p.state === 'ok').length / pts.length) * 10000) / 100 : null;
-  res.render('monitor', { title: m.name, m: M.parse(m), pts, recent, hours, okPct, M });
+  const data = series(m.id, Date.now() - hours * 3600e3, Date.now());
+  res.render('monitor', { title: m.name, m: M.parse(m), recent, hours, data, M, RANGES });
+});
+
+// Data til grafen: rå målinger, eller samlet i spande, når der er mange. Plus nøgletal for perioden.
+const RANGES = [1, 6, 24, 168, 720];
+const MAXRAW = 1500, BUCKETS = 900;
+const lossOf = (msg) => { const x = /([\d.]+) % tab/.exec(msg || ''); return x ? Number(x[1]) : null; };
+const numv = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+const RANK = { ok: 0, unknown: 1, warn: 2, crit: 3 };
+function series(id, from, to) {
+  const rows = db.prepare('SELECT ts, state, value, ms, msg FROM monitor_results WHERE monitor_id=? AND ts>=? AND ts<=? ORDER BY ts').all(id, new Date(from).toISOString(), new Date(to).toISOString());
+  const pts = rows.map((r) => ({ t: Date.parse(r.ts), s: r.state, v: numv(r.value), raw: r.value, ms: r.ms, loss: lossOf(r.msg), msg: r.msg }));
+  // Nøgletal
+  const vs = pts.map((p) => p.v).filter((v) => v != null).sort((a, b) => a - b);
+  const pct = (q) => (vs.length ? vs[Math.min(vs.length - 1, Math.floor(q * (vs.length - 1) + 0.5))] : null);
+  let downs = 0; for (let i = 0; i < pts.length; i++) if (pts[i].s === 'crit' && (i === 0 || pts[i - 1].s !== 'crit')) downs++;
+  const stats = { n: pts.length, ok: pts.length ? Math.round(pts.filter((p) => p.s === 'ok').length / pts.length * 10000) / 100 : null,
+    warn: pts.filter((p) => p.s === 'warn').length, crit: pts.filter((p) => p.s === 'crit').length, downs,
+    min: vs.length ? vs[0] : null, max: vs.length ? vs[vs.length - 1] : null, avg: vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 100) / 100 : null,
+    median: pct(0.5), p95: pct(0.95), last: pts.length ? pts[pts.length - 1].raw : null,
+    lossAvg: (() => { const l = pts.map((p) => p.loss).filter((x) => x != null); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length * 100) / 100 : null; })() };
+  if (pts.length <= MAXRAW) return { from, to, raw: true, pts, stats };
+  const size = (to - from) / BUCKETS, B = [];
+  for (const p of pts) {
+    const i = Math.min(BUCKETS - 1, Math.floor((p.t - from) / size));
+    const b = B[i] || (B[i] = { t: from + (i + 0.5) * size, t0: from + i * size, t1: from + (i + 1) * size, n: 0, s: 'ok', vs: 0, vn: 0, vmin: null, vmax: null, mss: 0, msn: 0, loss: null });
+    b.n++; if (RANK[p.s] > RANK[b.s]) b.s = p.s;
+    if (p.v != null) { b.vs += p.v; b.vn++; b.vmin = b.vmin == null ? p.v : Math.min(b.vmin, p.v); b.vmax = b.vmax == null ? p.v : Math.max(b.vmax, p.v); }
+    if (p.ms != null) { b.mss += p.ms; b.msn++; }
+    if (p.loss != null) b.loss = Math.max(b.loss ?? 0, p.loss);
+  }
+  const out = B.filter(Boolean).map((b) => ({ t: Math.round(b.t), t0: Math.round(b.t0), t1: Math.round(b.t1), n: b.n, s: b.s, v: b.vn ? Math.round(b.vs / b.vn * 100) / 100 : null, vmin: b.vmin, vmax: b.vmax, ms: b.msn ? Math.round(b.mss / b.msn) : null, loss: b.loss }));
+  return { from, to, raw: false, pts: out, stats };
+}
+router.get('/monitors/:id/data', STAFF, (req, res) => {
+  const m = db.prepare('SELECT id FROM monitors WHERE id=?').get(req.params.id); if (!m) return res.status(404).json({ error: 'not found' });
+  let to = Number(req.query.to) || Date.now(), from = Number(req.query.from) || to - 24 * 3600e3;
+  if (to - from < 60e3) from = to - 60e3;
+  from = Math.max(from, Date.now() - 32 * 864e5);
+  res.json(series(m.id, from, to));
 });
 
 // ---------- Prober ----------

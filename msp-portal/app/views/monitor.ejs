@@ -1,26 +1,156 @@
 <%- include('partials/header', { navOn: '/monitors' }) %>
 <% const s = M.STATE[m.enabled ? m.state : 'paused'] || M.STATE.unknown;
-   const vals = pts.filter(p => p.value !== null && !isNaN(Number(p.value))); const W = 900, Hh = 160;
-   const t0 = Date.now() - hours * 3600e3, x = (ts) => ((Date.parse(ts) - t0) / (hours * 3600e3)) * W;
-   const mx = Math.max(1, ...vals.map(p => Number(p.value))), mn = Math.min(0, ...vals.map(p => Number(p.value))), y = (v) => Hh - ((v - mn) / (mx - mn || 1)) * (Hh - 10) - 5; %>
+   const unit = m.config.unit || (['ping', 'tcp', 'http', 'dns'].includes(m.type) ? 'ms' : '');
+   const st = data.stats, f = (v) => v == null ? '–' : String(v).replace('.', ',') + (unit ? ' ' + unit : '');
+   const RL = { 1: '1 t', 6: '6 t', 24: '24 t', 168: '7 dage', 720: '30 dage' }; %>
 <div class="head"><div><h1><span class="pill <%= s[0] %>"><%= s[1] %></span> <%= m.name %></h1>
 <div class="muted small"><a href="/customers/<%= m.customer_id %>?tab=checks#mon-<%= m.id %>"><%= m.cname %></a> · <%= m.type %> · <%= m.target %><%= m.port ? ':' + m.port : '' %> · <%= m.pname ? 'probe ' + m.pname : 'portalen' %><%= m.dname ? ' · ' + m.dname : '' %></div></div>
-<div style="display:flex;gap:.5rem"><form method="post" action="/monitors/<%= m.id %>/run"><%- include('partials/csrf') %><input type="hidden" name="back" value="detail"><button class="btn">Kør nu</button></form>
-<% [[24, '24 t'], [168, '7 dage'], [720, '30 dage']].forEach(([h, l]) => { %><a class="btn <%= h === hours ? '' : 'sec' %>" href="?h=<%= h %>"><%= l %></a><% }) %></div></div>
-<div class="grid g4"><div class="card stat"><div class="n"><%= okPct == null ? '–' : String(okPct).replace('.', ',') + ' %' %></div><div class="l">ok i perioden</div></div>
+<div style="display:flex;gap:.5rem;flex-wrap:wrap"><form method="post" action="/monitors/<%= m.id %>/run"><%- include('partials/csrf') %><input type="hidden" name="back" value="detail"><button class="btn">Kør nu</button></form>
+<% RANGES.forEach(h => { %><a class="btn <%= h === hours ? '' : 'sec' %>" href="?h=<%= h %>"><%= RL[h] %></a><% }) %></div></div>
+
+<div class="grid g4" id="mstats">
+<div class="card stat"><div class="n" data-k="ok"><%= st.ok == null ? '–' : String(st.ok).replace('.', ',') + ' %' %></div><div class="l">ok i perioden</div></div>
 <div class="card stat"><div class="n"><%= m.last_value ?? '–' %><%= m.config.unit ? ' ' + m.config.unit : '' %></div><div class="l">seneste værdi</div></div>
-<div class="card stat"><div class="n"><%= pts.length %></div><div class="l">målinger</div></div>
+<div class="card stat"><div class="n" data-k="n"><%= st.n %></div><div class="l">målinger</div></div>
 <div class="card stat"><div class="n"><%= m.config.warn ?? '–' %> / <%= m.config.crit ?? '–' %></div><div class="l">advarsel / kritisk (<%= m.config.cmp === '<' ? 'under' : 'over' %>)</div></div></div>
-<div class="card"><h2>Forløb</h2>
-<svg viewBox="0 0 <%= W %> <%= Hh + 14 %>" style="width:100%;height:auto" role="img" aria-label="Værdier over tid">
-<% pts.forEach(p => { if (p.state !== 'ok') { %><% const bw = Math.max(2, Math.min(8, W / Math.max(pts.length, 1))); %><rect x="<%= Math.min(W - bw, x(p.ts)).toFixed(1) %>" y="0" width="<%= bw.toFixed(1) %>" height="<%= Hh %>" fill="<%= p.state === 'crit' ? '#fecaca' : p.state === 'warn' ? '#fde68a' : '#e5e7eb' %>"/><% } }) %>
-<% if (vals.length > 1) { %><polyline fill="none" stroke="#2563eb" stroke-width="1.5" points="<%= vals.map(p => x(p.ts).toFixed(1) + ',' + y(Number(p.value)).toFixed(1)).join(' ') %>"/><% } %>
-<% if (m.config.warn != null && !isNaN(m.config.warn) && Number(m.config.warn) <= mx && Number(m.config.warn) >= mn) { %><line x1="0" x2="<%= W %>" y1="<%= y(Number(m.config.warn)) %>" y2="<%= y(Number(m.config.warn)) %>" stroke="#d97706" stroke-dasharray="4 4"/><% } %>
-<% if (m.config.crit != null && !isNaN(m.config.crit) && Number(m.config.crit) <= mx && Number(m.config.crit) >= mn) { %><line x1="0" x2="<%= W %>" y1="<%= y(Number(m.config.crit)) %>" y2="<%= y(Number(m.config.crit)) %>" stroke="#dc2626" stroke-dasharray="4 4"/><% } %>
-<text x="0" y="<%= Hh + 12 %>" font-size="10" fill="#6b7280"><%= hours === 24 ? '24 timer siden' : hours / 24 + ' dage siden' %></text><text x="<%= W %>" y="<%= Hh + 12 %>" font-size="10" fill="#6b7280" text-anchor="end">nu</text>
-<text x="2" y="12" font-size="10" fill="#6b7280"><%= vals.length ? mx : '' %></text></svg>
-<p class="small muted">Blå linje: værdien (fx svartid i ms). Rød baggrund: kritisk. Gul: advarsel. Stiplede linjer: grænserne.</p></div>
+
+<div class="card"><div class="tbar" style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap"><h2 style="margin:0">Forløb</h2>
+<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap"><label for="mmetric" class="small" style="margin:0">Vis</label><select id="mmetric" style="width:auto">
+<option value="v"><%= unit === 'ms' ? 'Svartid' : (m.config.label || 'Værdi') %><%= unit ? ' (' + unit + ')' : '' %></option>
+<% if (m.type !== 'ping' && data.pts.some(p => p.ms != null)) { %><option value="ms">Checkets svartid (ms)</option><% } %>
+<% if (data.pts.some(p => p.loss != null) || m.type === 'ping') { %><option value="loss">Pakketab (%)</option><% } %></select>
+<span class="small muted" id="mrange"></span><button type="button" class="btn sm sec" id="mzoomout">Zoom ud</button><button type="button" class="btn sm sec" id="mreset" hidden>Nulstil</button></div></div>
+<div id="mchart" style="position:relative;user-select:none;margin-top:.5rem"><svg id="msvg" style="width:100%;height:260px;display:block;cursor:crosshair" role="img" aria-label="Værdier over tid"></svg>
+<div id="mtip" hidden style="position:absolute;pointer-events:none;background:#111827;color:#fff;font-size:.78rem;padding:.35rem .5rem;border-radius:6px;white-space:nowrap;z-index:5"></div></div>
+<p class="small muted">Hold musen over grafen for at se værdien. Træk hen over et område for at zoome ind, brug musehjulet for at zoome ind og ud, og klik på et punkt for at se detaljerne. Rød baggrund: kritisk. Gul: advarsel. Stiplede linjer: grænserne.<%= data.raw ? '' : ' Ved mange målinger vises gennemsnit pr. tidsrum, og det lyse bånd viser laveste og højeste værdi.' %></p>
+<div class="grid g4 small" id="mkeys" style="margin-top:.5rem">
+<div><span class="muted">Laveste</span><br><strong data-k="min"><%= f(st.min) %></strong></div><div><span class="muted">Gennemsnit</span><br><strong data-k="avg"><%= f(st.avg) %></strong></div>
+<div><span class="muted">Median</span><br><strong data-k="median"><%= f(st.median) %></strong></div><div><span class="muted">95 % under</span><br><strong data-k="p95"><%= f(st.p95) %></strong></div>
+<div><span class="muted">Højeste</span><br><strong data-k="max"><%= f(st.max) %></strong></div><div><span class="muted">Udfald (kritisk)</span><br><strong data-k="downs"><%= st.downs %></strong></div>
+<div><span class="muted">Advarsler / kritiske målinger</span><br><strong data-k="wc"><%= st.warn %> / <%= st.crit %></strong></div><div><span class="muted">Gns. pakketab</span><br><strong data-k="lossAvg"><%= st.lossAvg == null ? '–' : String(st.lossAvg).replace('.', ',') + ' %' %></strong></div></div>
+<div id="mpick" class="card" hidden style="margin:.75rem 0 0;background:#f8fafc"></div></div>
+
 <div class="card"><h2>Seneste målinger</h2><table class="small"><tr><th>Tid</th><th>Status</th><th>Værdi</th><th>Besked</th></tr>
 <% recent.forEach(r => { const rs = M.STATE[r.state] || M.STATE.unknown; %><tr><td class="nowrap"><%= fmtDate(r.ts) %></td><td><span class="pill <%= rs[0] %>"><%= rs[1] %></span></td><td><%= r.value ?? '' %></td><td><%= r.msg %></td></tr><% }) %>
 <% if (!recent.length) { %><tr><td colspan="4" class="muted">Ingen målinger endnu.</td></tr><% } %></table></div>
+<div hidden id="ml"><span data-l="ok"><%= M.STATE.ok[1] %></span><span data-l="warn"><%= M.STATE.warn[1] %></span><span data-l="crit"><%= M.STATE.crit[1] %></span><span data-l="unknown"><%= M.STATE.unknown[1] %></span>
+<span data-l="avg">gennemsnit</span><span data-l="range">laveste–højeste</span><span data-l="n">målinger</span><span data-l="loss">tab</span><span data-l="ms">check</span><span data-l="nodata">Ingen målinger i perioden.</span><span data-l="worst">værste status</span><span data-l="zoomin">Zoom ind på tidsrummet</span></div>
+<script type="application/json" id="mdata"><%- JSON.stringify({ id: m.id, unit, data, warn: m.config.warn ?? null, crit: m.config.crit ?? null, hours }).replace(/</g, '\\u003c') %></script>
+<script>
+(() => {
+  const cfg = JSON.parse(document.getElementById('mdata').textContent);
+  const L = Object.fromEntries([...document.querySelectorAll('#ml [data-l]')].map(e => [e.dataset.l, e.textContent]));
+  const svg = document.getElementById('msvg'), tip = document.getElementById('mtip'), sel = document.getElementById('mmetric'), pick = document.getElementById('mpick');
+  const NS = 'http://www.w3.org/2000/svg', H = 260, PAD = { l: 56, r: 12, t: 10, b: 26 };
+  const home = { from: cfg.data.from, to: cfg.data.to };
+  let data = cfg.data, metric = 'v', hoverI = -1, drag = null, picked = null;
+  const lang = document.documentElement.lang || 'da';
+  const nf = (v) => v == null ? '–' : Number(v).toLocaleString(lang === 'en' ? 'en-GB' : 'da-DK', { maximumFractionDigits: 2 });
+  const unitOf = () => metric === 'loss' ? ' %' : metric === 'ms' ? ' ms' : (cfg.unit ? ' ' + cfg.unit : '');
+  const fmtT = (t, span) => new Date(t).toLocaleString(lang === 'en' ? 'en-GB' : 'da-DK', span > 2 * 864e5 ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : span > 864e5 * 0.9 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit', second: span < 3600e3 ? '2-digit' : undefined });
+  const val = (p) => p[metric] ?? null;
+  const el = (n, a = {}, txt) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+  function niceTicks(lo, hi, n = 5) {
+    if (lo === hi) { hi = lo + 1; lo = Math.min(0, lo); }
+    const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), step = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= step0) || step0;
+    const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+    for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6);
+    return out;
+  }
+  let sx, sy, W;
+  function draw() {
+    svg.innerHTML = ''; W = svg.clientWidth || 900; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const { from, to, pts } = data, span = to - from, iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+    sx = (t) => PAD.l + ((t - from) / span) * iw;
+    const vs = pts.flatMap(p => metric === 'v' && !data.raw ? [p.vmin, p.vmax, p.v] : [val(p)]).filter(v => v != null);
+    const extra = metric === 'v' ? [cfg.warn, cfg.crit].map(Number).filter(v => !isNaN(v) && v != null) : [];
+    let lo = Math.min(0, ...vs), hi = Math.max(...(vs.length ? vs : [1]), ...(vs.length ? extra.filter(v => v <= Math.max(...vs) * 1.5) : []));
+    if (metric === 'loss') { lo = 0; hi = Math.max(hi, 10); }
+    const ticks = niceTicks(lo, hi); lo = ticks[0]; hi = ticks[ticks.length - 1];
+    sy = (v) => PAD.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
+    // status-baggrund
+    const bw = (p) => data.raw ? Math.max(3, iw / Math.max(pts.length, 1)) : Math.max(1, sx(p.t1) - sx(p.t0));
+    for (const p of pts) if (p.s !== 'ok') el('rect', { x: Math.max(PAD.l, sx(data.raw ? p.t : p.t0) - (data.raw ? bw(p) / 2 : 0)), y: PAD.t, width: bw(p), height: ih, fill: p.s === 'crit' ? '#fecaca' : p.s === 'warn' ? '#fde68a' : '#e5e7eb' });
+    // akser
+    for (const v of ticks) { el('line', { x1: PAD.l, x2: W - PAD.r, y1: sy(v), y2: sy(v), stroke: '#eef0f4' }); el('text', { x: PAD.l - 6, y: sy(v) + 3, 'font-size': 10, fill: '#6b7280', 'text-anchor': 'end' }, nf(v)); }
+    const nx = Math.max(2, Math.floor(iw / 110));
+    for (let i = 0; i <= nx; i++) { const t = from + (span * i) / nx; el('line', { x1: sx(t), x2: sx(t), y1: PAD.t + ih, y2: PAD.t + ih + 4, stroke: '#9ca3af' }); el('text', { x: sx(t), y: H - 8, 'font-size': 10, fill: '#6b7280', 'text-anchor': i === 0 ? 'start' : i === nx ? 'end' : 'middle' }, fmtT(t, span)); }
+    el('line', { x1: PAD.l, x2: PAD.l, y1: PAD.t, y2: PAD.t + ih, stroke: '#d1d5db' }); el('line', { x1: PAD.l, x2: W - PAD.r, y1: PAD.t + ih, y2: PAD.t + ih, stroke: '#d1d5db' });
+    if (metric === 'v') for (const [g, c] of [[cfg.warn, '#d97706'], [cfg.crit, '#dc2626']]) { const n = Number(g); if (g != null && g !== '' && !isNaN(n) && n >= lo && n <= hi) el('line', { x1: PAD.l, x2: W - PAD.r, y1: sy(n), y2: sy(n), stroke: c, 'stroke-dasharray': '4 4' }); }
+    // min/max-bånd ved samlede data
+    if (metric === 'v' && !data.raw) { const b = pts.filter(p => p.vmin != null); if (b.length > 1) el('path', { d: 'M' + b.map(p => `${sx(p.t).toFixed(1)},${sy(p.vmax).toFixed(1)}`).join('L') + 'L' + b.slice().reverse().map(p => `${sx(p.t).toFixed(1)},${sy(p.vmin).toFixed(1)}`).join('L') + 'Z', fill: '#bfdbfe', opacity: .6 }); }
+    // linjen (brudt, hvor der ikke er en værdi)
+    let d = '', pen = false;
+    for (const p of pts) { const v = val(p); if (v == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + sx(p.t).toFixed(1) + ',' + sy(v).toFixed(1); pen = true; }
+    if (d) el('path', { d, fill: 'none', stroke: '#2563eb', 'stroke-width': 1.6 });
+    if (data.raw && pts.length <= 300) for (const p of pts) { const v = val(p); if (v != null) el('circle', { cx: sx(p.t), cy: sy(v), r: 2.2, fill: p.s === 'ok' ? '#2563eb' : p.s === 'warn' ? '#d97706' : '#dc2626' }); }
+    if (!pts.length) el('text', { x: PAD.l + iw / 2, y: PAD.t + ih / 2, 'text-anchor': 'middle', 'font-size': 13, fill: '#6b7280' }, L.nodata);
+    if (picked) { const x = sx(picked.t); if (x >= PAD.l && x <= W - PAD.r) el('line', { x1: x, x2: x, y1: PAD.t, y2: PAD.t + ih, stroke: '#111827', 'stroke-width': 1 }); }
+    if (hoverI >= 0 && pts[hoverI]) { const p = pts[hoverI], v = val(p); el('line', { x1: sx(p.t), x2: sx(p.t), y1: PAD.t, y2: PAD.t + ih, stroke: '#6b7280', 'stroke-dasharray': '2 3' }); if (v != null) el('circle', { cx: sx(p.t), cy: sy(v), r: 4, fill: '#fff', stroke: '#2563eb', 'stroke-width': 2 }); }
+    if (drag && drag.x1 != null) { const a = Math.min(drag.x0, drag.x1), b = Math.max(drag.x0, drag.x1); el('rect', { x: a, y: PAD.t, width: b - a, height: ih, fill: '#2563eb', opacity: .12 }); }
+    document.getElementById('mrange').textContent = fmtT(from, span) + ' – ' + fmtT(to, span);
+    document.getElementById('mreset').hidden = from === home.from && to === home.to;
+  }
+  const tAt = (x) => data.from + ((x - PAD.l) / (W - PAD.l - PAD.r)) * (data.to - data.from);
+  const svgX = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * (W / r.width); };
+  function nearest(x) { const t = tAt(x); let bi = -1, bd = Infinity; data.pts.forEach((p, i) => { const d = Math.abs(p.t - t); if (d < bd) { bd = d; bi = i; } }); return bi; }
+  function describe(p, long) {
+    const span = data.to - data.from, st = L[p.s] || p.s, u = unitOf();
+    const lines = [`<strong>${fmtT(p.t, Math.min(span, 864e5))}</strong> · ${st}${data.raw ? '' : ' (' + L.worst + ')'}`];
+    if (data.raw) {
+      if (p.raw != null && p.raw !== '') lines.push(esc(p.v != null ? nf(p.v) + (cfg.unit ? ' ' + cfg.unit : '') : String(p.raw)));
+      if (p.loss != null) lines.push(`${L.loss}: ${nf(p.loss)} %`);
+      if (long && p.ms != null) lines.push(`${L.ms}: ${nf(p.ms)} ms`);
+      if (p.msg && (p.v == null || (long && p.loss == null))) lines.push(esc(p.msg));
+    } else {
+      lines.push(`${L.avg}: ${nf(val(p))}${unitOf()}`); if (metric === 'v' && p.vmin != null) lines.push(`${L.range}: ${nf(p.vmin)}–${nf(p.vmax)}${unitOf()}`);
+      if (p.loss != null && metric !== 'loss') lines.push(`${L.loss}: ${nf(p.loss)} %`); lines.push(`${p.n} ${L.n}`);
+    }
+    return lines.join('<br>');
+  }
+  const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let loading = 0;
+  async function load(from, to) {
+    const my = ++loading; from = Math.round(from); to = Math.round(Math.min(to, Date.now()));
+    const r = await fetch(`/monitors/${cfg.id}/data?from=${from}&to=${to}`, { credentials: 'same-origin' }); if (!r.ok || my !== loading) return;
+    data = await r.json(); hoverI = -1; draw(); stats(data.stats);
+  }
+  function stats(s) {
+    const set = (k, v) => document.querySelectorAll(`[data-k="${k}"]`).forEach(e => e.textContent = v);
+    const fu = (v) => v == null ? '–' : nf(v) + (cfg.unit ? ' ' + cfg.unit : '');
+    set('ok', s.ok == null ? '–' : nf(s.ok) + ' %'); set('n', s.n); ['min', 'avg', 'median', 'p95', 'max'].forEach(k => set(k, fu(s[k]))); set('downs', s.downs); set('wc', `${s.warn} / ${s.crit}`); set('lossAvg', s.lossAvg == null ? '–' : nf(s.lossAvg) + ' %');
+  }
+  svg.addEventListener('mousemove', (e) => {
+    const x = svgX(e);
+    if (drag) { drag.x1 = Math.max(PAD.l, Math.min(W - PAD.r, x)); }
+    hoverI = nearest(x); draw();
+    const p = data.pts[hoverI]; if (!p) { tip.hidden = true; return; }
+    tip.innerHTML = describe(p, false); tip.hidden = false;
+    const r = svg.getBoundingClientRect(), px = (sx(p.t) / W) * r.width; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(0, px + 12)) + 'px'; tip.style.top = '8px';
+  });
+  svg.addEventListener('mouseleave', () => { hoverI = -1; tip.hidden = true; if (!drag) draw(); });
+  svg.addEventListener('mousedown', (e) => { drag = { x0: svgX(e), x1: null }; });
+  window.addEventListener('mouseup', (e) => {
+    if (!drag) return; const d = drag; drag = null;
+    if (d.x1 != null && Math.abs(d.x1 - d.x0) > 6) { const a = tAt(Math.min(d.x0, d.x1)), b = tAt(Math.max(d.x0, d.x1)); load(a, b); return; }
+    // klik: vis detaljer for punktet
+    const i = nearest(d.x0), p = data.pts[i]; if (!p) return draw();
+    picked = p; pick.hidden = false;
+    pick.innerHTML = describe(p, true) + (data.raw ? '' : `<br><button type="button" class="btn sm sec" id="mzoomp" style="margin-top:.4rem">${L.zoomin}</button>`);
+    const z = document.getElementById('mzoomp'); if (z) z.onclick = () => { const w = Math.max(p.t1 - p.t0, 10 * 60e3); load(p.t - w * 3, p.t + w * 3); };
+    draw();
+  });
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault(); const t = tAt(svgX(e)), k = e.deltaY > 0 ? 1.6 : 1 / 1.6, span = data.to - data.from;
+    let ns = Math.max(5 * 60e3, Math.min(32 * 864e5, span * k)); const f = (t - data.from) / span; let a = t - ns * f, b = a + ns;
+    if (b > Date.now()) { b = Date.now(); a = b - ns; }
+    clearTimeout(svg._wt); data = { ...data, from: a, to: b }; draw(); svg._wt = setTimeout(() => load(a, b), 250);
+  }, { passive: false });
+  document.getElementById('mzoomout').onclick = () => { const span = data.to - data.from, mid = (data.from + data.to) / 2; let b = Math.min(Date.now(), mid + span), a = b - span * 2; load(Math.max(a, Date.now() - 31 * 864e5), b); };
+  document.getElementById('mreset').onclick = () => { picked = null; pick.hidden = true; load(home.from, home.to); };
+  sel.onchange = () => { metric = sel.value; draw(); };
+  window.addEventListener('resize', draw);
+  draw();
+})();
+</script>
 <%- include('partials/footer') %>

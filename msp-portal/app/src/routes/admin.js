@@ -555,6 +555,18 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
 });
 // ---------- Backup og sikkerhed ----------
 const BK = require('../backup');
+router.post('/settings/caseno', requirePerm('settings'), (req, res) => {
+  const K = require('../cases'), bad = [];
+  for (const k of Object.keys(K.KINDS)) {
+    const v = String(req.body['caseno_' + k] || '').trim();
+    if (!v) { setSetting('caseno_' + k, ''); continue; }
+    if (v.length > 40 || !/\{nr(:\d)?\}/.test(v) || /[\[\]<>"\\]/.test(v) || (v.match(/\{nr(:\d)?\}/g) || []).length > 1) { bad.push(K.KINDS[k].plural); continue; }
+    setSetting('caseno_' + k, v);
+  }
+  audit(req.user.id, 'settings.caseno', null, null, req.ip);
+  flash(req, bad.length ? 'error' : 'ok', bad.length ? `Formatet for ${bad.join(', ')} er ikke gemt. Det skal indeholde {nr} én gang og må ikke have [ ] < > eller anførselstegn.` : 'Sagsnumrene er gemt.');
+  res.redirect('/settings#caseno');
+});
 router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
   const b = req.body, n = (v, d, lo, hi) => String(Math.min(hi, Math.max(lo, Math.round(Number(v)) || d)));
   setSetting('autoclose_enabled', b.autoclose_enabled ? '1' : '0');

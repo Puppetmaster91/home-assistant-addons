@@ -58,6 +58,13 @@
 <label><input type="checkbox" name="report_mail_enabled" value="1" style="width:auto" <%= settings.report_mail_enabled === '1' ? 'checked' : '' %>> Send månedsrapporter automatisk</label>
 <% let rl = null; try { rl = JSON.parse(settings.report_last || 'null'); } catch (e) {} %><% if (rl) { %><p class="small">Seneste udsendelse <%= fmtDate(rl.at) %> (<%= rl.month %>): <%= rl.sent %> sendt<%= rl.failed ? ', ' + rl.failed + ' fejlede' : '' %>.</p><% } %>
 <p><button class="btn">Gem</button></p></form>
+<form class="card" id="caseno" method="post" action="/settings/caseno"><%- include('partials/csrf') %><h2>Sagsnumre</h2>
+<p class="small muted">Vælg, hvordan sagsnumrene ser ud. {nr} er sagens nummer, {nr:5} giver nuller foran (00123), {yyyy} og {yy} er året, og {mm} er måneden, sagen blev oprettet. Nummeret skal være med. Gamle numre som INC-123 virker stadig i søgning og i mails.</p>
+<% for (const [k, v] of Object.entries(CASES.KINDS)) { %><div class="row" style="align-items:end"><div><label for="cn-<%= k %>"><%= v.plural %></label><input id="cn-<%= k %>" name="caseno_<%= k %>" value="<%= settings['caseno_' + k] || '' %>" placeholder="<%= CASES.defFormat(k) %>" maxlength="40" data-cn></div>
+<div class="small muted shrink" style="min-width:9rem;padding-bottom:.6rem">Eksempel: <strong translate="no" data-cnx="<%= k %>"><%= CASES.renderRef(CASES.formatOf(k), 123, null) %></strong></div></div><% } %>
+<p><button class="btn">Gem</button></p>
+<script>document.querySelectorAll('[data-cn]').forEach(i => i.addEventListener('input', () => { const f = i.value || i.placeholder, d = new Date(), y = String(d.getFullYear());
+  i.closest('.row').querySelector('[data-cnx]').textContent = /\{nr(:\d)?\}/.test(f) ? f.replace(/\{yyyy\}/g, y).replace(/\{yy\}/g, y.slice(2)).replace(/\{mm\}/g, String(d.getMonth() + 1).padStart(2, '0')).replace(/\{nr(?::(\d))?\}/g, (m, w) => '123'.padStart(Number(w) || 0, '0')) : '–'; }));</script></form>
 <form class="card" id="alarmcases" method="post" action="/settings/alarmcases"><%- include('partials/csrf') %><h2>Alarmsager</h2>
 <p class="small muted">En alarm laver en incident. Er enheden online igen, lukkes sagen automatisk efter ventetiden, medmindre nogen har taget sagen eller skrevet på den. Går en enhed ned flere gange inden for perioden, laves en problemsag til at finde årsagen, og enhedens incidents knyttes til den i stedet for at blive lukket.</p>
 <label><input type="checkbox" name="autoclose_enabled" value="1" style="width:auto" <%= settings.autoclose_enabled !== '0' ? 'checked' : '' %>> Luk alarmsager automatisk</label>
