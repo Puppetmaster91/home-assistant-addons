@@ -1,3 +1,9 @@
+## 0.27.0
+- TP-Link Omada: integrationen virker nu via Omada Open API (Omada Cloud eller egen controller 5.9+, Client ID og secret eller API-nøgle på 6.4+). Test forbindelsen viser de sites, klienten kan se.
+- Vælg Omada-sitet på kunden under Rediger (og evt. kundens eget Omada ID ved MSP). Enhederne hentes med navn, model, IP, MAC, firmware, opdatering og serienummer.
+- Status, oppetid, alarmer og incidents virker som for UniFi, også med planlagt vedligehold (PME).
+- Rettet: demo-enheder hos Omada-kunder fik leverandøren Ubiquiti.
+
 ## 0.26.0
 - Løneksport under Lønudbetaling: godkendte udbetalinger af overarbejde og feriefridage og godkendt fravær i måneden (i arbejdsdage, fx ferie og sygdom) hentes som CSV til lønsystemet.
 - Lønarterne sættes selv, så de passer til jeres lønsystem (Danløn, Dataløn, Salary, Proløn, Visma Løn …). Typer uden lønart kommer ikke med. To formater: med overskrifter eller kun tal.

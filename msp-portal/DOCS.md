@@ -48,3 +48,11 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte 
 4. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme eller lægges som kladder i Dinero.
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Uden API-adgang kan kladderne eksporteres som CSV.
+
+## TP-Link Omada
+
+1. Opret en Open API-klient i Omada-controlleren under Settings → Platform Integration → Open API (Client mode, med adgang til de sites, portalen skal se). Det virker med Omada Cloud og egen controller, version 5.9 eller nyere. På controller 6.4 eller nyere kan du bruge en API-nøgle i stedet.
+2. Udfyld Omada under Indstillinger → Integrationer med interface-adresse, Omada ID, Client ID og secret, og tryk Test forbindelsen. Testen viser de sites, klienten kan se.
+3. Sæt kunden til TP-Link Omada under Rediger og vælg sitet. Ligger kunden under et MSP-kontor med sit eget Omada ID, skrives det i feltet ved siden af.
+
+Enhederne hentes ved hver synkronisering (samme interval som UniFi) med navn, model, IP, MAC, firmware og serienummer. Går en enhed offline, laves der en alarm og en incident som for UniFi, og planlagt vedligehold (PME) tæller ikke i oppetiden.

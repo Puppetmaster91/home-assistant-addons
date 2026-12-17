@@ -142,8 +142,8 @@ async function sync() {
       }
     }
   }
-  // Mock (og Omada indtil den integration er bygget): simuler tilfældige udfald
-  const mockDevices = db.prepare(`SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.source='mock'`).all();
+  // Demo-enheder: simuler tilfældige udfald (ikke for Omada-kunder, der er koblet til et rigtigt site)
+  const mockDevices = db.prepare(`SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.source='mock' AND NOT (c.vendor='omada' AND c.omada_site_id IS NOT NULL AND c.omada_site_id<>'')`).all();
   for (const d of mockDevices) {
     let status = d.status;
     if (status === 'online' && Math.random() < 0.003) status = 'offline';
@@ -357,4 +357,4 @@ async function protectSnapshot(c, camId, hq) {
 
 try { seedDemoProtect(); } catch (e) { console.error('Demo-Protect:', e.message); }
 
-module.exports = { refreshSites, isRefreshing, lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+module.exports = { recordState, refreshSites, isRefreshing, lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };

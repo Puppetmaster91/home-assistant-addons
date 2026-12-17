@@ -9,6 +9,7 @@ const lib = require('./lib');
 require('./status');
 require('./monitors');
 require('./kb');
+require('./omada');
 const unifi = require('./unifi');
 const U = require('./users');
 const shop = require('./shop');
@@ -153,6 +154,7 @@ async function tick() {
   if (Date.now() - lastSync < every) return;
   lastSync = Date.now();
   try { await unifi.sync(); } catch (e) { console.error('Sync-fejl:', e.message); }
+  try { await require('./omada').sync(); } catch (e) { console.error('Omada-fejl:', e.message); }
 }
 setInterval(tick, 60e3);
 // Overvågningens checks kører med deres eget interval (ned til 30 sekunder)

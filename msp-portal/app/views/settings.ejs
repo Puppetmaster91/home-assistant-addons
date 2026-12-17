@@ -22,7 +22,7 @@
 <p><button class="btn">Gem</button></p></form>
 <div>
 <div class="card integ"><h2>Integrationer</h2>
-<% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_client_id') ? ['warn','gemt, ikke bygget'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'],
+<% const st = { unifi: C.cfg('unifi_api_key') ? ['ok','forbundet'] : ['warn','demo-data'], ai: C.cfg('ai_enabled') === '0' ? ['','slået fra'] : C.cfg('anthropic_api_key') ? ['ok','aktiv'] : ['warn','demo-svar'], dinero: C.cfg('dinero_client_id') && C.cfg('dinero_client_secret') && C.cfg('dinero_api_key') && C.cfg('dinero_org_id') ? ['ok','API'] : ['','CSV-eksport'], omada: C.cfg('omada_url') && C.cfg('omada_id') && (C.cfg('omada_api_key') || (C.cfg('omada_client_id') && C.cfg('omada_client_secret'))) ? ['ok','sat op'] : ['','ikke sat op'], hook: C.cfg('alert_webhook_url') ? ['ok','sat op'] : ['','ikke sat op'],
   zabbix: C.cfg('zabbix_enabled') !== '1' ? ['','slået fra'] : locals.extState?.zabbix?.ok === false ? ['bad','fejl'] : ['ok','aktiv'], orion: C.cfg('orion_enabled') !== '1' ? ['','slået fra'] : locals.extState?.orion?.ok === false ? ['bad','fejl'] : ['ok','aktiv'],
   mail: C.cfg('mail_enabled') !== '1' ? ['','slået fra'] : !C.cfg('smtp_host') ? ['warn','mangler SMTP'] : C.cfg('imap_host') ? ['ok','sender og modtager'] : ['ok','sender'] }; %>
 <% for (const [k, g] of Object.entries(C.INTEG)) { %>
@@ -40,7 +40,7 @@
 <% } %>
 <p class="row"><button class="btn shrink">Gem</button>
 <% if (['zabbix','orion'].includes(k) && locals.extState?.[k]) { const x = extState[k]; %><p class="small">Seneste hentning <%= fmtDate(x.at) %>: <%= x.ok ? x.active + ' aktive, ' + x.mapped + ' på kunder' + (x.unmapped.length ? ', ' + x.unmapped.length + ' uden kunde (' + x.unmapped.slice(0, 8).join(', ') + ')' : '') : 'fejl: ' + x.error %></p><% } %>
-<% if (['unifi','hook','ai','mail','zabbix','orion','dinero'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
+<% if (['unifi','hook','ai','mail','zabbix','orion','dinero','omada'].includes(k)) { %><button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test">Test forbindelsen</button><% } %>
 <% if (k === 'mail') { %><button class="btn sec shrink" formaction="/settings/mail/poll">Hent svar nu</button><% } %>
 <% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %></p>
 </form></details>

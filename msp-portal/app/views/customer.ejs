@@ -60,7 +60,7 @@
 <%- include('partials/devfields', { d: null, px: 'nd' }) %><p><button class="btn">Tilføj</button> <button type="button" class="btn sec" data-open="new-dev">Annullér</button></p></form>
 <datalist id="dev-vendors"><% ['Ubiquiti','TP-Link','Cisco','HPE Aruba','Fortinet','Juniper','MikroTik','Netgear','Synology','QNAP','Dell','HP','Lenovo','APC','Eaton','Axis','Hikvision','Brother','Canon','Yealink','Snom'].forEach(v => { %><option value="<%= v %>"><% }) %></datalist><% } %>
 <div class="card">
-<% if (c.vendor === 'omada') { %><p class="small muted">Omada-integration er ikke bygget endnu. Enhederne her er demo/manuelle.</p><% } %>
+<% if (c.vendor === 'omada' && !c.omada_site_id) { %><p class="small muted">Kunden er ikke koblet til et Omada-site endnu. Vælg det under Rediger, når Omada er sat op under Indstillinger → Integrationer.</p><% } %>
 <% const pmeOk = can('director','support'); %>
 <form id="pmepick-net" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="devices"></form>
 <table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Serienummer</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th><% if (pmeOk) { %><th></th><% } %></tr>

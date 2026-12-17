@@ -42,6 +42,12 @@
     <% hosts.forEach(h => { %><option value="<%= h.id %>" <%= c.unifi_host_id===h.id?'selected':'' %>><%= h.name %></option><% }) %>
     <% if (c.unifi_host_id && !hosts.find(h => h.id === c.unifi_host_id)) { %><option value="<%= c.unifi_host_id %>" selected><%= c.unifi_host_id %></option><% } %></select></div>
 </div>
+<div class="row" id="omada-row">
+  <div><label>Omada-site</label><% if (locals.omadaSites && omadaSites.length) { %><select name="omada_site_id"><option value="">– ingen –</option><% omadaSites.forEach(s => { %><option value="<%= s.id %>" <%= c.omada_site_id === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+    <% if (c.omada_site_id && !omadaSites.find(s => s.id === c.omada_site_id)) { %><option value="<%= c.omada_site_id %>" selected><%= c.omada_site_id %></option><% } %></select>
+    <% } else { %><input name="omada_site_id" value="<%= c.omada_site_id || '' %>" placeholder="Site ID"><div class="small muted"><%= locals.omadaErr ? 'Kunne ikke hente sites: ' + omadaErr : (locals.omadaOn ? 'Ingen sites fundet.' : 'Sæt Omada op under Indstillinger → Integrationer, så kan sitet vælges her.') %></div><% } %></div>
+  <div><label>Eget Omada ID (valgfri, fx kunde under MSP)</label><input name="omada_cid" value="<%= c.omada_cid || '' %>"></div>
+</div>
 <div class="row">
   <div><label>UniFi API-nøgle</label><select name="ukey_mode" onchange="fab.hidden=this.value!=='fabric'"><option value="global" <%= c.ukey_mode !== 'fabric' ? 'selected' : '' %>>Fælles nøgle (fra Indstillinger)</option><option value="fabric" <%= c.ukey_mode === 'fabric' ? 'selected' : '' %>>Egen nøgle (sitet ligger i en fabric)</option></select></div>
 </div>

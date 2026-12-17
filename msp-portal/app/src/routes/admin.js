@@ -87,15 +87,22 @@ router.post('/customers/:id/group', requireRole('director', 'sales'), (req, res)
 
 router.get('/customers/new', requireRole('director', 'sales'), async (req, res) => {
   const hosts = await unifi.listHosts().catch(() => []);
-  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll() });
+  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll(), ...(await omadaSites(null)) });
 });
 router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const hosts = await unifi.listHosts(c).catch(() => []);
-  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts, groups: groupsAll() });
+  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts, groups: groupsAll(), ...(await omadaSites(c)) });
 });
 
+// Omada-sites til kundeformularen (tom liste, hvis Omada ikke er sat op)
+async function omadaSites(c) {
+  const OM = require('../omada');
+  if (!OM.on()) return { omadaOn: false, omadaSites: [] };
+  try { return { omadaOn: true, omadaSites: (await OM.listSites(c)).map((s) => ({ id: s.siteId || s.id, name: s.name })) }; }
+  catch (e) { return { omadaOn: true, omadaSites: [], omadaErr: e.message }; }
+}
 function customerFields(b, user) {
   const f = {
     name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, address: b.address || null,
@@ -113,10 +120,12 @@ function customerFields(b, user) {
   f.ukey_mode = b.ukey_mode === 'fabric' ? 'fabric' : 'global';
   f.fabric_name = b.fabric_name || null;
   f.no_sla = b.no_sla ? 1 : 0;
+  f.omada_site_id = String(b.omada_site_id || '').trim().slice(0, 64) || null;
+  f.omada_cid = String(b.omada_cid || '').trim().slice(0, 64) || null;
   f.report_mail = b.report_mail ? 1 : 0;
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (!is(user, 'director')) { for (const k of ['no_sla', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key']) delete f[k]; }
+  if (!is(user, 'director')) { for (const k of ['no_sla', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
   return f;
 }
 const CC = require('../custcode');
@@ -524,6 +533,10 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       const st = await require('../extalerts').sync(k);
       if (!st.ok) throw new Error(st.error);
       flash(req, 'ok', `Forbindelsen virker. ${st.active} ${st.active === 1 ? 'aktivt problem' : 'aktive problemer'}, ${st.mapped} på kunder${st.created ? `, ${st.created} ${st.created === 1 ? 'ny alarm' : 'nye alarmer'}` : ''}${st.unmapped.length ? `. Uden kunde: ${st.unmapped.slice(0, 10).join(', ')}` : ''}.${C.cfg(k + '_enabled') !== '1' ? ' Slå hentningen til, så det sker automatisk.' : ''}`);
+    } else if (k === 'omada') {
+      const OM = require('../omada'); if (!OM.on()) throw new Error('Udfyld adresse, Omada ID og Client ID og secret (eller en API-nøgle).');
+      const sites = await OM.listSites(null); const st = await OM.sync();
+      flash(req, 'ok', `Forbindelsen til Omada virker. ${sites.length} ${sites.length === 1 ? 'site' : 'sites'}: ${sites.slice(0, 15).map((s) => s.name).join(', ')}${sites.length > 15 ? ' …' : ''}. ${st.customers ? `${st.devices} enheder hentet for ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'}.` : 'Vælg sitet på kunden under Rediger.'}${st.errors.length ? ' Fejl: ' + st.errors.join(' · ') : ''}`);
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);

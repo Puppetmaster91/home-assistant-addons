@@ -2230,3 +2230,16 @@ Gem lønarter => Save pay codes
 Lønarterne er gemt. => The pay codes have been saved.
 Sygdom {0} => Sickness {0}
 Ferie {0} => Holiday {0}
+# Omada (0.27.0)
+Omada-site => Omada site
+Eget Omada ID (valgfri, fx kunde under MSP) => Own Omada ID (optional, e.g. customer under MSP)
+Site ID => Site ID
+Kunne ikke hente sites: {0} => Could not fetch sites: {0}
+Ingen sites fundet. => No sites found.
+Sæt Omada op under Indstillinger → Integrationer, så kan sitet vælges her. => Set up Omada under Settings → Integrations, then the site can be chosen here.
+Kunden er ikke koblet til et Omada-site endnu. Vælg det under Rediger, når Omada er sat op under Indstillinger → Integrationer. => The customer is not linked to an Omada site yet. Choose it under Edit once Omada is set up under Settings → Integrations.
+Interface-adresse => Interface address
+Omada ID => Omada ID
+API-nøgle i stedet for Client ID og secret (controller 6.4+, valgfri) => API key instead of Client ID and secret (controller 6.4+, optional)
+Opret en Open API-klient i Omada-controlleren (Omada Cloud eller egen controller, version 5.9 eller nyere) under Settings → Platform Integration → Open API, med adgang til de sites, portalen skal se. Interface-adresse og Omada ID står på klienten. Vælg så Omada-sitet på kunden under Rediger. Enheder, status, oppetid og alarmer hentes som for UniFi. => Create an Open API client in the Omada controller (Omada Cloud or your own controller, version 5.9 or newer) under Settings → Platform Integration → Open API, with access to the sites the portal should see. The interface address and Omada ID are shown on the client. Then choose the Omada site on the customer under Edit. Devices, status, uptime and alarms are fetched as for UniFi.
+sat op => set up

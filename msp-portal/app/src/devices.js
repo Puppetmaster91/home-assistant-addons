@@ -8,7 +8,7 @@ const TYPES = { gateway: 'Gateway / router', switch: 'Switch', ap: 'Access point
 // Ubiquiti trykker MAC-adressen (uden kolon) som serienummer på mærkaten, og Site Manager API'et har ikke noget serienummerfelt
 function fill() {
   db.prepare("UPDATE devices SET serial=upper(replace(replace(mac,':',''),'-','')) WHERE serial IS NULL AND mac IS NOT NULL AND mac!='' AND source IN ('unifi','mock')").run();
-  db.prepare("UPDATE devices SET vendor='Ubiquiti' WHERE vendor IS NULL AND source IN ('unifi','mock')").run();
+  db.prepare("UPDATE devices SET vendor=CASE WHEN (SELECT vendor FROM customers c WHERE c.id=devices.customer_id)='omada' THEN 'TP-Link' ELSE 'Ubiquiti' END WHERE vendor IS NULL AND source IN ('unifi','mock')").run();
 }
 fill();
 const clean = (v, n = 120) => String(v ?? '').trim().slice(0, n) || null;
