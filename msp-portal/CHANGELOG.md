@@ -1,3 +1,6 @@
+## 0.33.1
+- NetBox: tokenet virker nu også, når det indsættes med "Bearer " eller "Token " foran, som NetBox viser det.
+
 ## 0.33.0
 - NetBox, begge veje: hver kunde bliver en tenant med et site og en VRF i NetBox, med kontaktperson, enheder (producent, model, rolle, serienummer, IP og MAC på en mgmt-interface) og IP-scopes som prefixes og VLAN'er. Nye og rettede kunder sendes med det samme, resten hvert 15. minut. Opsætning under Indstillinger → Integrationer → NetBox.
 - Enheder og prefixes, du opretter i NetBox på kundens tenant med tagget msp-portal, hentes ind i portalen som skrivebeskyttede og forsvinder igen, når tagget fjernes.

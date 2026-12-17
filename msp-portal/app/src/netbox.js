@@ -34,7 +34,8 @@ const enabled = () => on() && cfg('netbox_enabled') === '1';
 const slugify = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa')
   .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'x';
 const tagSlug = () => slugify(cfg('netbox_tag') || 'msp-portal');
-const auth = () => { const t = String(cfg('netbox_token')).trim(); return t.startsWith('nbt_') ? 'Bearer ' + t : 'Token ' + t; };
+// Tokenet kan være indsat med "Bearer " eller "Token " foran (som NetBox viser det); det fjernes
+const auth = () => { const t = String(cfg('netbox_token')).trim().replace(/^(bearer|token)\s+/i, '').trim(); return t.startsWith('nbt_') ? 'Bearer ' + t : 'Token ' + t; };
 const webUrl = (kind, id) => (on() && id ? `${base()}/${kind}/${id}/` : null);
 
 // ---------- HTTP ----------
