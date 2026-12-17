@@ -1,5 +1,5 @@
 name: Proton Bridge
-version: "1.0.0"
+version: "1.0.1"
 slug: proton_bridge
 description: Proton Mail Bridge uden skærm, så MSP-portalen (og andre) kan hente og sende Proton-mail via IMAP og SMTP.
 url: https://github.com/Puppetmaster91/home-assistant-addons
