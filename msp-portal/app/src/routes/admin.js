@@ -261,7 +261,9 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   };
   const K = require('../cases');
   data.maint = db.prepare("SELECT m.*, t.kind tkind, u.name uname FROM maintenance m LEFT JOIN tickets t ON t.id=m.ticket_id LEFT JOIN users u ON u.id=m.created_by WHERE m.customer_id=? ORDER BY CASE WHEN m.ends_at >= ? THEN 0 ELSE 1 END, m.starts_at DESC LIMIT 30").all(c.id, new Date().toISOString());
-  for (const d of data.devices) d.pme = K.activeMaintenance(c.id, d.id);
+  const TOPO = require('../topology'), devById = new Map(data.devices.map((d) => [d.id, d]));
+  for (const d of data.devices) { d.pme = K.activeMaintenance(c.id, d.id); d.via = devById.get(TOPO.parentOf(d)) || null; }
+  data.topo = c.vendor === 'unifi' && c.unifi_host_id && !String(c.unifi_host_id).startsWith('demo-') ? TOPO.state(c.id) || {} : null;
   data.netDevices = data.devices.filter((d) => (d.product_line || 'network') !== 'protect');
   data.protDevices = data.devices.filter((d) => d.product_line === 'protect');
   data.protect = null; data.protectError = null;
@@ -296,6 +298,7 @@ router.post('/customers/:id/devices', requireRole('director', 'support'), (req, 
   const f = DEV.fields(req.body);
   if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${c.id}?tab=devices`); }
   const id = db.prepare("INSERT INTO devices(customer_id,name,vendor,model,type,serial,mac,ip,location,notes,status,source,product_line) VALUES (@cid,@name,@vendor,@model,@type,@serial,@mac,@ip,@location,@notes,'manual','manual','network')").run({ ...f, cid: c.id }).lastInsertRowid;
+  if (req.body.parent && req.body.parent !== 'auto') require('../topology').setManual({ id, customer_id: c.id }, req.body.parent === 'none' ? 'none' : 'manual', req.body.parent);
   audit(req.user.id, 'device.created', c.id, `${f.name}${f.serial ? ' · S/N ' + f.serial : ''}`, req.ip);
   NB.soon(c.id);
   flash(req, 'ok', `${f.name} er tilføjet.`);
@@ -309,10 +312,35 @@ router.post('/devices/:id', requireRole('director', 'support'), (req, res) => {
     if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${d.customer_id}?tab=devices`); }
     db.prepare('UPDATE devices SET name=@name,vendor=@vendor,model=@model,type=@type,serial=@serial,mac=@mac,ip=@ip,location=@location,notes=@notes WHERE id=@id').run({ ...f, id: d.id });
   } else db.prepare('UPDATE devices SET serial=@serial, location=@location, notes=@notes WHERE id=@id').run({ serial: f.serial, location: f.location, notes: f.notes, id: d.id }); // resten styres af UniFi
+  if (req.body.parent !== undefined) {
+    const err = setParent(d, req.body.parent);
+    if (err) { flash(req, 'error', err); return res.redirect(`/customers/${d.customer_id}?tab=devices#dev-${d.id}`); }
+  }
   audit(req.user.id, 'device.updated', d.customer_id, d.name, req.ip);
   NB.soon(d.customer_id);
   flash(req, 'ok', 'Enheden er gemt.');
   res.redirect(`/customers/${d.customer_id}?tab=devices#dev-${d.id}`);
+});
+// "Forbundet via": auto (fra UniFi), none (øverst) eller en anden enheds id
+function setParent(d, v) {
+  v = String(v || 'auto');
+  return require('../topology').setManual(d, v === 'auto' || v === 'none' ? v : 'manual', v);
+}
+router.post('/devices/:id/parent', requireRole('director', 'support'), (req, res) => {
+  const d = db.prepare('SELECT * FROM devices WHERE id=?').get(req.params.id); if (!d) return res.status(404).end();
+  const err = setParent(d, req.body.parent);
+  if (err) flash(req, 'error', err);
+  else { audit(req.user.id, 'device.parent', d.customer_id, `${d.name}: ${req.body.parent}`, req.ip); flash(req, 'ok', `${d.name} er gemt.`); }
+  res.redirect(`/customers/${d.customer_id}?tab=${d.product_line === 'protect' ? 'cctv' : 'devices'}`);
+});
+// Hent "forbundet via" fra kundens UniFi-console nu
+router.post('/customers/:id/topology', requireRole('director', 'support'), async (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  await require('../topology').syncUnifi({ force: true, customerId: c.id });
+  const st = require('../topology').state(c.id);
+  if (st?.error) flash(req, 'error', `Kunne ikke hente forbindelserne fra UniFi: ${st.error}`);
+  else flash(req, 'ok', `Forbindelserne er hentet fra UniFi. ${st?.linked || 0} enheder har fået "forbundet via".`);
+  res.redirect(`/customers/${c.id}?tab=devices`);
 });
 router.post('/devices/:id/delete', requireRole('director', 'support'), (req, res) => {
   const d = db.prepare("SELECT * FROM devices WHERE id=? AND source='manual'").get(req.params.id); if (!d) return res.status(404).end();

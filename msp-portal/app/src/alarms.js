@@ -3,11 +3,15 @@
 // og incidents for enheden lukkes ikke automatisk, men knyttes til problemet.
 // En åben alarm uden sag får en incident (eller lægges på den åbne alarm-incident for samme enhed).
 // Kommer udstyret i planlagt vedligehold (PME), lukkes alarmen og incidenten, og den tæller ikke i SLA.
+// Sidder enheden bag en anden enhed, der også er nede (fx kameraer bag en switch), laves der ingen egen sag:
+// alarmen lægges på sagen for den øverste enhed, der er nede, og enhederne listes dér (se topology.js).
 const { db, audit, getSettings } = require('./db');
 const K = require('./cases');
+const T = require('./topology');
 
 const acols = db.prepare('PRAGMA table_info(alerts)').all().map((c) => c.name);
 if (!acols.includes('ticket_id')) db.exec('ALTER TABLE alerts ADD COLUMN ticket_id INTEGER');
+if (!acols.includes('cause_device_id')) db.exec('ALTER TABLE alerts ADD COLUMN cause_device_id INTEGER'); // enheden, der tog denne med sig ned
 const tcols = db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name);
 if (!tcols.includes('sla_excluded')) db.exec('ALTER TABLE tickets ADD COLUMN sla_excluded INTEGER NOT NULL DEFAULT 0');
 
@@ -50,18 +54,75 @@ function closeTicket(ticketId, m) {
   return true;
 }
 
+const devLine = (d) => `${d.name}${d.model ? ' (' + d.model + ')' : ''}${d.ip ? ', ' + d.ip : ''}`;
+const MORE = / \(\+\d+ enhed(?:er)? bag\)$/;
+// Skriv de underliggende enheder på sagen (én besked pr. sag pr. gennemløb) og ret emnet til "+N enheder bag"
+function listBehind(tid, root, devs) {
+  const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(tid);
+  if (!t) return;
+  msg(tid, `${devs.length === 1 ? 'En enhed' : devs.length + ' enheder'} bag ${root.name} er også offline. De har ikke fået hver sin sag, men hører til denne:\n`
+    + devs.map((x) => `- ${devLine(x.d)}${x.via.length ? ' · via ' + x.via.map((v) => v.name).join(' → ') : ''}`).join('\n'));
+  const n = db.prepare('SELECT COUNT(DISTINCT device_id) n FROM alerts WHERE ticket_id=? AND cause_device_id IS NOT NULL').get(tid).n;
+  if (t.source === 'alarm' && /^Alarm: /.test(t.subject) && n) db.prepare('UPDATE tickets SET subject=? WHERE id=?').run(`${t.subject.replace(MORE, '')} (+${n} ${n === 1 ? 'enhed' : 'enheder'} bag)`, tid);
+}
+
+// En switch er gået ned, efter at enheder bag den fik egne sager (fx i en tidligere synkronisering):
+// flyt de friske, urørte alarmsager over på switchens sag og luk dem
+function absorb(tid, root, since) {
+  const ids = new Set(T.descendants(root.id, root.customer_id).map((d) => d.id));
+  if (!ids.size) return [];
+  const moved = [];
+  const cands = db.prepare(`SELECT DISTINCT t.* FROM alerts a JOIN tickets t ON t.id=a.ticket_id WHERE a.customer_id=? AND a.resolved_at IS NULL AND a.ticket_id!=?
+    AND t.kind='incident' AND t.source='alarm' AND t.status='open' AND t.created_at >= datetime('now','-30 minutes')`).all(root.customer_id, tid);
+  for (const t of cands) {
+    const al = db.prepare('SELECT * FROM alerts WHERE ticket_id=?').all(t.id);
+    // Kun enheder, der gik ned omkring samme tid (højst 10 minutter før), ikke enheder, der allerede var nede af en anden grund
+    if (!al.every((a) => ids.has(a.device_id) && Date.parse(a.created_at.replace(' ', 'T') + 'Z') >= since - 10 * 60e3)) continue;
+    if (db.prepare('SELECT 1 FROM ticket_messages WHERE ticket_id=? AND user_id IS NOT NULL').get(t.id)) continue; // nogen arbejder på den
+    if (t.related_id || t.assigned_to) continue;
+    db.prepare('UPDATE alerts SET ticket_id=?, cause_device_id=? WHERE ticket_id=?').run(tid, root.id, t.id);
+    const target = db.prepare('SELECT * FROM tickets WHERE id=?').get(tid);
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=datetime('now'), closed_at=datetime('now'), sla_excluded=1, related_id=?, close_code=?, close_note=? WHERE id=?")
+      .run(tid, K.AUTO_CLOSE.merged, `Enheden sidder bag ${root.name}, som også gik ned. Udfaldet håndteres i ${K.ref(target)}.`, t.id);
+    msg(t.id, `Lukket automatisk og samlet i ${K.ref(target)}: sagens enheder sidder bag ${root.name}, som også er gået ned.`);
+    audit(null, 'incident.merged', t.customer_id, `${K.ref(t)} → ${K.ref(target)}`);
+    for (const a of al) { const d = a.device_id && db.prepare('SELECT * FROM devices WHERE id=?').get(a.device_id); if (d) moved.push({ d, via: T.ancestors(d).filter((x) => x.id !== root.id && ids.has(x.id)).reverse() }); }
+  }
+  return moved;
+}
+
 // Køres efter hver synkronisering, når der laves PME, og hvert minut
 function sweep() {
   let created = 0, closed = 0;
-  for (const a of db.prepare('SELECT * FROM alerts WHERE resolved_at IS NULL ORDER BY id').all()) {
+  const behind = new Map(); // sag -> { root, devs }
+  const note = (tid, root, d) => { if (!behind.has(tid)) behind.set(tid, { root, devs: [] }); const b = behind.get(tid); if (!b.devs.some((x) => x.d.id === d.id)) { const up = T.ancestors(d), i = up.findIndex((x) => x.id === root.id); b.devs.push({ d, via: i > 0 ? up.slice(0, i).reverse() : [] }); } };
+  // Enheder uden en nedlagt enhed over sig behandles først, så deres sag findes, når enhederne bag dem kommer
+  const open = db.prepare('SELECT * FROM alerts WHERE resolved_at IS NULL ORDER BY id').all().map((a) => {
+    const d = a.device_id && db.prepare('SELECT * FROM devices WHERE id=?').get(a.device_id);
+    return { a, d, root: d ? T.rootCause(d) : null };
+  }).sort((x, y) => (!!x.root - !!y.root) || x.a.id - y.a.id);
+  for (const { a, d, root } of open) {
     const m = a.device_id ? K.activeMaintenance(a.customer_id, a.device_id) : null;
     if (m) { if (closeForPme(a, m)) closed++; continue; }
-    if (!a.ticket_id) {
-      const tid = incidentFor(a);
-      db.prepare('UPDATE alerts SET ticket_id=? WHERE id=?').run(tid, a.id);
-      created++;
+    if (a.ticket_id) continue;
+    if (root) {
+      // Enheden over er i PME: så er denne også nede på grund af vedligeholdet
+      const rm = K.activeMaintenance(root.customer_id, root.id);
+      if (rm) { db.prepare('UPDATE alerts SET cause_device_id=? WHERE id=?').run(root.id, a.id); closeForPme({ ...a, ticket_id: null }, rm); continue; }
+      const ra = db.prepare('SELECT * FROM alerts WHERE device_id=? AND resolved_at IS NULL AND ticket_id IS NOT NULL ORDER BY id DESC LIMIT 1').get(root.id);
+      const rt = ra && db.prepare('SELECT * FROM tickets WHERE id=?').get(ra.ticket_id);
+      if (isOpen(rt)) {
+        db.prepare('UPDATE alerts SET ticket_id=?, cause_device_id=? WHERE id=?').run(rt.id, root.id, a.id);
+        note(rt.id, root, d);
+        continue;
+      }
     }
+    const tid = incidentFor(a);
+    db.prepare('UPDATE alerts SET ticket_id=? WHERE id=?').run(tid, a.id);
+    created++;
+    if (d) for (const x of absorb(tid, d, Date.parse(String(a.created_at).replace(' ', 'T') + 'Z'))) note(tid, d, x.d);
   }
+  for (const [tid, b] of behind) listBehind(tid, b.root, b.devs);
   // Alarmer, som PME allerede har løst (fx når vinduet dækker alarmens tidspunkt): luk deres sag
   for (const a of db.prepare(`SELECT a.* FROM alerts a JOIN tickets t ON t.id=a.ticket_id WHERE a.maint=1 AND a.resolved_at IS NOT NULL AND t.status NOT IN ${K.closedSql}`).all()) {
     const m = a.device_id ? K.activeMaintenance(a.customer_id, a.device_id) || db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND starts_at<=? AND ends_at>=?').all(a.customer_id, new Date(a.created_at.replace(' ', 'T') + 'Z').toISOString(), new Date(a.created_at.replace(' ', 'T') + 'Z').toISOString()).find((x) => K.covers(x, a.device_id)) : null;
@@ -77,6 +138,9 @@ function recovered(deviceId) {
   for (const a of db.prepare("SELECT * FROM alerts WHERE device_id=? AND ticket_id IS NOT NULL AND resolved_at >= datetime('now','-1 minute')").all(deviceId)) {
     const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(a.ticket_id);
     if (!isOpen(t)) continue;
+    if (a.cause_device_id) continue; // enheder bag en anden enhed: kun dén skriver på sagen
+    const still = db.prepare('SELECT COUNT(*) n FROM alerts WHERE ticket_id=? AND resolved_at IS NULL').get(t.id).n;
+    if (still) { msg(t.id, `${a.message.replace(/ er gået offline$/, '')} er online igen. ${still === 1 ? 'En enhed' : still + ' enheder'} på sagen er stadig offline, så sagen lukkes først, når de også er oppe.`); continue; }
     msg(t.id, pr ? `Enheden er online igen. Alarmen er løst. Sagen lukkes ikke automatisk, fordi enheden er knyttet til problemet ${K.ref(pr)}.`
       : o.autoclose && t.source === 'alarm' ? `Enheden er online igen. Alarmen er løst. Sagen lukkes automatisk, hvis enheden er online i ${o.wait} minutter.`
         : 'Enheden er online igen. Alarmen er løst. Luk sagen, når årsagen er fundet.');
@@ -97,10 +161,10 @@ function link(ticketId, pr) {
 function flapping() {
   const o = opts(); let made = 0;
   if (!o.problems) return 0;
-  const rows = db.prepare(`SELECT device_id, customer_id, COUNT(*) n FROM alerts WHERE device_id IS NOT NULL AND maint=0 AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') GROUP BY device_id HAVING n >= ?`).all(`-${o.hours} hours`, o.flaps);
+  const rows = db.prepare(`SELECT device_id, customer_id, COUNT(*) n FROM alerts WHERE device_id IS NOT NULL AND maint=0 AND cause_device_id IS NULL AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') GROUP BY device_id HAVING n >= ?`).all(`-${o.hours} hours`, o.flaps);
   for (const r of rows) {
     let pr = openProblem(r.device_id);
-    const list = db.prepare(`SELECT * FROM alerts WHERE device_id=? AND maint=0 AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') ORDER BY id`).all(r.device_id, `-${o.hours} hours`);
+    const list = db.prepare(`SELECT * FROM alerts WHERE device_id=? AND maint=0 AND cause_device_id IS NULL AND created_at >= datetime('now', ?) AND created_at > COALESCE((SELECT MAX(p.closed_at) FROM tickets p WHERE p.kind='problem' AND p.problem_device_id=alerts.device_id AND p.closed_at IS NOT NULL), '0') ORDER BY id`).all(r.device_id, `-${o.hours} hours`);
     if (!pr) {
       const d = db.prepare('SELECT * FROM devices WHERE id=?').get(r.device_id);
       const { createTicket } = require('./routes/tickets');

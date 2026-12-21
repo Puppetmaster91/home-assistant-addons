@@ -57,8 +57,9 @@
 <% } %>
 
 <% if (tab === 'devices') { %>
-<div class="tbar"><span class="small muted"><%= c.vendor === 'unifi' ? (c.unifi_host_id ? 'Hentes fra UniFi Site Manager' : 'Ikke knyttet til et UniFi-site endnu') : '' %></span>
+<div class="tbar"><span class="small muted"><%= c.vendor === 'unifi' ? (c.unifi_host_id ? 'Hentes fra UniFi Site Manager' : 'Ikke knyttet til et UniFi-site endnu') : '' %><% if (topo) { %><br><% if (topo.error) { %>Forbundet via kunne ikke hentes: <%= topo.error %><% } else if (topo.at) { %>Forbundet via hentet fra UniFi <%= fmtDate(topo.at) %><% } else { %>Forbundet via hentes fra UniFi inden for en time<% } %><% } %></span>
 <div class="acts"><% if (c.vendor === 'unifi' && !c.unifi_host_id && can('director','support')) { %><a class="btn" href="/sites?f=free">Knyt til UniFi-site</a><% } %>
+<% if (topo && can('director','support')) { %><form method="post" action="/customers/<%= c.id %>/topology" style="display:inline"><%- include('partials/csrf') %><button class="btn sec">Hent forbundet via</button></form><% } %>
 <% if (can('director','support')) { %><button class="btn sec" form="pmepick-net">Sæt valgte i PME</button><button class="btn" data-open="new-dev">+ Tilføj enhed</button><% } %>
 <% if (c.vendor === 'unifi' && c.unifi_host_id && can('director','support')) { %><a class="btn sec" href="/sites/<%= c.ukey_mode === 'fabric' ? 'c' + c.id : 'g' %>/<%= encodeURIComponent(c.unifi_host_id) %><%= c.unifi_site_id ? '?site=' + encodeURIComponent(c.unifi_site_id) : '' %>">Live-visning af sitet</a><% } %></div></div>
 <% if (can('director','support')) { %><form class="card formcard" id="new-dev" hidden method="post" action="/customers/<%= c.id %>/devices"><%- include('partials/csrf') %><h2>Tilføj enhed</h2>
@@ -72,7 +73,7 @@
 <table><tr><% if (pmeOk) { %><th style="width:1.5rem"><input type="checkbox" aria-label="Vælg alle" onclick="document.querySelectorAll('[form=pmepick-net][name=d]').forEach(x => x.checked = this.checked)" style="width:auto"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Serienummer</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th><% if (pmeOk) { %><th></th><% } %></tr>
 <% netDevices.forEach(d => { const man = d.source === 'manual', nb = d.source === 'netbox'; %><tr id="dev-<%= d.id %>">
 <% if (pmeOk) { %><td><input type="checkbox" form="pmepick-net" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
-<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %><% if (d.location || d.notes) { %><div class="small muted"><%= [d.location, d.notes].filter(Boolean).join(' · ') %></div><% } %></td><td><%= d.model || '–' %><% if (d.vendor && d.vendor !== 'Ubiquiti') { %><div class="small muted"><%= d.vendor %></div><% } %></td><td class="small"><%= DEVTYPES[d.type] || d.type %></td>
+<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %><% if (d.via) { %><div class="small muted">via <%= d.via.name %><%= d.parent_mode === 'manual' ? ' (valgt)' : '' %></div><% } %><% if (d.location || d.notes) { %><div class="small muted"><%= [d.location, d.notes].filter(Boolean).join(' · ') %></div><% } %></td><td><%= d.model || '–' %><% if (d.vendor && d.vendor !== 'Ubiquiti') { %><div class="small muted"><%= d.vendor %></div><% } %></td><td class="small"><%= DEVTYPES[d.type] || d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td><td class="small mono"><%= d.serial || '–' %></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><% if (nb) { %><span class="pill" title="Hentet fra NetBox. Ret den dér.">NetBox</span><% } else if (man) { %><span class="pill">manuel</span><% } else { %><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %><% } %></td>
@@ -119,14 +120,14 @@
 <% } %>
 <div class="card"><div class="tbar"><h2>Protect-enheder</h2><% if (can('director','support')) { %><button class="btn sec" form="pmepick-prot">Sæt valgte i PME</button><% } %></div>
 <form id="pmepick-prot" method="get" action="/customers/<%= c.id %>/pme"><input type="hidden" name="tab" value="cctv"></form>
-<table><tr><% if (can('director','support')) { %><th style="width:1.5rem"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th></tr>
+<table><tr><% if (can('director','support')) { %><th style="width:1.5rem"></th><% } %><th>Enhed</th><th>Model</th><th>Type</th><th>IP / MAC</th><th>Firmware</th><th>Status</th><th class="right">Oppetid 30 d.</th><% if (can('director','support')) { %><th>Forbundet via</th><% } %></tr>
 <% protDevices.forEach(d => { %><tr>
 <% if (can('director','support')) { %><td><input type="checkbox" form="pmepick-prot" name="d" value="<%= d.id %>" style="width:auto" aria-label="Vælg <%= d.name %>"></td><% } %>
-<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %></td><td><%= d.model %></td><td class="small"><%= PROTECT_TYPES[d.type] || d.type %></td>
+<td><strong><%= d.name %></strong><% if (d.pme) { %> <span class="pill warn" title="<%= d.pme.title %>">PME til <%= fmtDate(d.pme.ends_at) %></span><% } %><% if (d.via) { %><div class="small muted">via <%= d.via.name %><%= d.parent_mode === 'manual' ? ' (valgt)' : '' %></div><% } %></td><td><%= d.model %></td><td class="small"><%= PROTECT_TYPES[d.type] || d.type %></td>
 <td class="small"><%= d.ip || '–' %><div class="muted"><%= d.mac || '' %></div></td>
 <td class="small"><%= d.firmware || '–' %><% if (d.update_available) { %> <span class="pill warn">opdatering</span><% } %></td>
 <td><span class="pill <%= d.status %>"><%= d.status %></span><% if (d.status !== 'online') { %><div class="small muted">sidst set <%= fmtDate(d.last_seen) %></div><% } %></td>
-<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td></tr><% }) %>
+<td class="right"><%= d.up != null ? d.up.toFixed(2) + ' %' : '–' %></td><% if (can('director','support')) { %><td class="small"><form method="post" action="/devices/<%= d.id %>/parent" class="parentsel"><%- include('partials/csrf') %><%- include('partials/parentsel', { d, px: 'pp' + d.id, autosubmit: true }) %></form></td><% } %></tr><% }) %>
 </table></div>
 <script>
 document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('click', (e) => {

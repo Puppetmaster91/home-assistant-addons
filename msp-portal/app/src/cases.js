@@ -67,7 +67,7 @@ const CLOSE_CODES = {
   problem: ['Årsag fundet og fjernet', 'Workaround gjort permanent', 'Leverandørfejl', 'Kan ikke genskabes', 'Accepteret risiko'],
 };
 // Koder, systemet selv sætter, når en sag lukkes automatisk
-const AUTO_CLOSE = { pme: 'Planlagt vedligehold (PME)', recovered: 'Løst af sig selv', problem: 'Løst via problemsag' };
+const AUTO_CLOSE = { pme: 'Planlagt vedligehold (PME)', recovered: 'Løst af sig selv', problem: 'Løst via problemsag', merged: 'Samlet i anden sag' };
 const parseCodes = (v) => [...new Set(String(v || '').split(/\r?\n/).map((x) => x.trim().slice(0, 100)).filter(Boolean))];
 const closeCodes = (k) => { const own = parseCodes(getSettings()['close_codes_' + k]); return own.length ? own : CLOSE_CODES[k] || []; };
 const statusPill = (s) => (CLOSED.has(s) ? (['failed', 'rejected'].includes(s) ? 'bad' : s === 'cancelled' ? '' : 'ok') : s === 'awaiting_approval' || s === 'waiting' || s === 'on_hold' ? 'warn' : 'info');

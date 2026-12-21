@@ -11,6 +11,7 @@ require('./monitors');
 require('./kb');
 require('./omada');
 const unifi = require('./unifi');
+require('./topology'); // kolonner til "forbundet via" (enhedernes topologi)
 const U = require('./users');
 const shop = require('./shop');
 const ai = require('./ai');
@@ -174,6 +175,7 @@ async function tick() {
   if (Date.now() - lastSync < every) return;
   lastSync = Date.now();
   try { await unifi.sync(); } catch (e) { console.error('Sync-fejl:', e.message); }
+  require('./topology').syncUnifi().catch((e) => console.error('Topologi-fejl:', e.message)); // højst hver time pr. kunde
   try { await require('./omada').sync(); } catch (e) { console.error('Omada-fejl:', e.message); }
 }
 setInterval(tick, 60e3);

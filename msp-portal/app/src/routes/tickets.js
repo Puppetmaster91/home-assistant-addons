@@ -117,7 +117,7 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
   const maint = db.prepare('SELECT * FROM maintenance WHERE ticket_id=? ORDER BY starts_at').all(t.id);
   const devices = db.prepare('SELECT id, name, model, product_line FROM devices WHERE customer_id=? ORDER BY name').all(t.customer_id);
   require('../alarms'); // sikrer kolonnen alerts.ticket_id
-  const alarms = db.prepare('SELECT a.*, d.name dname FROM alerts a LEFT JOIN devices d ON d.id=a.device_id WHERE a.ticket_id=? ORDER BY a.created_at').all(t.id);
+  const alarms = db.prepare('SELECT a.*, d.name dname, d.model dmodel, d.ip dip, d.status dstatus, cd.name causename FROM alerts a LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN devices cd ON cd.id=a.cause_device_id WHERE a.ticket_id=? ORDER BY a.created_at').all(t.id);
   res.render('ticket', { att: A.forTicket(t.id), kbHits: require('../kb').suggest(t.subject, t.customer_id), alarms, title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
     ps: t.kind === 'project' ? K.projectStats(t) : null, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });
 });

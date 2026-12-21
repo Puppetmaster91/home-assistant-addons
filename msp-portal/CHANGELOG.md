@@ -1,3 +1,10 @@
+## 0.38.0
+- Alarmer samles efter netværkets opbygning: går en switch ned, og enhederne bag den (fx en anden switch og fem kameraer) går ned samtidig, laves der kun én incident for switchen. De underliggende enheder listes i sagen under "Underliggende enheder", og emnet viser "+N enheder bag".
+- Nyt felt "Forbundet via" på enhederne (fanerne Netværk og Kameraer). Det hentes automatisk fra UniFi Network (enhedernes uplink og kablede klienter, så Protect-kameraer findes via switchen) en gang i timen og kan altid sættes manuelt, også for Omada og manuelle enheder. Knappen "Hent forbundet via" henter med det samme.
+- Går en enhed bag en switch ned lidt før switchen (i en tidligere synkronisering), flyttes dens nye, urørte alarmsag over i switchens sag og lukkes.
+- Er switchen i PME, lukkes alarmerne for enhederne bag den også som PME. Udfald, der skyldes en enhed ovenover, tæller ikke med, når der laves problemsager for ustabile enheder.
+- Alle statusændringer fra én synkronisering behandles samlet, så rækkefølgen fra UniFi ikke afgør, hvilken enhed der får sagen.
+
 ## 0.37.0
 - Sager: lukkekode og lukketekst. Når en incident, change, problem eller et projekt lukkes, skal der vælges en lukkekode og skrives en lukketekst. Felterne vises i statusboksen, når en lukket status vælges, og kan rettes bagefter.
 - Kunden ser lukketeksten som "Løsning" på sagen i portalen og får den med i mailen om, at sagen er løst. Lukkekoden er kun synlig internt.
