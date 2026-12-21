@@ -1,0 +1,18 @@
+<%# Registrér tid (ugesedlen og appens startside). back = '/app' eller tom %>
+<form class="card formcard" id="ts-form" method="post" action="/timesheet/entry" <%= tsOpen ? '' : 'hidden' %>><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
+<h2>Registrér tid</h2>
+<div class="row">
+<div class="shrink"><label for="ts-kind">Type</label><select id="ts-kind" name="kind" onchange="this.form.querySelectorAll('[data-k]').forEach(e=>e.hidden=e.dataset.k!==this.value)">
+<% if (customers.length) { %><option value="customer">Kundetid</option><% } %><option value="internal">Intern tid</option></select></div>
+<div class="shrink"><label for="ts-date">Dato</label><input id="ts-date" type="date" name="date" value="<%= tsDate %>" required></div>
+<div class="shrink"><label for="ts-h">Timer</label><input id="ts-h" name="hours" inputmode="decimal" placeholder="fx 1,5" style="width:7rem" required></div>
+<% if (customers.length) { %>
+<div data-k="customer"><label for="ts-c">Kunde</label><select id="ts-c" name="customer_id" onchange="const v=this.value;this.form.querySelectorAll('#ts-t option[data-c]').forEach(o=>o.hidden=o.dataset.c!==v);document.getElementById('ts-t').value=''"><option value="">Vælg kunde</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
+<div data-k="customer"><label for="ts-t">Sag (valgfri)</label><select id="ts-t" name="ticket_id"><option value="">Ingen sag</option><% tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div>
+<div data-k="customer" class="shrink"><label for="ts-r">Timepris (kr.)</label><input id="ts-r" name="rate" inputmode="decimal" placeholder="Kundens" title="Tom = kundens timepris" style="width:7rem"></div>
+<% } %>
+<div data-k="internal" <%= customers.length ? 'hidden' : '' %>><label for="ts-cat">Kategori</label><select id="ts-cat" name="category"><% H.ICATS.forEach(c => { %><option><%= c %></option><% }) %></select></div>
+</div>
+<label for="ts-d">Beskrivelse</label><input id="ts-d" name="description" placeholder="Hvad har du lavet?">
+<% if (customers.length) { %><label class="small" data-k="customer"><input type="checkbox" name="billable" checked style="width:auto"> Fakturerbar</label><% } %>
+<p><button class="btn">Gem</button></p></form>

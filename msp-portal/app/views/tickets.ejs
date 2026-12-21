@@ -10,7 +10,7 @@
 <div><label for="st">Vis</label><select id="st" name="status" onchange="this.form.submit()"><% for (const [k,v] of Object.entries({ active: 'Åbne', closed: 'Afsluttede', all: 'Alle' })) { %><option value="<%= k %>" <%= status === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
 <div><label><input type="checkbox" name="mine" value="1" <%= f.mine ? 'checked' : '' %> onchange="this.form.submit()" style="width:auto"> Kun mine</label></div>
 <div><button class="btn sec">Søg</button></div></form>
-<table><tr><th>Sag</th><th>Kunde</th><th>Status</th><th>Detaljer</th><th>Ansvarlig</th><th>Frist / vindue</th></tr>
+<table class="stack"><tr><th>Sag</th><th>Kunde</th><th>Status</th><th>Detaljer</th><th>Ansvarlig</th><th>Frist / vindue</th></tr>
 <% tickets.forEach(t => { const k = K.kindOf(t); %><tr>
 <td><span class="pill k-<%= k %>"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %><% if (t.source === 'recurring') { %> <span class="pill">gentagende</span><% } %><% if (t.source === 'renewal') { %> <span class="pill">udløb</span><% } %></td>
 <td><%= t.cname %></td>

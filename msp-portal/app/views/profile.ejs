@@ -6,6 +6,7 @@
 <form method="post" action="/profile/info"><%- include('partials/csrf') %><label for="p-ph">Telefon</label><div class="row"><input id="p-ph" name="phone" type="tel" value="<%= user.phone || '' %>"><button class="btn shrink">Gem</button></div></form>
 <p class="small muted">Kontakt din leder for at ændre navn, e-mail eller rolle.</p></div>
 <% if (user.role !== 'customer') { %><div class="card"><h2>Mine dokumenter</h2><% if (!docs.length) { %><p class="muted">Ingen dokumenter.</p><% } else { %><table><% docs.forEach(d => { %><tr><td><strong><%= d.title %></strong><div class="small muted"><%= d.category %> · <%= fmtDate(d.created_at) %></div></td><td class="right"><a class="btn sm sec" href="/user-docs/<%= d.id %>">Hent</a></td></tr><% }) %></table><% } %></div><% } %>
+<%- include('partials/install') %>
 <div class="card"><h2>To-faktor-login</h2>
 <% if (user.totp_enabled) { %>
   <p><span class="pill ok">Slået til</span></p>

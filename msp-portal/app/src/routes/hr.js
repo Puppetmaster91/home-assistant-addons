@@ -12,6 +12,14 @@ const hoursIn = (b) => Math.round(Number(String(b.hours || '0').replace(',', '.'
 const isLeader = (me, c) => is(me, 'director') || is(me, 'hr') || c.below(me.id).length > 0;
 
 // ---------- Ugeseddel ----------
+// Overarbejde (minutter) og kørsel (km) pr. dag i ugen
+function extras(uid, mon) {
+  const sun = H.addDays(mon, 6), ot = {}, km = {};
+  for (const r of db.prepare("SELECT date, SUM(minutes) m FROM overtime WHERE user_id=? AND date BETWEEN ? AND ? AND status IN ('pending','approved') GROUP BY date").all(uid, mon, sun)) ot[r.date] = r.m;
+  for (const r of require('../mileage').perDay(uid, mon, sun)) km[r.date] = r.km;
+  const sum = (o) => Object.values(o).reduce((a, x) => a + x, 0);
+  return { ot, km, otSum: sum(ot), kmSum: Math.round(sum(km) * 10) / 10 };
+}
 router.get('/timesheet', ANY, (req, res) => {
   const c = H.ctx(), uid = Number(req.query.u) || req.user.id;
   if (!H.canSee(req.user, uid, c)) return deny(res);
@@ -21,12 +29,12 @@ router.get('/timesheet', ANY, (req, res) => {
   const w = H.week(u, d), entries = H.weekEntries(u.id, w.mon);
   const customers = is(req.user, 'director', 'support') ? db.prepare('SELECT id,name FROM customers ORDER BY name').all() : [];
   const tickets = customers.length ? db.prepare("SELECT id, customer_id, subject, kind FROM tickets WHERE status NOT IN ('resolved','completed','failed','rejected','cancelled','done') ORDER BY id DESC LIMIT 200").all() : [];
-  res.render('timesheet', { title: 'Ugeseddel', u, w, entries, self: uid === req.user.id, customers, tickets, H, today: U.today(), leader: isLeader(req.user, c), manager: c.byId.get(c.managerOf(u.id)) });
+  res.render('timesheet', { title: 'Ugeseddel', u, w, entries, self: uid === req.user.id, customers, tickets, H, x: extras(u.id, w.mon), today: U.today(), leader: isLeader(req.user, c), manager: c.byId.get(c.managerOf(u.id)) });
 });
 
 router.post('/timesheet/entry', ANY, (req, res) => {
   const b = req.body, minutes = hoursIn(b), date = H.validDate(b.date) ? b.date : U.today();
-  const back = `/timesheet?d=${date}`;
+  const back = b.back === '/app' ? '/app' : `/timesheet?d=${date}`;
   if (minutes <= 0 || minutes > 24 * 60) { flash(req, 'error', 'Angiv tid mellem 0 og 24 timer.'); return res.redirect(back); }
   if (b.kind === 'customer') {
     if (!is(req.user, 'director', 'support')) return deny(res, 'Kun supportere og direktøren registrerer tid på kunder.');
@@ -58,7 +66,7 @@ router.get('/timesheet/team', ANY, (req, res) => {
   const d = H.validDate(req.query.d) ? req.query.d : U.today();
   const dept = Number(req.query.dept) || null;
   const people = c.users.filter((u) => (scope === null || scope.includes(u.id)) && (!dept || u.department_id === dept));
-  const rows = people.map((u) => ({ u, w: H.week(u, d), dept: c.dById.get(u.department_id)?.name, away: H.leaveOn(u.id, U.today(), U.today()).find((r) => r.status === 'approved') }));
+  const rows = people.map((u) => ({ u, w: H.week(u, d), x: extras(u.id, H.monday(d)), dept: c.dById.get(u.department_id)?.name, away: H.leaveOn(u.id, U.today(), U.today()).find((r) => r.status === 'approved') }));
   const mon = H.monday(d);
   res.render('timesheet_team', { title: 'Ugesedler', rows, mon, no: H.weekNo(mon), H, today: U.today(), depts: c.depts.filter((x) => scope === null || people.some((u) => u.department_id === x.id) || x.manager_id === req.user.id), dept });
 });

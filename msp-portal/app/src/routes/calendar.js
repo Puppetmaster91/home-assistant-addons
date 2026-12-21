@@ -48,7 +48,7 @@ router.get('/calendar', ANY, (req, res) => {
   const myTransfers = db.prepare('SELECT t.*, x.name decider FROM vacation_transfers t LEFT JOIN users x ON x.id=t.decided_by WHERE t.user_id=? ORDER BY t.created_at DESC LIMIT 10').all(uid);
   const yr = Number(t.slice(0, 4)), hols = [yr, yr + 1].flatMap((y) => Object.entries(H.holidays(y))).filter(([d]) => d >= t).sort().slice(0, 14);
   res.render('calendar', { mine: mineLv, myTransfers, hols, title: self ? 'Min kalender' : 'Kalender: ' + u.name, u, self, m, prev: ym(m, -1), next: ym(m, 1), days, bank, recentOt, pays, otTodo, payTodo, team, H, OT, kr,
-    showMoney: self, today: t, manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u), ical: self ? IC.urls(req, uid) : null,
+    showMoney: self, mayRemove: mayDecide(req.user, uid, c), today: t, ...(self ? OT.formData(req.user) : {}), manager: c.byId.get(c.managerOf(uid)), vac: H.vacation(u), ical: self ? IC.urls(req, uid) : null,
     calsync: self && CS.on() ? { google: CS.provider() === 'google', enabled: u.calsync !== 0, email: u.email } : null });
 });
 
@@ -79,9 +79,10 @@ router.post('/calendar/sync', ANY, (req, res) => {
 // ---------- Overarbejde ----------
 router.post('/overtime', ANY, (req, res) => {
   const b = req.body, c = H.ctx(), me = full(req.user.id);
-  const back = `/calendar?m=${String(b.date || '').slice(0, 7)}`;
+  const back = b.back === '/app' ? '/app' : `/calendar?m=${String(b.date || '').slice(0, 7)}`;
   if (!H.validDate(b.date) || !OT.validTime(b.start_time) || !OT.validTime(b.end_time) || b.start_time === b.end_time) { flash(req, 'error', 'Angiv dato og tidsrum, fx 16:00 til 19:30.'); return res.redirect(back); }
   if (b.date > H.addDays(U.today(), 1)) { flash(req, 'error', 'Overarbejde registreres, når det er udført.'); return res.redirect(back); }
+  const cust = b.customer_id && is(req.user, 'director', 'support') ? db.prepare('SELECT id FROM customers WHERE id=?').get(b.customer_id) : null;
   const minutes = OT.span(b.start_time, b.end_time);
   if (minutes > 16 * 60) { flash(req, 'error', 'Højst 16 timer ad gangen.'); return res.redirect(back); }
   const clash = db.prepare("SELECT * FROM overtime WHERE user_id=? AND date=? AND status IN ('pending','approved')").all(me.id, b.date)
@@ -90,6 +91,7 @@ router.post('/overtime', ANY, (req, res) => {
   const approver = c.managerOf(me.id);
   const id = db.prepare('INSERT INTO overtime(user_id,date,start_time,end_time,minutes,note,status,approver_id,decided_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(me.id, b.date, b.start_time, b.end_time, minutes, (b.note || '').slice(0, 500) || null, approver ? 'pending' : 'approved', approver, approver ? null : new Date().toISOString()).lastInsertRowid;
+  if (cust) OT.addTime(id, { customerId: cust.id, ticketId: b.ticket_id, billable: b.billable, rate: b.rate });
   OT.recomputeDay(me.id, b.date);
   const o = db.prepare('SELECT * FROM overtime WHERE id=?').get(id);
   U.log(req.user.id, me, 'overtime.registered', `${b.date} ${b.start_time}–${b.end_time}`, req.ip);
@@ -115,11 +117,12 @@ router.post('/overtime/:id/delete', ANY, (req, res) => {
   const c = H.ctx(), o = db.prepare('SELECT * FROM overtime WHERE id=?').get(req.params.id);
   if (!o) return res.redirect('/calendar');
   const own = o.user_id === req.user.id && o.status !== 'approved';
-  if (!own && !isLeaderOf(req.user, o.user_id, c)) return deny(res, 'Godkendt overarbejde kan kun fjernes af nærmeste leder.');
+  if (!own && !mayDecide(req.user, o.user_id, c)) return deny(res, 'Godkendt overarbejde kan kun fjernes af nærmeste leder.');
   db.prepare("UPDATE overtime SET status='cancelled', decided_by=?, decided_at=datetime('now') WHERE id=?").run(req.user.id, o.id);
+  const kept = OT.dropTime(o);
   OT.recomputeDay(o.user_id, o.date);
   U.log(req.user.id, { id: o.user_id }, 'overtime.cancelled', `${o.date} ${o.start_time}–${o.end_time}`, req.ip);
-  flash(req, 'ok', 'Overarbejdet er fjernet.');
+  flash(req, 'ok', kept ? 'Overarbejdet er fjernet. Tiden på kunden er faktureret og bliver stående.' : 'Overarbejdet er fjernet.');
   res.redirect(`/calendar?m=${o.date.slice(0, 7)}${o.user_id !== req.user.id ? '&u=' + o.user_id : ''}`);
 });
 
@@ -164,7 +167,7 @@ router.get('/payroll', requirePerm('payroll'), (req, res) => {
   const PX = require('../payexport');
   const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-  res.render('payroll', { title: 'Lønudbetaling', rows, kr, H, divisor: require('../xpay').divisor(), PX, month, xrows: PX.lines(month) });
+  res.render('payroll', { title: 'Lønudbetaling', rows, kr, H, divisor: require('../xpay').divisor(), PX, month, xrows: PX.lines(month), kmDue: require('../mileage').payable() });
 });
 // Løneksport (CSV til lønsystemet)
 router.post('/payroll/lonarter', requirePerm('payroll'), (req, res) => {
@@ -181,6 +184,7 @@ router.post('/payroll/export', requirePerm('payroll'), (req, res) => {
   if (req.body.mark) for (const r of used.filter((x) => x.payout)) {
     db.prepare("UPDATE payouts SET status='paid', rate=COALESCE(rate,?), amount=COALESCE(amount,?), paid_by=?, paid_at=datetime('now') WHERE id=? AND status='approved'").run(r.rate, r.amount, req.user.id, r.payout);
   }
+  if (req.body.mark) require('../mileage').markPaid([...new Set(used.flatMap((x) => x.trips || []))], req.user.id);
   U.log(req.user.id, null, 'payroll.export', `${month}: ${used.length} linjer${req.body.mark ? ', udbetalinger markeret' : ''}`, req.ip);
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="loen-${month}.csv"`);

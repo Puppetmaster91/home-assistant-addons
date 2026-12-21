@@ -179,6 +179,7 @@ router.post('/billing/:id/delete', requirePerm('billing'), (req, res) => {
   for (const l of db.prepare('SELECT renewal_id FROM invoice_lines WHERE invoice_id=? AND renewal_id IS NOT NULL').all(inv.id)) db.prepare('UPDATE renewals SET billed_to=NULL WHERE id=?').run(l.renewal_id);
   db.prepare('UPDATE time_entries SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
   require('../hourcards').release(inv.id);
+  require('../mileage').release(inv.id);
   db.prepare('UPDATE materials SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
   db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(req.params.id);
   res.redirect('/billing?p=' + inv.period);

@@ -1,3 +1,13 @@
+## 0.57.0
+- Portalen kan installeres som app på telefonen (iPhone, iPad og Android) fra browseren. Vejledningen står på appens startside og under Min profil. Kræver HTTPS på dit domæne.
+- Ny startside til telefonen med store knapper til tid, kørsel og overarbejde, dagens og ugens timer samt dine egne og ledige sager.
+- Mobilvisning: menuen foldes sammen øverst, genveje ligger nederst, sagslisten vises som blokke, og brede tabeller kan rulles i stedet for at sprænge siden. Er portalen ikke til at nå (offline eller et netværk uden adgang), vises en forklaring. Der gemmes ingen kundedata på telefonen.
+- Ny side Kørsel under Personale: registrér ture med fra, til, formål, km (evt. tur/retur) og køretøj, gentag en tidligere tur, og hent årets kørselsregnskab som CSV. Nærmeste leder godkender.
+- Kilometergodtgørelse beregnes efter statens takster for 2026 og 2027 med lav sats efter 20.000 km om året. Satserne rettes pr. år under Indstillinger → Fakturering og moms → Kørsel. Godkendt godtgørelse står under Lønudbetaling og kommer med i løneksporten, når lønarten er udfyldt.
+- Kørsel kan knyttes til en kunde og en sag og faktureres pr. km. Kun godkendt kørsel kommer med i fakturakørslen.
+- Overarbejde kan knyttes til en kunde og en sag. Tiden lægges så også på kunden og kan faktureres. Ugesedlen viser overarbejde og km pr. dag.
+- Rettet: har du ingen leder over dig, kan du nu selv fjerne overarbejde, der blev godkendt automatisk.
+
 ## 0.56.0
 - Ny side "Dagen i dag" øverst i menuen: frister, der er overskredet eller udløber i dag, dagens sager med grunden til, at de er på listen, planlagt vedligehold, ufaktureret tid, forfaldne fakturaer og det, der skal fornyes inden 30 dage. Vælg mellem alle sager og dine egne plus dem, ingen har taget. Beløb ses kun med rettigheden Fakturering.
 - Fakturering advarer om glemt tid: fakturerbar tid, der er over 45 dage gammel, eller som er registreret, efter at månedens faktura blev lavet. Ufaktureret tid vises nu i kroner, hvor klippekort er trukket fra. Tallet i menuen er forfaldne fakturaer plus kunder med glemt tid.

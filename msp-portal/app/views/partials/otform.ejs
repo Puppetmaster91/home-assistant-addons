@@ -1,0 +1,19 @@
+<%# Registrér overarbejde (kalenderen og appens startside). Kræver customers og tickets %>
+<form class="card formcard" id="ot-form" method="post" action="/overtime" hidden><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>"><h2>Registrér overarbejde</h2>
+<div class="row"><div class="shrink"><label for="ot-d">Dato</label><input id="ot-d" type="date" name="date" value="<%= today %>" max="<%= H.addDays(today, 1) %>" required></div>
+<div class="shrink"><label for="ot-s">Fra</label><input id="ot-s" type="time" name="start_time" value="16:00" required></div>
+<div class="shrink"><label for="ot-e">Til</label><input id="ot-e" type="time" name="end_time" value="18:00" required></div>
+<div><label for="ot-n">Hvad lavede du?</label><input id="ot-n" name="note" maxlength="500"></div></div>
+<% if (customers.length) { %><div class="row"><div><label for="ot-c">Kunde (valgfri)</label><select id="ot-c" name="customer_id" data-custsel="ot"><option value="">Ingen kunde</option><% customers.forEach(c => { %><option value="<%= c.id %>" data-bill="<%= PKG.billing(c.package) === 'usage' ? 1 : '' %>"><%= c.name %></option><% }) %></select></div>
+<div data-cust="ot" hidden><label for="ot-t">Sag (valgfri)</label><select id="ot-t" name="ticket_id"><option value="">Ingen sag</option><% tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div>
+<div data-cust="ot" class="shrink" hidden><label for="ot-r">Timepris (kr.)</label><input id="ot-r" name="rate" inputmode="decimal" placeholder="Kundens" title="Tom = kundens timepris" style="width:7rem"></div></div>
+<div data-cust="ot" hidden><label class="small"><input type="checkbox" name="billable" value="1" style="width:auto"> Fakturerbar</label>
+<p class="small muted">Tiden lægges også på kunden, så registrér den ikke igen som kundetid.</p></div><% } %>
+<p class="small" id="ot-calc"></p>
+<p class="small muted">De første 3 timers overarbejde på en dag giver +50 %, resten +100 %. Til afspadsering tæller en time med +50 % som 1,5 time og en time med +100 % som 2 timer. Din nærmeste leder godkender.</p>
+<p><button class="btn">Gem</button></p></form>
+<script>(() => { const f = document.getElementById('ot-form'), out = document.getElementById('ot-calc');
+  const run = () => { const [a, b] = [f.start_time.value, f.end_time.value].map((x) => x ? +x.slice(0, 2) * 60 + +x.slice(3) : null); if (a == null || b == null || a === b) { out.textContent = ''; return; }
+    const m = b > a ? b - a : b + 1440 - a, m50 = Math.min(180, m), m100 = m - m50, f1 = (x) => (Math.round(x / 6) / 10).toString().replace('.', ',');
+    out.innerHTML = `${f1(m)} timer: ${f1(m50)} t med +50 %${m100 ? ` og ${f1(m100)} t med +100 %` : ''} = <strong>${f1(m50 * 1.5 + m100 * 2)} timers afspadsering</strong> (hvis det er dagens første overarbejde).`; };
+  f.addEventListener('input', run); run(); })();</script>

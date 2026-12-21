@@ -1,0 +1,32 @@
+<%- include('partials/header', { navOn: '/mileage' }) %>
+<% const km = (n) => Number(n).toLocaleString('da-DK', { maximumFractionDigits: 1 }), uq = self ? '' : '&u=' + u.id, r = M.ratesFor(year); %>
+<div class="head"><div><h1><%= self ? 'Kørsel' : u.name %>, <%= year %></h1>
+<div class="muted small"><%= self ? 'Din kørselsbog' + (manager ? '. ' + manager.name + ' godkender.' : '') : 'Kørselsbog' %></div></div>
+<div style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="btn sec" href="?y=<%= Number(year) - 1 %><%= uq %>">‹ <%= Number(year) - 1 %></a><% if (year < today.slice(0, 4)) { %><a class="btn sec" href="?y=<%= Number(year) + 1 %><%= uq %>"><%= Number(year) + 1 %> ›</a><% } %>
+<% if (showMoney) { %><a class="btn sec" href="/mileage/export.csv?y=<%= year %><%= uq %>">Kørselsregnskab (CSV)</a><% } %><% if (self) { %><button class="btn" data-open="mi-form">+ Kørsel</button><% } else { %><a class="btn sec" href="/mileage">Min kørsel</a><% } %></div></div>
+<% if (team.length) { %><p class="small"><span>Dine medarbejderes kørsel:</span> <% team.forEach((x, i) => { %><a href="/mileage?u=<%= x.id %>&y=<%= year %>"><%= x.name %></a><%= i < team.length - 1 ? ', ' : '' %><% }) %></p><% } %>
+
+<% if (todo.length) { %><div class="card"><h2>Til godkendelse (<%= todo.length %>)</h2><table class="stack">
+<tr><th>Medarbejder</th><th>Dato</th><th>Tur</th><th class="right">Km</th><th></th></tr>
+<% todo.forEach(m => { %><tr><td><span class="ini"><%= m.initials %></span> <strong><%= m.name %></strong></td><td class="nowrap"><%= H.fmtDay(m.date) %></td>
+<td class="small"><span translate="no"><%= m.from_addr %> → <%= m.to_addr %></span><div class="muted" translate="no"><%= m.purpose %><%= m.cname ? ' · ' + m.cname : '' %></div></td><td class="right nowrap"><%= km(m.km) %> km</td>
+<td class="right"><form class="inline" method="post" action="/mileage/<%= m.id %>/decide"><%- include('partials/csrf') %><input name="note" placeholder="Kommentar" aria-label="Kommentar" style="width:9rem;display:inline-block"> <button class="btn sm ok" name="decision" value="approve">Godkend</button> <button class="btn sm bad" name="decision" value="reject">Afvis</button></form></td></tr><% }) %></table></div><% } %>
+
+<% if (self) { %><%- include('partials/mileform', { back: '', miOpen: MF.open }) %><% } %>
+
+<div class="grid g4"><div class="card stat"><div class="n"><%= km(stats.km) %></div><div class="l">godkendte km i året</div></div>
+<div class="card stat"><div class="n"><%= km(stats.pending) %></div><div class="l">km afventer godkendelse</div></div>
+<% if (showMoney) { %><div class="card stat"><div class="n"><%= kr(stats.due) %></div><div class="l">godtgørelse til udbetaling</div></div>
+<div class="card stat"><div class="n"><%= kr(stats.paid) %></div><div class="l">udbetalt i godtgørelse</div></div><% } %></div>
+
+<div class="card"><h2>Ture</h2><% if (!rows.length) { %><p class="muted">Ingen kørsel i <%= year %>.</p><% } else { %><table class="stack">
+<tr><th>Dato</th><th>Tur</th><th>Kunde</th><th class="right">Km</th><% if (showMoney) { %><th class="right">Godtgørelse</th><% } %><th>Status</th><th></th></tr>
+<% rows.forEach(m => { const st = M.STATUS[m.status]; %><tr><td class="nowrap"><%= H.fmtDay(m.date) %></td>
+<td class="small"><span translate="no"><%= m.from_addr %> → <%= m.to_addr %></span><div class="muted"><span translate="no"><%= m.purpose %></span><% if (m.vehicle !== 'car') { %> · <span><%= M.VEHICLES[m.vehicle] %></span><% } %><%= m.plate ? ' · ' + m.plate : '' %></div></td>
+<td class="small" data-label="Kunde"><%= m.cname || '–' %><% if (m.customer_id && m.billable) { %> <span class="pill <%= m.invoice_id ? 'ok' : '' %>"><%= m.invoice_id ? 'faktureret' : 'faktureres' %></span><% } %></td>
+<td class="right nowrap" data-label="Km"><%= km(m.km) %></td><% if (showMoney) { %><td class="right nowrap" data-label="Godtgørelse"><% if (m.status === 'rejected') { %>–<% } else { %><%= kr(m.amount) %><% } %></td><% } %>
+<td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (m.decision_note) { %><div class="small muted" translate="no"><%= m.decision_note %></div><% } %></td>
+<td class="right nowrap"><% if (self) { %><a class="btn sm sec" href="/mileage?copy=<%= m.id %>">Gentag</a> <% } %><% if (!M.locked(m) && ((self && m.status !== 'approved') || mayRemove)) { %><form class="inline" method="post" action="/mileage/<%= m.id %>/delete" onsubmit="return confirm('Fjern kørslen?')"><%- include('partials/csrf') %><button class="btn sm sec">Fjern</button></form><% } %></td></tr><% }) %></table><% } %>
+<p class="small muted">Satser for <%= year %>: <%= kr(r.high) %> pr. km op til 20.000 km om året, derefter <%= kr(r.low) %> · Cykel og knallert: <%= kr(r.bike) %></p>
+<p class="small muted">Kørsel mellem hjem og samme arbejdsplads er kun skattefri de første 60 arbejdsdage inden for 12 måneder (60-dages-reglen). Bro, færge og parkering er ikke med i satsen.</p></div>
+<%- include('partials/footer') %>

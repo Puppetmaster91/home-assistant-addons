@@ -1,10 +1,17 @@
 <%- include('partials/header', { navOn: '/payroll' }) %>
-<div class="head"><div><h1>Lønudbetaling</h1><div class="muted small">Godkendte udbetalinger af overarbejde og ubrugte feriefridage til næste lønkørsel. Selve kalenderen kan kun medarbejderen og nærmeste leder se.</div></div></div>
+<div class="head"><div><h1>Lønudbetaling</h1><div class="muted small">Godkendte udbetalinger af overarbejde, kørselsgodtgørelse og ubrugte feriefridage til næste lønkørsel. Selve kalenderen kan kun medarbejderen og nærmeste leder se.</div></div></div>
 <% const todo = rows.filter(r => r.status === 'approved'); %>
-<div class="grid g4"><div class="card stat"><div class="n"><%= todo.length %></div><div class="l">til lønkørsel</div></div>
+<div class="grid g4"><div class="card stat"><div class="n"><%= todo.length + kmDue.length %></div><div class="l">til lønkørsel</div></div>
 <div class="card stat"><div class="n"><%= H.h1(todo.reduce((a, r) => a + r.hours, 0)) %> t</div><div class="l">timers overarbejde</div></div>
 <div class="card stat"><div class="n"><%= H.h1(todo.reduce((a, r) => a + (r.days || 0), 0)) %></div><div class="l">feriefridage</div></div>
-<div class="card stat"><div class="n"><%= kr(todo.reduce((a, r) => a + (r.amount || 0), 0)) %></div><div class="l">beløb i alt (før skat)</div></div></div>
+<div class="card stat"><div class="n"><%= kmDue.reduce((a, g) => a + g.km, 0).toLocaleString('da-DK') %></div><div class="l">km kørsel</div></div>
+<div class="card stat"><div class="n"><%= kr(todo.reduce((a, r) => a + (r.amount || 0), 0) + kmDue.reduce((a, g) => a + g.amount, 0)) %></div><div class="l">beløb i alt (før skat)</div></div></div>
+<% if (kmDue.length) { %><div class="card" id="km"><h2>Kørselsgodtgørelse</h2><table>
+<tr><th>Medarbejder</th><th>Periode</th><th class="right">Km</th><th>Sats</th><th class="right">Beløb</th><th></th></tr>
+<% kmDue.forEach(g => { %><tr><td><span class="ini"><%= g.initials || '' %></span> <a href="/mileage?u=<%= g.user_id %>&y=<%= g.to.slice(0, 4) %>"><%= g.name %></a></td><td class="small nowrap"><%= g.from %><%= g.to !== g.from ? ' – ' + g.to : '' %></td><td class="right nowrap"><%= g.km.toLocaleString('da-DK') %></td>
+<td class="small"><% g.parts.forEach(p => { %><div class="nowrap"><%= p.km.toLocaleString('da-DK') %> km × <%= kr(p.rate) %></div><% }) %></td><td class="right nowrap"><strong><%= kr(g.amount) %></strong></td>
+<td class="right"><form class="inline" method="post" action="/mileage/paid"><%- include('partials/csrf') %><input type="hidden" name="ids" value="<%= g.ids.join(',') %>"><button class="btn sm">Markér udbetalt</button></form></td></tr><% }) %></table>
+<p class="small muted">Godkendt kørsel i egen bil, på motorcykel eller cykel. Er satsen højst statens takst, og er kørslen erhvervsmæssig, er godtgørelsen skattefri og indberettes særskilt i lønsystemet. Tryk på medarbejderen for at se turene og hente kørselsregnskabet.</p></div><% } %>
 <div class="card"><table>
 <tr><th>Medarbejder</th><th>Hvad</th><th>Sats</th><th>Beløb</th><th>Godkendt af</th><th>Status</th><th></th></tr>
 <% rows.forEach(r => { %><tr><td><span class="ini"><%= r.initials || '' %></span> <%= r.name %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td><td class="nowrap"><%= r.kind === 'feriefri' ? H.h1(r.days) + ' feriefridage' : H.h1(r.hours) + ' t overarbejde' %></td><td class="nowrap"><%= kr(r.rate) %><span class="small muted"><%= r.kind === 'feriefri' ? '/dag' : '/t' %></span></td><td class="nowrap"><strong><%= kr(r.amount) %></strong><% if (r.amount == null) { %><div class="small" style="color:var(--bad)">Løn mangler på medarbejderen</div><% } %></td>

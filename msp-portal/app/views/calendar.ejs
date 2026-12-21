@@ -19,19 +19,7 @@
 </table></div><% } %>
 
 <% if (self) { %>
-<form class="card formcard" id="ot-form" method="post" action="/overtime" hidden><%- include('partials/csrf') %><h2>Registrér overarbejde</h2>
-<div class="row"><div class="shrink"><label for="ot-d">Dato</label><input id="ot-d" type="date" name="date" value="<%= today %>" max="<%= H.addDays(today, 1) %>" required></div>
-<div class="shrink"><label for="ot-s">Fra</label><input id="ot-s" type="time" name="start_time" value="16:00" required></div>
-<div class="shrink"><label for="ot-e">Til</label><input id="ot-e" type="time" name="end_time" value="18:00" required></div>
-<div><label for="ot-n">Hvad lavede du?</label><input id="ot-n" name="note" maxlength="500"></div></div>
-<p class="small" id="ot-calc"></p>
-<p class="small muted">De første 3 timers overarbejde på en dag giver +50 %, resten +100 %. Til afspadsering tæller en time med +50 % som 1,5 time og en time med +100 % som 2 timer. Din nærmeste leder godkender.</p>
-<p><button class="btn">Gem</button></p></form>
-<script>(() => { const f = document.getElementById('ot-form'), out = document.getElementById('ot-calc');
-  const run = () => { const [a, b] = [f.start_time.value, f.end_time.value].map((x) => x ? +x.slice(0, 2) * 60 + +x.slice(3) : null); if (a == null || b == null || a === b) { out.textContent = ''; return; }
-    const m = b > a ? b - a : b + 1440 - a, m50 = Math.min(180, m), m100 = m - m50, f1 = (x) => (Math.round(x / 6) / 10).toString().replace('.', ',');
-    out.innerHTML = `${f1(m)} timer: ${f1(m50)} t med +50 %${m100 ? ` og ${f1(m100)} t med +100 %` : ''} = <strong>${f1(m50 * 1.5 + m100 * 2)} timers afspadsering</strong> (hvis det er dagens første overarbejde).`; };
-  f.addEventListener('input', run); run(); })();</script>
+<%- include('partials/otform', { back: '' }) %>
 
 <form class="card formcard" id="lv-form" method="post" action="/leave" hidden><%- include('partials/csrf') %><input type="hidden" name="back" value="/calendar?m=<%= m %>"><h2>Søg ferie eller fri</h2>
 <div class="row"><div class="shrink"><label for="lv-type">Type</label><select id="lv-type" name="type"><% for (const [k, v] of Object.entries(H.LEAVE)) { %><option value="<%= k %>"><%= v %><%= H.AUTO_LEAVE.includes(k) ? ' (meldes)' : '' %></option><% } %></select></div>
@@ -95,7 +83,7 @@
 <tr><th>Dato</th><th>Tid</th><th>Timer</th><th>Status</th><th></th></tr>
 <% recentOt.forEach(o => { const st = OT.STATUS[o.status]; %><tr><td class="nowrap"><%= H.fmtDay(o.date) %></td><td class="nowrap"><%= o.start_time %>–<%= o.end_time %><% if (o.note) { %><div class="muted"><%= o.note %></div><% } %></td>
 <td class="nowrap"><%= H.hm(o.minutes) %> → <%= H.h1(OT.value(o)) %></td><td><span class="pill <%= st[0] %>"><%= st[1] %></span></td>
-<td class="right"><% if ((self && ['pending','rejected'].includes(o.status)) || (!self && o.status !== 'cancelled')) { %><form class="inline" method="post" action="/overtime/<%= o.id %>/delete" onsubmit="return confirm('Fjern overarbejdet?')"><%- include('partials/csrf') %><button class="btn sm sec" title="Fjern" aria-label="Fjern overarbejdet">×</button></form><% } %></td></tr><% }) %></table><% } %></div>
+<td class="right"><% if (['pending','rejected'].includes(o.status) || (mayRemove && o.status !== 'cancelled')) { %><form class="inline" method="post" action="/overtime/<%= o.id %>/delete" onsubmit="return confirm('Fjern overarbejdet?')"><%- include('partials/csrf') %><button class="btn sm sec" title="Fjern" aria-label="Fjern overarbejdet">×</button></form><% } %></td></tr><% }) %></table><% } %></div>
 <div class="card"><h2>Udbetalinger</h2><% if (!pays.length) { %><p class="muted small">Ingen endnu.</p><% } else { %><table class="small">
 <tr><th>Anmodet</th><th>Timer</th><% if (showMoney) { %><th>Beløb</th><% } %><th>Status</th><th></th></tr>
 <% pays.forEach(p => { const st = OT.STATUS[p.status]; %><tr id="p<%= p.id %>"><td><%= fmtDate(p.created_at) %></td><td><%= p.kind === 'feriefri' ? H.h1(p.days) + ' feriefridage' : H.h1(p.hours) + ' t' %></td><% if (showMoney) { %><td><%= kr(p.amount) %></td><% } %><td><span class="pill <%= st[0] %>"><%= st[1] %></span><% if (p.decision_note) { %><div class="muted"><%= p.decision_note %></div><% } %></td>

@@ -8,6 +8,24 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll(`[data-open="${b.dataset.open}"]`).forEach((o) => { if (!el.contains(o)) o.classList.toggle('sec', !el.hidden); });
   if (!el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); el.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true }); }
 });
+// Menu på telefon
+document.getElementById('mburger')?.addEventListener('click', (e) => { const on = document.getElementById('side').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', on); if (on) window.scrollTo(0, 0); });
+// Vælges en kunde i en formular (data-custsel), vises kundens sager og felterne til kunden (data-cust)
+document.querySelectorAll('[data-custsel]').forEach((s) => {
+  const f = s.form, k = s.dataset.custsel, set = (user) => {
+    f.querySelectorAll(`[data-cust="${k}"]`).forEach((x) => { x.hidden = !s.value; });
+    f.querySelectorAll('option[data-c]').forEach((o) => { o.hidden = o.dataset.c !== s.value; });
+    if (!user) return;
+    if (f.ticket_id) f.ticket_id.value = '';
+    const o = s.selectedOptions[0]; if (f.billable) f.billable.checked = !!o.dataset.bill;
+    if (f.to_addr && o.dataset.addr && !f.to_addr.value) f.to_addr.value = o.dataset.addr;
+  };
+  s.addEventListener('change', () => set(true)); set(false);
+});
+// Uden forbindelse sendes formularen ikke, så det udfyldte bliver stående
+document.addEventListener('submit', (e) => { if (navigator.onLine === false) { e.preventDefault(); document.getElementById('off-warn').hidden = false; } }, true);
+window.addEventListener('online', () => { document.getElementById('off-warn').hidden = true; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // Hent et friskt CSRF-token, når man vender tilbage til en side, der har stået åben (fx efter nyt login i en anden fane)
 (() => {
   let last = 0;
@@ -26,4 +44,5 @@ document.addEventListener('click', (e) => {
 })();
 </script>
 <div class="flash error" id="sess-warn" hidden style="position:fixed;bottom:1rem;right:1rem;max-width:420px;z-index:50">Du er blevet logget ud. <a href="/login" target="_blank" rel="noopener">Log ind i en ny fane</a> og kom tilbage hertil, så kan du gemme uden at miste det, du har skrevet.</div>
+<div class="flash error" id="off-warn" hidden style="position:fixed;bottom:1rem;right:1rem;max-width:420px;z-index:51">Du er offline. Intet er sendt, og det, du har skrevet, står her stadig. Prøv igen, når der er forbindelse.</div>
 </main></div></body></html>

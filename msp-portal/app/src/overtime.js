@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS payouts (
 );
 `);
 
+// Overarbejde hos en kunde ligger også som en tidsregistrering, så det kommer på ugesedlen, sagen og fakturaen
+if (!db.prepare('PRAGMA table_info(overtime)').all().some((c) => c.name === 'time_entry_id')) db.exec('ALTER TABLE overtime ADD COLUMN time_entry_id INTEGER');
+
 const TIER1 = 180; // minutter med +50 % pr. dag
 const HOURS_PR_MONTH = 160.33;
 const STATUS = { pending: ['warn', 'Afventer'], approved: ['ok', 'Godkendt'], rejected: ['bad', 'Afvist'], cancelled: ['', 'Annulleret'], paid: ['info', 'Udbetalt'] };
@@ -41,6 +44,29 @@ function recomputeDay(uid, date) {
   }
 }
 const value = (o) => (o.m50 * 1.5 + o.m100 * 2) / 60; // timer til afspadsering
+
+function addTime(id, { customerId, ticketId, billable, rate }) {
+  const o = db.prepare('SELECT * FROM overtime WHERE id=?').get(id);
+  const tk = ticketId ? db.prepare('SELECT id FROM tickets WHERE id=? AND customer_id=?').get(ticketId, customerId) : null;
+  const s = String(rate ?? '').trim().replace(',', '.'), r = s !== '' && Number(s) >= 0 ? Number(s) : null;
+  const te = db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
+    .run(customerId, o.user_id, tk?.id || null, o.date, o.minutes, o.note || 'Overarbejde', billable ? 1 : 0, r).lastInsertRowid;
+  db.prepare('UPDATE overtime SET time_entry_id=? WHERE id=?').run(te, id);
+}
+// Fjernes overarbejdet, fjernes tiden på kunden også, medmindre den er faktureret (så returneres true)
+function dropTime(o) {
+  if (!o.time_entry_id) return false;
+  const t = db.prepare('SELECT * FROM time_entries WHERE id=?').get(o.time_entry_id);
+  if (t?.invoice_id) return true;
+  if (t) db.prepare('DELETE FROM time_entries WHERE id=?').run(t.id);
+  return false;
+}
+// Kunder og åbne sager til formularen (kun ledelse og support registrerer tid på kunder)
+function formData(user) {
+  if (!require('./auth').is(user, 'director', 'support')) return { customers: [], tickets: [] };
+  return { customers: db.prepare('SELECT id,name,package FROM customers ORDER BY name').all(),
+    tickets: db.prepare(`SELECT id, customer_id, subject, kind, created_at FROM tickets WHERE status NOT IN ${require('./cases').closedSql} ORDER BY id DESC LIMIT 200`).all() };
+}
 
 function rateOf(u) {
   if (u.hourly_wage) return Number(u.hourly_wage);
@@ -88,4 +114,4 @@ function seedDemo() {
   for (const d of [H.addDays(m, -7), H.addDays(m, -5), H.addDays(m, -1)]) recomputeDay(sara, d);
 }
 
-module.exports = { seedDemo, TIER1, HOURS_PR_MONTH, STATUS, validTime, span, recomputeDay, value, rateOf, bank };
+module.exports = { addTime, dropTime, formData, seedDemo, TIER1, HOURS_PR_MONTH, STATUS, validTime, span, recomputeDay, value, rateOf, bank };

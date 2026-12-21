@@ -273,6 +273,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     supporters: require('../rbac').usersWith({ area: 'support' }).filter((u) => require('../users').canLogin(u)),
     times: db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=? ORDER BY t.date DESC LIMIT 50').all(c.id),
     materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
+    trips: db.prepare("SELECT m.*, u.name uname FROM mileage m JOIN users u ON u.id=m.user_id WHERE m.customer_id=? AND m.status IN ('pending','approved','paid') ORDER BY m.date DESC LIMIT 50").all(c.id),
     audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
     price: lib.driftPrice(c), rate: lib.hourlyRate(c),
     scopes: IPS.forCustomer(c.id), NB,
@@ -641,7 +642,8 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
+  const MI = require('../mileage');
+  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });

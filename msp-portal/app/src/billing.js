@@ -15,6 +15,7 @@ if (!has('invoice_lines', 'discount')) db.exec('ALTER TABLE invoice_lines ADD CO
 for (const [c, d] of [['approved_at', 'TEXT'], ['approved_by', 'INTEGER'], ['dinero_status', 'TEXT'], ['dinero_synced', 'TEXT'], ['due_date', 'TEXT']]) if (!has('invoices', c)) db.exec(`ALTER TABLE invoices ADD COLUMN ${c} ${d}`);
 const SUBS = require('./subscriptions');
 const HC = require('./hourcards');
+const MI = require('./mileage');
 if (!has('invoice_lines', 'discount_type')) db.exec("ALTER TABLE invoice_lines ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'pct'");
 // Hvilket materiale eller klippekort linjen kommer fra (bruges af fortjenesten i economy.js). Ældre linjer findes ud fra teksten.
 if (!has('invoice_lines', 'material_id')) db.transaction(() => {
@@ -64,6 +65,8 @@ function generate(period) {
       for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id, t });
       const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
       for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: mm.unit || 'stk.', p: mm.unit_price, ma: mm.id });
+      // Godkendt kørsel til kunden, pris pr. km fra indstillingerne
+      for (const k of MI.unbilled(c.id, to)) lines.push({ d: `${k.date}: Kørsel, ${k.from_addr} til ${k.to_addr}`.slice(0, 250), q: k.km, u: 'km', p: MI.billRate(), mi: k.id });
       if (!lines.length) continue;
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
       const hrs = (m) => String(Math.round((m / 60) * 100) / 100).replace('.', ',');
@@ -84,6 +87,7 @@ function generate(period) {
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
         if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
+        if (l.mi) db.prepare('UPDATE mileage SET invoice_id=? WHERE id=?').run(inv, l.mi);
       }
       recalc(inv);
       created.push(inv);

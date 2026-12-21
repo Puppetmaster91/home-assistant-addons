@@ -1,0 +1,17 @@
+<%# Registrér kørsel (/mileage og appens startside). MF fra routes/mileage.js, back = '/app' eller tom %>
+<% const mf = MF.f; %>
+<form class="card formcard" id="mi-form" method="post" action="/mileage" <%= miOpen ? '' : 'hidden' %>><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
+<h2>Registrér kørsel</h2>
+<div class="row"><div class="shrink"><label for="mi-d">Dato</label><input id="mi-d" type="date" name="date" value="<%= today %>" max="<%= today %>" required></div>
+<div class="shrink"><label for="mi-km">Km</label><input id="mi-km" name="km" inputmode="decimal" placeholder="fx 24,5" value="<%= mf.km ? String(mf.km).replace('.', ',') : '' %>" style="width:7rem" required></div>
+<div class="shrink"><label><input type="checkbox" name="roundtrip" value="1" style="width:auto"> Tur/retur (km ganges med 2)</label></div></div>
+<% if (MF.customers.length) { %><div class="row"><div><label for="mi-c">Kunde (valgfri)</label><select id="mi-c" name="customer_id" data-custsel="mi"><option value="">Ingen kunde</option><% MF.customers.forEach(c => { %><option value="<%= c.id %>" data-addr="<%= c.address || '' %>" data-bill="<%= PKG.billing(c.package) === 'usage' ? 1 : '' %>" <%= mf.customer_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
+<% if (MF.tickets.length) { %><div data-cust="mi" hidden><label for="mi-t">Sag (valgfri)</label><select id="mi-t" name="ticket_id"><option value="">Ingen sag</option><% MF.tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden <%= mf.ticket_id === t.id ? 'selected' : '' %>><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div><% } %></div><% } %>
+<div class="row"><div><label for="mi-f">Fra (adresse)</label><input id="mi-f" name="from_addr" maxlength="200" list="mi-places" value="<%= mf.from_addr || '' %>" required></div>
+<div><label for="mi-to">Til (adresse, evt. via)</label><input id="mi-to" name="to_addr" maxlength="200" list="mi-places" value="<%= (mf.to_addr || '').replace(' (tur/retur)', '') %>" required></div></div>
+<datalist id="mi-places"><% MF.places.forEach(p => { %><option value="<%= p.replace(' (tur/retur)', '') %>"></option><% }) %></datalist>
+<label for="mi-p">Formål</label><input id="mi-p" name="purpose" maxlength="300" placeholder="Hvorfor kørte du?" value="<%= mf.purpose || '' %>" required>
+<div class="row"><div class="shrink"><label for="mi-v">Køretøj</label><select id="mi-v" name="vehicle"><% for (const [k, v] of Object.entries(M.VEHICLES)) { %><option value="<%= k %>" <%= mf.vehicle === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div class="shrink"><label for="mi-r">Reg.nr. (valgfri)</label><input id="mi-r" name="plate" maxlength="12" autocapitalize="characters" value="<%= mf.plate || '' %>" style="width:8rem"></div></div>
+<div data-cust="mi" hidden><label class="small"><input type="checkbox" name="billable" value="1" <%= mf.billable ? 'checked' : '' %> style="width:auto"> Kørslen faktureres kunden</label></div>
+<p><button class="btn">Gem</button></p></form>

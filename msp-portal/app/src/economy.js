@@ -4,6 +4,7 @@ const { db, getSettings } = require('./db');
 const lib = require('./lib');
 const B = require('./billing');
 const HC = require('./hourcards');
+const MI = require('./mileage');
 const COMPANY = require('./company');
 
 db.exec(`CREATE TABLE IF NOT EXISTS invoice_reminders (
@@ -44,18 +45,21 @@ function pending(c, s = getSettings()) {
       return { ...t, late: !!t.late, used, covered: t.minutes - rest, value: r2(r2(rest / 60) * B.rateOf(t, c, s)) };
     });
   const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL ORDER BY date').all(c.id).map((m) => ({ ...m, value: r2(m.qty * m.unit_price) }));
-  return { times, mats, left };
+  // Godkendt kørsel, der faktureres kunden
+  const trips = MI.unbilled(c.id, '9999-12-31').map((m) => ({ ...m, value: r2(m.km * MI.billRate()) }));
+  return { times, mats, trips, left };
 }
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
 // Alle betalende kunder med noget ufaktureret, glemt tid øverst
 function unbilled() {
   const s = getSettings();
   return db.prepare(`SELECT * FROM customers c WHERE package NOT IN ${FREE} AND (EXISTS (SELECT 1 FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL)
-    OR EXISTS (SELECT 1 FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL)) ORDER BY name`).all().map((c) => {
+    OR EXISTS (SELECT 1 FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL)
+    OR EXISTS (SELECT 1 FROM mileage k WHERE k.customer_id=c.id AND ${MI.UNBILLED})) ORDER BY name`).all().map((c) => {
     const p = pending(c, s), late = p.times.filter((t) => t.late);
-    return { id: c.id, name: c.name, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)),
+    return { id: c.id, name: c.name, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)), km: r2(sum(p.trips, (m) => m.km)), kmValue: r2(sum(p.trips, (m) => m.value)),
       late, lateMinutes: sum(late, (t) => t.minutes), lateValue: r2(sum(late, (t) => t.value)) };
-  }).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat - a.timeValue - a.mat);
+  }).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat + b.kmValue - a.timeValue - a.mat - a.kmValue);
 }
 // Til menuen: forfaldne fakturaer plus kunder med glemt tid
 const badCount = () => overdue().length + db.prepare(`SELECT COUNT(DISTINCT t.customer_id) n FROM time_entries t JOIN customers c ON c.id=t.customer_id
@@ -127,6 +131,7 @@ function profit(months = 12) {
     if (billing !== 'free') {
       for (const t of p.times.filter((x) => inWin(x.date))) work += t.value + sum(t.used, (u) => u.minutes * cardPrice.get(u.id));
       for (const m of p.mats.filter((x) => inWin(x.date))) if (m.unit === 'timer') work += m.value; else goods += m.value;
+      for (const m of p.trips.filter((x) => inWin(x.date))) work += m.value;
     }
     const tm = db.prepare('SELECT COALESCE(SUM(minutes),0) n, COALESCE(SUM(CASE WHEN billable=1 THEN 0 ELSE minutes END),0) nb FROM time_entries WHERE customer_id=? AND substr(date,1,7)>=? AND substr(date,1,7)<=?').get(c.id, from, to);
     if (!tm.n && Math.abs(work) < 0.005 && Math.abs(goods) < 0.005) continue;

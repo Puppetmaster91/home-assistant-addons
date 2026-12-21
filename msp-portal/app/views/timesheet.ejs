@@ -8,7 +8,7 @@
 <% if (today < w.mon || today > w.sun) { %><a class="btn sec" href="/timesheet?<%= uq.slice(1) %>">Denne uge</a><% } %>
 <a class="btn sec" href="/timesheet?d=<%= next %><%= uq %>">Uge <%= H.weekNo(next) %> ›</a>
 <% if (leader) { %><a class="btn sec" href="/timesheet/team?d=<%= w.mon %>">Hele teamet</a><% } %>
-<% if (self) { %><button class="btn" data-open="ts-form">+ Registrér tid</button><% } %></div></div>
+<% if (self) { %><a class="btn sec" href="/mileage?add=1">+ Kørsel</a><button class="btn" data-open="ts-form">+ Registrér tid</button><% } %></div></div>
 
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= H.hm(w.total) %> t</div><div class="l">registreret af <%= H.hm(w.norm) %> t i ugen</div></div>
@@ -17,36 +17,20 @@
 <div class="card stat"><div class="n"><%= H.hm(w.leaveMin) %> t</div><div class="l">fravær og ferie (tæller som norm)</div></div>
 </div>
 
-<form class="card formcard" id="ts-form" method="post" action="/timesheet/entry" <%= self && (w.missing.length || query.add) ? '' : 'hidden' %>><%- include('partials/csrf') %>
-<h2>Registrér tid</h2>
-<div class="row">
-<div class="shrink"><label for="ts-kind">Type</label><select id="ts-kind" name="kind" onchange="document.querySelectorAll('[data-k]').forEach(e=>e.hidden=e.dataset.k!==this.value)">
-<% if (customers.length) { %><option value="customer">Kundetid</option><% } %><option value="internal">Intern tid</option></select></div>
-<div class="shrink"><label for="ts-date">Dato</label><input id="ts-date" type="date" name="date" value="<%= (w.missing[0] || w.short[0])?.date || (today >= w.mon && today <= w.sun ? today : w.mon) %>" required></div>
-<div class="shrink"><label for="ts-h">Timer</label><input id="ts-h" name="hours" inputmode="decimal" placeholder="fx 1,5" style="width:7rem" required></div>
-<% if (customers.length) { %>
-<div data-k="customer"><label for="ts-c">Kunde</label><select id="ts-c" name="customer_id" onchange="const v=this.value;document.querySelectorAll('#ts-t option[data-c]').forEach(o=>o.hidden=o.dataset.c!==v);document.getElementById('ts-t').value=''"><option value="">Vælg kunde</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div>
-<div data-k="customer"><label for="ts-t">Sag (valgfri)</label><select id="ts-t" name="ticket_id"><option value="">Ingen sag</option><% tickets.forEach(t => { %><option value="<%= t.id %>" data-c="<%= t.customer_id %>" hidden><%= CASES.ref(t) %> <%= t.subject %></option><% }) %></select></div>
-<div data-k="customer" class="shrink"><label for="ts-r">Timepris (kr.)</label><input id="ts-r" name="rate" inputmode="decimal" placeholder="Kundens" title="Tom = kundens timepris" style="width:7rem"></div>
-<% } %>
-<div data-k="internal" <%= customers.length ? 'hidden' : '' %>><label for="ts-cat">Kategori</label><select id="ts-cat" name="category"><% H.ICATS.forEach(c => { %><option><%= c %></option><% }) %></select></div>
-</div>
-<label for="ts-d">Beskrivelse</label><input id="ts-d" name="description" placeholder="Hvad har du lavet?">
-<% if (customers.length) { %><label class="small" data-k="customer"><input type="checkbox" name="billable" checked style="width:auto"> Fakturerbar</label><% } %>
-<p><button class="btn">Gem</button></p></form>
+<%- include('partials/timeform', { back: '', tsOpen: self && (w.missing.length || query.add), tsDate: (w.missing[0] || w.short[0])?.date || (today >= w.mon && today <= w.sun ? today : w.mon) }) %>
 
 <div class="card"><table class="ts">
-<tr><th>Dag</th><th class="num">Kunder</th><th class="num">Internt</th><th>Fravær</th><th class="num">I alt</th><th class="num">Norm</th><th>Status</th></tr>
+<tr><th>Dag</th><th class="num">Kunder</th><th class="num">Internt</th><th>Fravær</th><th class="num">I alt</th><th class="num">Norm</th><% if (x.otSum) { %><th class="num">Overarbejde</th><% } %><% if (x.kmSum) { %><th class="num">Km</th><% } %><th>Status</th></tr>
 <% w.days.forEach(d => { const st = H.ST[d.st]; %>
 <tr class="st-<%= d.st %>"><td class="nowrap"><strong><%= d.label %></strong><%= d.hol ? ' · ' + d.hol : '' %></td>
 <td class="num"><%= d.cust ? H.hm(d.cust) : '' %></td><td class="num"><%= d.intern ? H.hm(d.intern) : '' %></td>
 <td><% if (d.leave) { %><span class="pill <%= d.leave.status === 'approved' ? 'info' : 'warn' %>"><%= H.LEAVE[d.leave.type] %><%= d.leave.half ? ' (½)' : '' %><%= d.leave.status === 'pending' ? ', afventer' : '' %></span><% } %></td>
-<td class="num"><strong><%= d.total ? H.hm(d.total) : '' %></strong></td><td class="num muted"><%= d.norm ? H.hm(d.norm) : '–' %></td>
+<td class="num"><strong><%= d.total ? H.hm(d.total) : '' %></strong></td><td class="num muted"><%= d.norm ? H.hm(d.norm) : '–' %></td><% if (x.otSum) { %><td class="num"><%= x.ot[d.date] ? H.hm(x.ot[d.date]) : '' %></td><% } %><% if (x.kmSum) { %><td class="num"><%= x.km[d.date] ? x.km[d.date].toLocaleString('da-DK') : '' %></td><% } %>
 <td><% if (st[1]) { %><span class="pill <%= st[0] %>"><%= st[1] %><%= d.st === 'short' ? ' (' + H.hm(d.norm - d.cover) + ' t)' : '' %></span><% } %></td></tr>
 <% }) %>
-<tr><td><strong>Uge <%= w.no %></strong></td><td class="num"><%= H.hm(w.cust) %></td><td class="num"><%= H.hm(w.intern) %></td><td><%= w.leaveMin ? H.hm(w.leaveMin) + ' t' : '' %></td><td class="num"><strong><%= H.hm(w.total) %></strong></td><td class="num"><%= H.hm(w.norm) %></td><td></td></tr>
+<tr><td><strong>Uge <%= w.no %></strong></td><td class="num"><%= H.hm(w.cust) %></td><td class="num"><%= H.hm(w.intern) %></td><td><%= w.leaveMin ? H.hm(w.leaveMin) + ' t' : '' %></td><td class="num"><strong><%= H.hm(w.total) %></strong></td><td class="num"><%= H.hm(w.norm) %></td><% if (x.otSum) { %><td class="num"><%= H.hm(x.otSum) %></td><% } %><% if (x.kmSum) { %><td class="num"><%= x.kmSum.toLocaleString('da-DK') %></td><% } %><td></td></tr>
 </table>
-<p class="small muted">Normtiden er <%= H.h1(u.weekly_hours) %> timer fordelt på arbejdsdagene. Helligdage og godkendt fravær tæller som udfyldt. En dag regnes som udfyldt, når der mangler mindre end et kvarter.</p></div>
+<p class="small muted">Normtiden er <%= H.h1(u.weekly_hours) %> timer fordelt på arbejdsdagene. Helligdage og godkendt fravær tæller som udfyldt. En dag regnes som udfyldt, når der mangler mindre end et kvarter.<% if (x.otSum) { %> Overarbejde vises for sig og godkendes i Min kalender.<% } %></p></div>
 
 <div class="card"><h2>Registreringer i ugen</h2>
 <% if (!entries.length) { %><p class="muted">Ingen registreringer endnu.</p><% } else { %>

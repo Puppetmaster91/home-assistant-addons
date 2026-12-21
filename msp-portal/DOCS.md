@@ -55,6 +55,24 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 - **Gentagende opgaver**: menuen Sager → Gentagende opgaver. Sagen oprettes det valgte antal dage før forfaldsdatoen (tjekkes hvert 5. minut). Var portalen slukket længe, laves kun én sag, og datoen springer frem.
 - **Notifikationer**: Indstillinger → Integrationer → Notifikationer. Læg telefonnummer på medarbejderne og en vagtplan (afdeling med vagtordning), eller skriv faste numre. Til push er ntfy nemmest: installér ntfy-appen, abonnér på et langt, hemmeligt emne, og skriv `https://ntfy.sh/<emne>` i feltet. Brug Send testbesked for at prøve. Helligdage følger portalens helligdagskalender.
 
+## Portalen som app på telefonen
+
+1. Åbn portalen på dit domæne med HTTPS. Installation virker ikke på `http://<ip>:8742`.
+2. iPhone og iPad: åbn i Safari, tryk Del og derefter Føj til hjemmeskærm. Android: åbn i Chrome, og tryk Installér appen på startsiden eller Føj til startskærm i menuen.
+3. Log ind i appen. På iPhone har appen sit eget login, også selv om du er logget ind i Safari.
+
+Bag Nginx Proxy Manager kræver appen ingen ekstra opsætning. Er adgangen begrænset til bestemte netværk (Access List), gælder det også appen: installér og brug den på netværket eller via VPN. Afviser proxyen telefonen, viser appen "Portalen kan ikke nås". Appen gemmer ingen kundedata på telefonen, så registreringer kræver forbindelse.
+
+## Kørsel og overarbejde
+
+Kørsel registreres under Personale → Kørsel eller på appens startside. Nærmeste leder godkender; har medarbejderen ingen leder, er turen godkendt med det samme. Kørsel i egen bil eller på cykel giver godtgørelse, firmabil gør ikke. Satserne står pr. år under Indstillinger → Fakturering og moms → Kørsel og er udfyldt med statens takster for 2026 og 2027. Tilføj det nye år, når Skatterådet har meldt taksterne ud. Bil og motorcykel får høj sats op til 20.000 km pr. kalenderår og derefter lav sats.
+
+Godkendt godtgørelse vises under Lønudbetaling. Udfyld lønarten for Kørselsgodtgørelse, så den kommer med i løneksporten. Årets kørselsregnskab hentes som CSV på siden Kørsel. Du skal selv vurdere, om kørslen er erhvervsmæssig (60-dages-reglen), og om jeres sats er skattefri.
+
+Vælges en kunde, og er "Kørslen faktureres kunden" sat, kommer turen med i næste fakturakørsel, når den er godkendt. Prisen pr. km er den samme for alle kunder og rettes samme sted som satserne.
+
+Overarbejde kan også knyttes til en kunde. Så lægges tiden både som overarbejde til medarbejderen og som tid på kunden. Registrér den derfor ikke igen som kundetid.
+
 ## Fakturering og Dinero
 
 Under Fakturering laver du månedens fakturakørsel: vælg perioden, og tryk Lav kladder. Kørslen giver én kladde pr. kunde. Drift-kunder får den faste månedspris én gang pr. måned. Faste abonnementer (se nedenfor) kommer med for perioden. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er godkendt.

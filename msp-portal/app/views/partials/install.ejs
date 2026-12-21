@@ -1,0 +1,16 @@
+<%# Læg portalen på telefonen. Skjules, når den allerede kører som app %>
+<div class="card" id="pwa-card"><h2>Portalen som app</h2>
+<p class="small">Læg portalen på telefonens hjemmeskærm, så den åbner i sit eget vindue som en app.</p>
+<p id="pwa-go" hidden><button type="button" class="btn" id="pwa-btn">Installér appen</button></p>
+<p class="small"><strong>iPhone og iPad:</strong> <span>åbn portalen i Safari, tryk på Del, og vælg Føj til hjemmeskærm.</span></p>
+<p class="small"><strong>Android:</strong> <span>åbn portalen i Chrome, tryk på menuen ⋮, og vælg Føj til startskærm eller Installer app.</span></p>
+<p class="small flash error" id="pwa-http" hidden>Du bruger portalen uden HTTPS. Åbn den på dit domæne med HTTPS for at installere den.</p>
+<p class="small muted">Er portalen begrænset til bestemte netværk, virker appen også kun derfra eller via VPN.</p></div>
+<script>(() => {
+  const $ = (i) => document.getElementById(i); let ev = null;
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) { $('pwa-card').hidden = true; return; }
+  $('pwa-http').hidden = window.isSecureContext;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ev = e; $('pwa-go').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('pwa-card').hidden = true; });
+  $('pwa-btn').addEventListener('click', async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; $('pwa-go').hidden = true; });
+})();</script>

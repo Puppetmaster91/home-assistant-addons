@@ -4,12 +4,14 @@
 const { db, getSettings, setSetting } = require('./db');
 const hr = require('./hr');
 const OT = require('./overtime');
+const M = require('./mileage');
 require('./xpay'); // kolonnerne kind/days på payouts
 
 // Lønart pr. linjetype. Tom lønart = linjen kommer ikke med.
 const TYPES = {
   overtime: 'Overarbejde (timer inkl. tillæg)',
   feriefri: 'Udbetalte feriefridage (dage)',
+  km: 'Kørselsgodtgørelse (km)',
   ferie: 'Ferie (dage)', feriefri_held: 'Afholdte feriefridage (dage)', afspadsering: 'Afspadsering (dage)',
   sygdom: 'Sygdom (dage)', barnsyg: 'Barns 1. sygedag (dage)', kursus: 'Kursus (dage)', fri: 'Fri uden løn (dage)', andet: 'Andet fravær (dage)',
 };
@@ -34,6 +36,8 @@ function lines(month) {
     if (p.kind === 'feriefri') out.push({ u, type: 'feriefri', qty: p.days, rate: p.rate, amount: p.amount, text: p.note || 'Ubrugte feriefridage', payout: p.id });
     else { const rate = p.rate || OT.rateOf(p); out.push({ u, type: 'overtime', qty: p.hours, rate, amount: p.amount ?? (rate ? Math.round(p.hours * rate * 100) / 100 : null), text: p.note || 'Overarbejde', payout: p.id }); }
   }
+  // Godkendt kørselsgodtgørelse, der ikke er udbetalt: én linje pr. medarbejder og sats
+  for (const g of M.payable()) for (const p of g.parts) out.push({ u: byId.get(g.user_id) || db.prepare('SELECT * FROM users WHERE id=?').get(g.user_id), type: 'km', qty: p.km, rate: p.rate, amount: p.amount, text: `Kørselsgodtgørelse ${g.from} til ${g.to}`, trips: p.ids });
   // Godkendt fravær i måneden, talt i arbejdsdage
   for (const l of db.prepare("SELECT * FROM leave_requests WHERE status='approved' AND from_date<=? AND to_date>=? ORDER BY user_id, from_date").all(to, from)) {
     const u = byId.get(l.user_id); if (!u) continue;

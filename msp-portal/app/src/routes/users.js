@@ -251,6 +251,7 @@ router.get('/users/:id/export.json', requirePerm('users.admin'), loadTarget, (re
   const { password_hash, totp_secret, ...u } = req.target;
   u.documents = db.prepare('SELECT title,category,original_name,size,visible,created_at FROM user_documents WHERE user_id=?').all(u.id);
   u.initials_history = db.prepare('SELECT ini,from_date,to_date FROM initials_registry WHERE user_id=?').all(u.id);
+  u.mileage = db.prepare("SELECT date,vehicle,plate,from_addr,to_addr,purpose,km,amount,status FROM mileage WHERE user_id=? AND status!='cancelled' ORDER BY date").all(u.id);
   U.log(req.user.id, req.target, 'user.exported', 'GDPR-eksport', req.ip);
   res.attachment(`bruger-${u.id}.json`).json(u);
 });

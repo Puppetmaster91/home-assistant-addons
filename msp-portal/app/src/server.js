@@ -22,8 +22,10 @@ hr.seedDemo();
 const OT = require('./overtime');
 const rbac = require('./rbac');
 require('./custcode');
+require('./mileage');
 require('./vault'); // boksen med kunders adgangskoder (tabel + evt. oplåsning fra nøglefil)
 const DEV = require('./devices');
+const PWA = require('./pwa');
 const { is, may } = require('./auth');
 OT.seedDemo();
 
@@ -33,6 +35,7 @@ app.set('views', path.join(__dirname, '..', 'views'));
 app.set('trust proxy', 'loopback, linklocal, uniquelocal'); // bag Nginx Proxy Manager på lokalnettet
 app.disable('x-powered-by');
 
+app.use(PWA.router); // app-manifest og service worker: uden session, så de altid kan hentes
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/static', express.static(path.join(__dirname, '..', 'public')));
@@ -86,7 +89,7 @@ app.use((req, res, next) => {
   const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
   req.user = valid && req.session.twofaOk ? u : null;
   if (req.user) { const R = rbac.resolve(req.user); Object.assign(req.user, { areas: R.areas, perms: R.perms, roles: R.roles }); }
-  Object.assign(res.locals, lib, { CASES: require('./cases'), COMPANY: require('./company'), ATT: require('./attachments'), mailOn: require('./mail').on(),
+  Object.assign(res.locals, lib, { CASES: require('./cases'), COMPANY: require('./company'), ATT: require('./attachments'), ASSET_V: PWA.VERSION, mailOn: require('./mail').on(),
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
@@ -118,7 +121,8 @@ app.use((req, res, next) => {
     res.locals.leaveToDecide = [...db.prepare("SELECT user_id FROM leave_requests WHERE status='pending'").all(), ...db.prepare("SELECT user_id FROM vacation_transfers WHERE status='pending'").all()].filter((r) => hr.canDecide(req.user, r, c)).length;
     const mine = c.users.filter((x) => c.managerOf(x.id) === req.user.id).map((x) => x.id);
     res.locals.calToDecide = mine.length ? db.prepare(`SELECT (SELECT COUNT(*) FROM overtime WHERE status='pending' AND user_id IN (${mine.join(',')})) + (SELECT COUNT(*) FROM payouts WHERE status='pending' AND user_id IN (${mine.join(',')})) n`).get().n : 0;
-    res.locals.payrollTodo = may(req.user, 'payroll') ? db.prepare("SELECT COUNT(*) n FROM payouts WHERE status='approved'").get().n : 0;
+    res.locals.kmToDecide = mine.length ? db.prepare(`SELECT COUNT(*) n FROM mileage WHERE status='pending' AND user_id IN (${mine.join(',')})`).get().n : 0;
+    res.locals.payrollTodo = may(req.user, 'payroll') ? db.prepare("SELECT (SELECT COUNT(*) FROM payouts WHERE status='approved') + (SELECT COUNT(DISTINCT user_id) FROM mileage WHERE status='approved' AND amount>0) n").get().n : 0;
     res.locals.hrRequests = is(req.user, 'director', 'hr') ? db.prepare("SELECT COUNT(*) n FROM hr_requests WHERE status='pending'").get().n : 0;
   }
   next();
@@ -140,6 +144,7 @@ app.use(require('./routes/roles'));
 app.use(require('./routes/website'));
 app.use(require('./routes/hr'));
 app.use(require('./routes/calendar'));
+app.use(require('./routes/mileage'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));

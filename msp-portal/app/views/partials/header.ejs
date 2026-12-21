@@ -1,6 +1,7 @@
 <%- include('head') %>
 <body><div class="app">
-<nav class="side">
+<header class="mtop noprint"><button type="button" class="mburger" id="mburger" aria-controls="side" aria-expanded="false" aria-label="Menu">☰</button><a href="/<%= user.role === 'customer' ? 'portal' : 'app' %>" translate="no"><%= settings.company_name %></a></header>
+<nav class="side" id="side">
   <div class="logo">⛭ <%= settings.company_name %></div>
   <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
   <% if (user.role === 'customer') { %>
@@ -30,6 +31,7 @@
     <div class="sec">Personale</div>
     <%- nav('/calendar', 'Min kalender', locals.calToDecide || '') %>
     <%- nav('/timesheet', 'Ugeseddel') %>
+    <%- nav('/mileage', 'Kørsel', locals.kmToDecide || '') %>
     <% if (locals.isLeader || locals.leaveToDecide) { %><%- nav('/leave', 'Teamets fravær', locals.leaveToDecide || '') %><% } %>
     <% if (locals.hasOncall) { %><%- nav('/oncall', 'Vagtplan') %><% } %>
     <% if (locals.isLeader) { %><%- nav('/stats', 'Statistik') %><% } %>
@@ -57,6 +59,8 @@
     <div class="small" style="margin-top:.35rem"><%- include('langpick') %></div>
   </div>
 </nav>
+<% if (user.role !== 'customer') { const tab = (href, icon, label, n) => `<a href="${href}" class="${path === href || path.startsWith(href + '/') ? 'on' : ''}"><i aria-hidden="true">${icon}</i><span>${label}</span>${n ? `<b class="bubble">${n}</b>` : ''}</a>`; %>
+<nav class="mtabs noprint" aria-label="Genveje"><%- tab('/app', '⌂', 'Start') %><% if (can('director','support')) { %><%- tab('/tickets', '✉', 'Sager') %><% } %><%- tab('/timesheet', '◷', 'Tid') %><%- tab('/mileage', '⇄', 'Kørsel', locals.kmToDecide) %><%- tab('/calendar', '▦', 'Kalender', locals.calToDecide) %></nav><% } %>
 <main class="main">
 <% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.msg %></div><% } %>
 <% if (user.role !== 'customer' && !user.totp_enabled) { %><div class="flash error small">Du har ikke slået to-faktor til. <a href="/profile">Slå det til nu</a> – det anbefales for alle interne brugere.</div><% } %>

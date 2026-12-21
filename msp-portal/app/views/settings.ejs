@@ -35,6 +35,15 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 <label>Standardtimepris<%= exVat() %> (kr.)</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>" style="max-width:10rem">
 <p class="small muted">Bruges, når hverken kunden eller pakken har sin egen timepris. Månedspriserne står på pakkerne under <a href="/services#pakker">Ydelser</a>.</p>
 <p><button class="btn">Gem</button></p></form>
+<div class="card" id="mileage" data-k="kilometer kilometerpenge km befordring takst mileage allowance"><h2>Kørsel</h2>
+<form method="post" action="/settings"><%- include('partials/csrf') %><input type="hidden" name="back" value="mileage">
+<label for="km-bill">Pris pr. km på kundens faktura<%= exVat() %> (kr.)</label><div class="row"><input id="km-bill" type="number" step="0.01" min="0" name="km_bill_rate" value="<%= settings.km_bill_rate %>" style="max-width:10rem"><button class="btn shrink">Gem</button></div></form>
+<h3>Godtgørelse til medarbejdere (kr. pr. km)</h3>
+<table class="small"><tr><th>År</th><th>Bil, op til 20.000 km</th><th>Bil, derover</th><th>Cykel og knallert</th><th></th></tr>
+<% const kv = (n) => n == null ? '' : n.toFixed(2).replace('.', ','); [...kmRates, null].forEach(r => { const id = 'kmr-' + (r ? r.year : 'ny'); %><tr><td><form id="<%= id %>" method="post" action="/settings/mileage"><%- include('partials/csrf') %></form><% if (r) { %><input type="hidden" form="<%= id %>" name="year" value="<%= r.year %>"><strong><%= r.year %></strong><% } else { %><input form="<%= id %>" name="year" inputmode="numeric" placeholder="<%= (kmRates[0]?.year || new Date().getFullYear()) + 1 %>" aria-label="År" required style="width:5rem"><% } %></td>
+<% for (const [k, l] of [['high', 'Bil, op til 20.000 km'], ['low', 'Bil, derover'], ['bike', 'Cykel og knallert']]) { %><td><input form="<%= id %>" name="<%= k %>" inputmode="decimal" value="<%= r ? kv(r[k]) : '' %>" aria-label="<%= l %>" required style="width:5rem"></td><% } %>
+<td><button class="btn sm sec" form="<%= id %>"><%= r ? 'Gem' : 'Tilføj år' %></button></td></tr><% }) %></table>
+<p class="small muted">Statens takster for skattefri godtgørelse er udfyldt for 2026 og 2027. De nye kommer hvert år i november eller december. Er satsen højere end statens, bliver godtgørelsen skattepligtig. Et år uden egne satser bruger det seneste års. Ændres en sats, regnes ture, der ikke er udbetalt, om.</p></div>
 </section>
 
 <%- sec('cases') %>

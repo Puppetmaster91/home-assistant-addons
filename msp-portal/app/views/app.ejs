@@ -1,0 +1,19 @@
+<%- include('partials/header', { navOn: '/app' }) %>
+<% const f = query.f; %>
+<div class="head"><div><h1>Hej <span translate="no"><%= user.name.split(' ')[0] %></span></h1><div class="muted small"><%= H.fmtDay(today) %><%= day.hol ? ' · ' + day.hol : '' %></div></div></div>
+<% if (onCall) { %><div class="flash info">Du har vagt til <%= onCall.ends_at.replace('T', ' ') %>.</div><% } %>
+<div class="appgrid">
+<button type="button" class="btn" data-open="ts-form">+ Tid</button><button type="button" class="btn" data-open="mi-form">+ Kørsel</button><button type="button" class="btn" data-open="ot-form">+ Overarbejde</button>
+<% if (can('director','support')) { %><a class="btn sec" href="/tickets">Alle sager</a><% } %></div>
+<%- include('partials/timeform', { back: '/app', tsOpen: f === 'time', tsDate: today }) %>
+<%- include('partials/mileform', { back: '/app', miOpen: f === 'km' }) %>
+<%- include('partials/otform', { back: '/app' }) %>
+<% if (f === 'ot') { %><script>document.getElementById('ot-form').hidden = false;</script><% } %>
+<div class="grid g4"><a class="card stat" href="/timesheet"><div class="n"><%= H.hm(day.total) %> t</div><div class="l">registreret i dag</div></a>
+<a class="card stat" href="/timesheet"><div class="n"><%= H.hm(w.total) %> t</div><div class="l">registreret af <%= H.hm(w.norm) %> t i ugen</div></a></div>
+<% if (can('director','support')) { %><div class="card"><h2>Mine og ledige sager</h2><table>
+<% cases.forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><div class="small muted"><%= t.cname %><% if (!t.assigned_to) { %> · <span>ledig</span><% } %></div></td>
+<td class="right"><span class="pill <%= ['warning','breached'].includes(t.sla) ? t.sla : CASES.statusPill(t.status) %>"><%= t.sla === 'warning' ? 'SLA snart' : t.sla === 'breached' ? 'SLA overskredet' : CASES.statusLabel(t) %></span></td></tr><% }) %>
+<% if (!cases.length) { %><tr><td class="muted">Ingen åbne sager.</td></tr><% } %></table></div><% } %>
+<%- include('partials/install') %>
+<%- include('partials/footer') %>
