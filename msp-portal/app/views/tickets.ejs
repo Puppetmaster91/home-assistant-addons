@@ -14,7 +14,7 @@
 <% tickets.forEach(t => { const k = K.kindOf(t); %><tr>
 <td><span class="pill k-<%= k %>"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %></td>
 <td><%= t.cname %></td>
-<td><span class="pill <%= K.statusPill(t.status) %>"><%= K.statusLabel(t) %></span></td>
+<td><span class="pill <%= K.statusPill(t.status) %>"><%= K.statusLabel(t) %></span><% if (t.close_code && K.isClosed(t)) { %><div class="small muted"><%= t.close_code %></div><% } %></td>
 <td class="small"><% if (k === 'incident') { %><%= PRIORITIES[t.priority] %> · <span class="pill <%= t.sla === 'none' ? 'info' : t.sla %>"><%= t.sla === 'none' ? 'PME, uden SLA' : 'SLA ' + {ok:'ok',warning:'snart',breached:'overskredet',met:'overholdt'}[t.sla] %></span>
 <% } else if (k === 'change') { %><%= K.CHANGE_TYPES[t.change_type] || '' %> · risiko <%= (K.RISKS[t.risk] || '–').toLowerCase() %>
 <% } else if (k === 'problem') { %><%= PRIORITIES[t.priority] %><%= t.root_cause ? ' · årsag fundet' : '' %>

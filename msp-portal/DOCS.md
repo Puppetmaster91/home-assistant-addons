@@ -19,6 +19,9 @@ Backup er sat til "cold", så appen stoppes kortvarigt under backup. Det sikrer,
 ## Ændring af port
 Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx Proxy Manager også.
 
+## Lukkekoder på sager
+Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Listen over koder rettes under Indstillinger → Lukkekoder, én pr. linje og pr. sagstype. Et tomt felt giver standardlisten.
+
 ## Overvågning og prober
 
 Under hver kunde, på fanen **Overvågning**, opretter du checks: ping, TCP-port, HTTP(S) og API (statuskode, tekst, regex-webscrape, JSON-sti og SSL-certifikat), DNS og SNMP v1, v2c og v3 (get, walk og procent af to OID'er). Der er skabeloner til printere, UPS'er, Synology, QNAP, switche og hjemmesider, så de fleste checks virker uden opsætning.

@@ -152,20 +152,32 @@ router.post('/tickets/:id/update', requireRole('director', 'support'), (req, res
   const f = { status, priority: lib.PRIORITIES[b.priority] ? b.priority : t.priority, assigned_to: num(b.assigned_to), subject: txt(b.subject, 200) || t.subject, ...(b.details ? kindFields(kind, b) : {}) };
   if (b.details && kind === 'change' && f.change_type === 'standard') f.needs_approval = 0;
   const wasClosed = K.isClosed(t), nowClosed = K.CLOSED.has(status);
+  // Lukkekode og lukketekst: skal udfyldes, når sagen lukkes fra statusformularen (detaljeformularerne sender dem ikke)
+  if (nowClosed && (!wasClosed || 'close_code' in b)) {
+    const code = txt(String(b.close_code || '').trim(), 100), note = txt(String(b.close_note || '').trim(), 4000);
+    const codes = K.closeCodes(kind);
+    if (!code || !note || (!codes.includes(code) && code !== t.close_code)) {
+      flash(req, 'error', 'Vælg en lukkekode og skriv en lukketekst, før sagen lukkes.');
+      return res.redirect(`/tickets/${t.id}`);
+    }
+    f.close_code = code; f.close_note = note;
+  } else if (!nowClosed) { f.close_code = null; f.close_note = null; }
   f.closed_at = nowClosed ? t.closed_at || lib.sqlNow() : null;
   if (kind === 'incident') f.resolved_at = status === 'resolved' ? t.resolved_at || lib.sqlNow() : null;
   db.prepare(`UPDATE tickets SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: t.id });
   if (kind === 'incident' && status !== 'open' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
   if (status !== t.status) {
-    sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}`, 1);
+    sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}${f.close_code ? `\nLukkekode: ${f.close_code}\n${f.close_note}` : ''}`, 1);
     // Kunden får besked om de statusskift, der betyder noget for dem
     const say = { resolved: 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.', waiting: 'Vi venter på svar fra jer for at komme videre. Svar gerne på denne mail.',
       in_progress: kind === 'change' ? 'Vi går i gang med ændringen nu.' : null, completed: 'Ændringen er gennemført.', failed: 'Ændringen gik ikke som planlagt og er rullet tilbage. Vi vender tilbage med en ny plan.', done: 'Projektet er afsluttet. Tak for samarbejdet.' }[status];
-    if (say && kind !== 'problem' && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say, { intro: `Status: ${K.STATUS[kind][status]}` }));
+    if (say && kind !== 'problem' && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say + (f.close_note ? `\n\nLøsning:\n${f.close_note}` : ''), { intro: `Status: ${K.STATUS[kind][status]}` }));
+  } else if (nowClosed && f.close_code && (f.close_code !== t.close_code || f.close_note !== t.close_note)) {
+    sysMsg(t.id, req.user.id, `Lukning rettet\nLukkekode: ${f.close_code}\n${f.close_note}`, 1);
   }
   // Et løst problem lukker de åbne incidents, der hører til det
   if (kind === 'problem' && status === 'resolved' && t.status !== 'resolved') require('../alarms').resolveProblem(t.id, req.user.id);
-  audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}`, req.ip);
+  audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}${f.close_code ? ` (${f.close_code})` : ''}`, req.ip);
   if (nowClosed && !wasClosed) db.prepare("UPDATE access_grants SET status='revoked', revoked_at=datetime('now'), revoked_by=? WHERE ticket_id=? AND status='active'").run(req.user.id, t.id);
   res.redirect(`/tickets/${t.id}`);
 });
@@ -198,6 +210,7 @@ router.post('/tickets/:id/approve', requireLogin, (req, res) => {
   const how = isCust ? 'i portalen' : (txt(req.body.how, 60) || 'telefonisk') + `, registreret af ${req.user.name}`;
   db.prepare("UPDATE tickets SET status=?, approval=?, approved_by=?, approved_name=?, approved_at=datetime('now'), approval_note=? WHERE id=?")
     .run(ok ? 'approved' : 'rejected', ok ? 'approved' : 'rejected', isCust ? req.user.id : null, name, txt(req.body.note, 2000), t.id);
+  if (!ok) db.prepare('UPDATE tickets SET close_code=?, close_note=?, closed_at=COALESCE(closed_at, datetime(\'now\')) WHERE id=?').run('Afvist', `Afvist af ${name}.${req.body.note ? ' ' + txt(req.body.note, 2000) : ''}`, t.id);
   sysMsg(t.id, req.user.id, `${ok ? 'Godkendt' : 'Afvist'} af ${name} (${how}).${req.body.note ? '\n' + req.body.note : ''}`);
   audit(req.user.id, ok ? 'change.approved' : 'change.rejected', t.customer_id, `${K.ref(t)} af ${name}`, req.ip);
   if (isCust) bg(mail().notifyStaff(t.id, `Ændringen er ${ok ? 'godkendt' : 'afvist'}.${req.body.note ? '\n\n' + req.body.note : ''}`, name));

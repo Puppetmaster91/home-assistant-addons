@@ -48,7 +48,7 @@ function closeTicket(ticketId, m) {
   if (!isOpen(t)) return false;
   // Lukkes kun, hvis alle sagens alarmer er løst
   if (db.prepare('SELECT 1 FROM alerts WHERE ticket_id=? AND resolved_at IS NULL').get(t.id)) return false;
-  db.prepare("UPDATE tickets SET status='resolved', resolved_at=datetime('now'), closed_at=datetime('now'), sla_excluded=1 WHERE id=?").run(t.id);
+  db.prepare("UPDATE tickets SET status='resolved', resolved_at=datetime('now'), closed_at=datetime('now'), sla_excluded=1, close_code=?, close_note=? WHERE id=?").run(K.AUTO_CLOSE.pme, `Udstyret var i planlagt vedligehold (${m.title || 'vedligehold'}).`, t.id);
   msg(t.id, `Lukket automatisk: udstyret er i planlagt vedligehold (PME: ${m.title || 'vedligehold'}, ${K.toLocal(m.starts_at).replace('T', ' ')} til ${K.toLocal(m.ends_at).replace('T', ' ')}). Tæller ikke i SLA.`);
   audit(null, 'incident.closed_pme', t.customer_id, `${K.ref(t)} ${t.subject}`);
   return true;
@@ -81,8 +81,9 @@ function absorb(tid, root, since) {
     if (db.prepare('SELECT 1 FROM ticket_messages WHERE ticket_id=? AND user_id IS NOT NULL').get(t.id)) continue; // nogen arbejder på den
     if (t.related_id || t.assigned_to) continue;
     db.prepare('UPDATE alerts SET ticket_id=?, cause_device_id=? WHERE ticket_id=?').run(tid, root.id, t.id);
-    db.prepare("UPDATE tickets SET status='resolved', resolved_at=datetime('now'), closed_at=datetime('now'), sla_excluded=1, related_id=? WHERE id=?").run(tid, t.id);
     const target = db.prepare('SELECT * FROM tickets WHERE id=?').get(tid);
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=datetime('now'), closed_at=datetime('now'), sla_excluded=1, related_id=?, close_code=?, close_note=? WHERE id=?")
+      .run(tid, K.AUTO_CLOSE.merged, `Enheden sidder bag ${root.name}, som også gik ned. Udfaldet håndteres i ${K.ref(target)}.`, t.id);
     msg(t.id, `Lukket automatisk og samlet i ${K.ref(target)}: sagens enheder sidder bag ${root.name}, som også er gået ned.`);
     audit(null, 'incident.merged', t.customer_id, `${K.ref(t)} → ${K.ref(target)}`);
     for (const a of al) { const d = a.device_id && db.prepare('SELECT * FROM devices WHERE id=?').get(a.device_id); if (d) moved.push({ d, via: T.ancestors(d).filter((x) => x.id !== root.id && ids.has(x.id)).reverse() }); }
@@ -195,7 +196,7 @@ function autoclose() {
     if (db.prepare('SELECT 1 FROM ticket_messages WHERE ticket_id=? AND user_id IS NOT NULL').get(t.id)) continue; // nogen har skrevet på sagen
     const dev = db.prepare('SELECT device_id FROM alerts WHERE ticket_id=? AND device_id IS NOT NULL LIMIT 1').get(t.id)?.device_id;
     if (dev && openProblem(dev)) continue;
-    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now') WHERE id=?").run(t.id);
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now'), close_code=?, close_note=? WHERE id=?").run(K.AUTO_CLOSE.recovered, 'Enheden er online igen.', t.id);
     msg(t.id, `Lukket automatisk: enheden har været online igen i mindst ${o.wait} minutter. Sagen åbnes ikke igen, men et nyt udfald laver en ny sag. Går enheden ned ${o.flaps} gange inden for ${o.hours} timer, laves en problemsag.`);
     audit(null, 'incident.autoclosed', t.customer_id, `${K.ref(t)} ${t.subject}`);
     n++;
@@ -209,7 +210,8 @@ function resolveProblem(problemId, userId = null) {
   let n = 0;
   for (const t of db.prepare(`SELECT * FROM tickets WHERE kind='incident' AND (related_id=? OR id=?) AND status NOT IN ${K.closedSql}`).all(pr.id, pr.related_id || -1)) {
     if (db.prepare('SELECT 1 FROM alerts WHERE ticket_id=? AND resolved_at IS NULL').get(t.id)) { msg(t.id, `Problemet ${K.ref(pr)} er løst, men sagen har stadig en aktiv alarm og er ikke lukket.`); continue; }
-    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now') WHERE id=?").run(t.id);
+    db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now'), close_code=?, close_note=? WHERE id=?")
+      .run(K.AUTO_CLOSE.problem, 'Årsagen til fejlen er fundet og fjernet.', t.id); // problemsagens egen tekst er intern
     db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(t.id, userId, `Lukket, fordi problemet ${K.ref(pr)} er løst.${pr.root_cause ? ' Årsag: ' + pr.root_cause : ''}`);
     n++;
   }
