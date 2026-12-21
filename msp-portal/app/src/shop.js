@@ -41,7 +41,7 @@ if (!db.prepare('SELECT COUNT(*) n FROM shop_items').get().n && !db.prepare("SEL
 }
 
 const OSTATUS = { new: ['bad', 'Ny'], confirmed: ['warn', 'Bekræftet'], shipped: ['warn', 'Afsendt'], delivered: ['ok', 'Leveret'], cancelled: ['', 'Annulleret'] };
-const PAY = { faktura: 'Faktura (eksisterende kunde)', overforsel: 'Bankoverførsel', forespoergsel: 'Prisforespørgsel' };
+const PAY = { faktura: 'Faktura (eksisterende kunde)', overforsel: 'Bankoverførsel', forespoergsel: 'Prisforespørgsel', tilbud: 'Faktureret via tilbud' };
 const on = () => getSettings().shop_enabled === '1';
 const lines = (oid) => db.prepare('SELECT * FROM order_lines WHERE order_id=?').all(oid);
 const total = (ls) => ls.reduce((a, l) => a + l.qty * l.unit_price, 0);

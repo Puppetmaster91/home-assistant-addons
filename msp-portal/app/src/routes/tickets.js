@@ -38,7 +38,7 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
     kind, status: K.FIRST[kind], related_id: relatedId, ...due, ...fields };
   const cols = Object.keys(row);
   const id = db.prepare(`INSERT INTO tickets(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(row).lastInsertRowid;
-  if (body) sysMsg(id, userId, body);
+  if (body) sysMsg(id, userId, require('../vault').scrub(customerId, body));
   audit(userId, `${kind}.created`, customerId, `${K.ref({ id, kind })} ${subject}`);
   return id;
 }
@@ -72,6 +72,7 @@ router.post('/tickets', requireLogin, A.upload, (req, res) => {
   const customerId = isCust ? req.user.customer_id : Number(req.body.customer_id);
   if (!customerId || !req.body.subject) { A.discard(req.files); flash(req, 'error', 'Udfyld kunde og titel.'); return res.redirect(req.get('referer') || '/'); }
   const kind = isCust ? 'incident' : K.KINDS[req.body.kind] ? req.body.kind : 'incident';
+  req.body.body = require('../vault').scrub(customerId, req.body.body); // aldrig kunders adgangskoder i sager og mails
   const id = createTicket({ customerId, subject: req.body.subject, body: req.body.body, priority: req.body.priority, userId: req.user.id, source: req.body.source, kind, fields: isCust ? {} : kindFields(kind, req.body), relatedId: num(req.body.related_id) });
   if (req.files?.length) {
     const first = db.prepare('SELECT id FROM ticket_messages WHERE ticket_id=? ORDER BY id LIMIT 1').get(id)?.id || sysMsg(id, req.user.id, '').lastInsertRowid;
@@ -124,8 +125,10 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
 
 router.post('/tickets/:id/reply', requireLogin, A.upload, (req, res) => {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(req.params.id);
-  const files = req.files || [], body = String(req.body.body || '').trim();
+  const files = req.files || [];
+  let body = String(req.body.body || '').trim();
   if (!t || !canSee(req.user, t)) { A.discard(files); return res.status(403).end(); }
+  body = require('../vault').scrub(t.customer_id, body);
   if (!body && !files.length) { flash(req, 'error', 'Skriv et svar eller vedhæft en fil.'); return res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`); }
   const internal = req.user.role !== 'customer' && req.body.internal ? 1 : 0;
   const mid = sysMsg(t.id, req.user.id, body, internal).lastInsertRowid;

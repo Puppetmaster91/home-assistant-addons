@@ -16,6 +16,15 @@ Du kan både logge ind via dit domæne (HTTPS) og direkte på `http://<ip>:8742`
 Database, uploads og session-nøgle ligger i appens `/data`. Den kommer med i Home Assistants egne backups.
 Backup er sat til "cold", så appen stoppes kortvarigt under backup. Det sikrer, at databasen ikke kopieres midt i en skrivning.
 
+## Adgangskoder pr. kunde (boksen)
+Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" (som standard kun Administrator; kan gives til andre roller under Roller).
+- Første gang oprettes boksen med en hovedadgangskode på mindst 12 tegn. Den gemmes ikke i portalen. Gem den fx i jeres egen adgangskodeadministrator. Glemmes den, kan koderne ikke læses.
+- Kode og noter krypteres med AES-256-GCM med en tilfældig nøgle, som er låst med hovedadgangskoden (scrypt). Titel, brugernavn og adresse er ikke krypteret, så de kan vises i listen.
+- Efter genstart eller opdatering er boksen låst. En med rettigheden låser op med hovedadgangskoden. "Lås boksen" låser den igen for alle.
+- Valgfrit: sæt "Fil med boksens hovedadgangskode" i appens konfiguration til en fil uden for `/data`, fx `/share/msp-vault.key`, så boksen låses op automatisk. Bemærk, at en fuld Home Assistant-backup også indeholder `/share`. Vil I have nøgle og data adskilt i backups, så lås op manuelt.
+- Vis og Kopiér kræver bekræftelse med egen adgangskode (og to-faktor-kode, hvis den er slået til). Bekræftelsen gælder i 5 minutter. Alle visninger, kopieringer og ændringer logges.
+- Skrives en af kundens koder i en sag eller et mailsvar, erstattes den med ●●●●●●. Det virker kun, mens boksen er låst op.
+
 ## Ændring af port
 Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx Proxy Manager også.
 
@@ -50,6 +59,8 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 Under Fakturering laver du månedens fakturakørsel: vælg perioden, og tryk Lav kladder. Kørslen giver én kladde pr. kunde. Drift-kunder får den faste månedspris én gang pr. måned. Faste abonnementer (se nedenfor) kommer med for perioden. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er godkendt.
 
 Klippekort: på kunden under Abonnementer og klippekort kan du sælge et antal timer til en fast pris (engangskøb, evt. med en udløbsdato). Købet kommer med på næste faktura. Derefter trækkes kundens fakturerbare tid fra kortet i fakturakørslen, ældste kort først. Den dækkede tid står på fakturaen med 0 kr. og den resterende saldo, og tid ud over kortet faktureres til den normale timepris. Kunden kan se saldoen i kundeportalen.
+
+Tilbud: under Tilbud laver du et tilbud til en kunde med linjer af fire typer: engangsbeløb, timer (antal timer til tilbuddets timepris; tom timepris betyder kundens), abonnement (pris pr. måned, faktureret månedligt, kvartalsvis eller årligt) og klippekort (antal timer til en timepris). Tryk Send til kunden, så ligger tilbuddet i kundeportalen, og kunden får en mail med link (kræver mail og portalens offentlige adresse under Indstillinger). Kunden godkender med et flueben eller afviser med en kommentar, og sælgeren får besked. Ved godkendelse oprettes abonnementer og klippekort på kunden, og engangsbeløb og timer kommer med på næste fakturakørsel. Skal engangsbeløbet først faktureres ved levering, så vælg det under Oplysninger og tryk Læg engangsbeløb på næste faktura, når det er leveret. Svar pr. telefon eller mail registreres under Registrér svar. Tilbud til nye kunder (uden login) godkendes på den måde, og kunden oprettes automatisk.
 
 Godkendelse: se kladderne igennem (du kan rette pris og rabat og tilføje linjer, fx kørsel), og tryk Godkend og lås på fakturaen eller Godkend kladder for hele perioden. En godkendt faktura kan ikke rettes eller slettes, og kun godkendte fakturaer sendes til Dinero eller kommer med i CSV-eksporten. En godkendt faktura, der ikke er sendt, kan åbnes igen som kladde. En faktura, der er sendt til Dinero, krediteres i Dinero.
 

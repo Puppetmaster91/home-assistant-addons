@@ -33,5 +33,8 @@ configuration:
     name: Dinero organisations-ID
   max_upload_mb:
     name: Max upload (MB)
+  vault_key_file:
+    name: Vault master password file (optional)
+    description: Unlocks the password vault automatically at start. Must be outside /data, e.g. /share/msp-vault.key. Empty = unlock manually in the portal.
 network:
   8742/tcp: Webportal (peg Nginx Proxy Manager herhen)

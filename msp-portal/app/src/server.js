@@ -22,6 +22,7 @@ hr.seedDemo();
 const OT = require('./overtime');
 const rbac = require('./rbac');
 require('./custcode');
+require('./vault'); // boksen med kunders adgangskoder (tabel + evt. oplåsning fra nøglefil)
 const DEV = require('./devices');
 const { is, may } = require('./auth');
 OT.seedDemo();
@@ -148,6 +149,7 @@ app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
 app.use(require('./routes/billing'));
+app.use(require('./routes/vault'));
 app.use(require('./routes/portal'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Ikke fundet', message: 'Siden findes ikke.' }));

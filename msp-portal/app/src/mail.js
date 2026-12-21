@@ -208,7 +208,7 @@ async function processInbound(raw) {
     const staff = user && user.role !== 'customer';
     const belongs = staff || (user && user.customer_id === t.customer_id) || (cust && cust.id === t.customer_id) || customerRecipients(t).includes(from);
     if (!belongs) { log('rejected', t.id, 'afsenderen hører ikke til kunden'); return { status: 'rejected', ticketId: t.id }; }
-    const mid = db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + body).lastInsertRowid;
+    const mid = db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + require('./vault').scrub(t.customer_id, body)).lastInsertRowid;
     keep(t.id, mid);
     const reopen = K().isClosed(t) && t.kind === 'incident';
     if (!staff && (t.status === 'waiting' || reopen)) db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL, close_code=NULL, close_note=NULL WHERE id=?").run(t.id);

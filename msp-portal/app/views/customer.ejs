@@ -24,7 +24,8 @@
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer';
-   if (may('billing')) tabs.subs = 'Abonnementer og klippekort'; %>
+   if (may('billing')) tabs.subs = 'Abonnementer og klippekort';
+   if (may('vault')) tabs.vault = 'Adgangskoder' + (locals.vaultCount ? ' (' + vaultCount + ')' : ''); %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
 
 <% if (tab === 'overview') { %>
@@ -84,6 +85,8 @@
 <p class="row"><button class="btn shrink">Gem</button><button type="button" class="btn sec shrink" data-open="ed-<%= d.id %>">Annullér</button><% if (man) { %><button class="btn bad shrink" formaction="/devices/<%= d.id %>/delete" formnovalidate onclick="return confirm('Slet <%= d.name.replace(/'/g, '') %>?')">Slet</button><% } %></p></form></td></tr><% } %><% }) %>
 </table></div>
 <% } %>
+
+<% if (tab === 'vault' && locals.vault) { %><%- include('partials/vault', { vault, c }) %><% } %>
 
 <% if (tab === 'topo' && locals.graph) { %><%- include('partials/topo', { graph, c }) %><% } %>
 

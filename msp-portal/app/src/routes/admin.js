@@ -274,6 +274,15 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     data.net = { target: mtr.target(c), hours, hist: mtr.history(c.id, hours), run: mtr.get(c.id, Number(req.query.run) || null), every: Number(require('../config').cfg('mtr_interval_minutes')) || 0 };
   }
   if (tab === 'topo') data.graph = TOPO.graph(c);
+  if (require('../auth').may(req.user, 'vault')) {
+    const V = require('../vault');
+    data.vaultCount = db.prepare('SELECT COUNT(*) n FROM vault_entries WHERE customer_id=?').get(c.id).n;
+    if (tab === 'vault') {
+      data.vault = { V, entries: V.list(c.id), setup: V.isSetup(), open: V.isOpen(), confirmed: V.confirmed(req), until: req.session.vaultUntil || 0,
+        log: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND a.action LIKE 'vault.%' ORDER BY a.id DESC LIMIT 100").all(c.id) };
+      res.set('Cache-Control', 'no-store, private');
+    }
+  }
   if (tab === 'subs' || tab === 'time') data.cards = require('../hourcards').forCustomer(c.id);
   if (tab === 'subs' && require('../auth').may(req.user, 'billing')) { const S = require('../subscriptions'); data.subs = S.forCustomer(c.id); data.SUBS = S; data.DTYPES = require('../devices').TYPES; }
   if (tab === 'cctv') {

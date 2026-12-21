@@ -55,7 +55,7 @@ function generate(period) {
       const times = db.prepare('SELECT t.*, k.kind tkind, k.subject ttitle FROM time_entries t LEFT JOIN tickets k ON k.id=t.ticket_id WHERE t.customer_id=? AND t.billable=1 AND t.invoice_id IS NULL AND t.date<? ORDER BY t.date').all(c.id, to);
       for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id, t });
       const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
-      for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: 'stk.', p: mm.unit_price, ma: mm.id });
+      for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: mm.unit || 'stk.', p: mm.unit_price, ma: mm.id });
       if (!lines.length) continue;
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
       const hrs = (m) => String(Math.round((m / 60) * 100) / 100).replace('.', ',');
