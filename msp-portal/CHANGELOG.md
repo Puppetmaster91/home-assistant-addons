@@ -1,3 +1,6 @@
+## 0.51.0
+- Moms kan slås fra: under Indstillinger → Moms kan virksomheden markeres som momsfritaget (fx under momsgrænsen på 50.000 kr.). Så lægges der ikke moms på fakturaer og tilbud, "ekskl. moms" fjernes fra priser i portalen, webshoppen, på hjemmesiden og i mails, og fakturaer og tilbud får teksten "Der er ikke beregnet moms, da virksomheden ikke er momsregistreret". Momssatsen kan også rettes samme sted.
+
 ## 0.50.0
 - Nyt tilbud til en eksisterende kunde spørger ikke længere om pakke, netværkets størrelse og afstand. Kundens egen aftale gælder, og der kommer ingen driftslinje på. Felterne vises kun ved en ny kunde.
 

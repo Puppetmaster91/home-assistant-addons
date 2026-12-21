@@ -28,6 +28,7 @@ Repoet er offentligt. Skriv aldrig personlige oplysninger (navne, mails), nøgle
 - Udløb: `src/renewals.js` (dagligt kl. 7: auto-dato for domæner via RDAP og certifikater via TLS, mail, sag ved udløb når `renew_ticket=1`; `renewal_notices` med trinnet `ticket` hindrer dubletter, `renew()` nulstiller). `upcoming()` samler licenser, produkter og `devices.warranty_end`.
 - Gentagende opgaver: `src/recurring.js` (`recurring_tasks`, `customer_id` NULL = alle aktive kunder; sager får `recurring_id` og `source='recurring'`). Notifikationer: `src/notify.js` (INTEG `notify`, kører hvert 15. sekund; `tickets.notified_at`/`notify_state`). Mocks: `GATEWAYAPI_URL`, `PUSHOVER_URL`, `RDAP_URL`; ntfy-adressen er selv et felt.
 
+- Moms: brug `vatExempt()`, `vatRate()` og `exVat()` fra `lib.js` (også i views) i stedet for `settings.vat_rate` og faste tekster med "ekskl. moms".
 - Faldgrube: skjult felt `value="0"` + afkrydsning `value="1"` med samme navn giver en liste i `req.body`; tag den sidste værdi (se `on()` i `src/services.js`).
 
 ## Regler, der skal holdes

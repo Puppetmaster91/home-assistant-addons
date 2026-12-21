@@ -19,7 +19,7 @@
 
 <div class="card"><div class="head"><h2>Kørsel for <%= period %></h2>
 <span class="small muted">I alt <%= kr(runStats.total) %> · kladder <%= kr(runStats.open) %> · låst <%= kr(runStats.locked) %></span></div>
-<% if (run.length) { %><table><tr><th>#</th><th>Kunde</th><th>Status</th><th class="right">Beløb ekskl. moms</th></tr>
+<% if (run.length) { %><table><tr><th>#</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
 <% run.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a></td><td><%= i.cname %></td><td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %></table>
 <p><% if (runStats.drafts) { %><form method="post" action="/billing/approve" style="display:inline" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Godkend og lås alle kladder for perioden?"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn">Godkend <%= runStats.drafts %> <%= runStats.drafts === 1 ? 'kladde' : 'kladder' %></button></form><% } %>
 <% if (dinero && runStats.approved) { %> <form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn">Send <%= runStats.approved %> til Dinero</button></form><% } %>
@@ -36,7 +36,7 @@
 <% cards.forEach(k => { %><tr><td><a href="/customers/<%= k.id %>?tab=subs"><%= k.name %></a><% if (k.cards.some(x => !x.invoice_id)) { %> <span class="pill">køb ikke faktureret</span><% } %></td><td class="right"><%= k.left %></td><td class="right"><%= k.pending %></td><td class="right"><span class="<%= k.est <= 1 ? 'pill warn' : '' %>"><%= k.est %></span></td></tr><% }) %></table></div><% } %>
 <% if (unbilled.length) { %><div class="card"><h2>Ikke-faktureret tid og materialer</h2><table>
 <% unbilled.forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a></td><td><%= (u.minutes/60).toFixed(2) %> timer</td><td><%= kr(u.mat) %> materialer</td></tr><% }) %></table></div><% } %>
-<div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb ekskl. moms</th></tr>
+<div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
 <% invoices.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a></td><td><%= i.period %></td><td><%= i.cname %></td>
 <td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %>
 <% if (!invoices.length) { %><tr><td class="muted" colspan="5">Ingen fakturaer endnu.</td></tr><% } %></table></div>

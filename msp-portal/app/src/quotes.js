@@ -148,7 +148,7 @@ async function notifySent(q) {
   const mail = require('./mail'); if (!mail.on()) return;
   const t = totals(lines(q.id)), s = getSettings();
   await mail.send({ to: customerEmails(q.customer_id), subject: `Tilbud #${q.id}: ${q.title}`,
-    text: [`Vi har sendt jer et tilbud: ${q.title}`, `Engangsbeløb ${lib.kr(t.once)} ekskl. moms${t.monthly ? `, ${lib.kr(t.monthly)} pr. måned` : ''}.`,
+    text: [`Vi har sendt jer et tilbud: ${q.title}`, `Engangsbeløb ${lib.kr(t.once)}${lib.exVat()}${t.monthly ? `, ${lib.kr(t.monthly)} pr. måned` : ''}.`,
       q.valid_until ? `Tilbuddet gælder til ${lib.fmtDate(q.valid_until)}.` : '', 'Se tilbuddet, og godkend eller afvis det i portalen:', portalLink(`/portal/quotes/${q.id}`), `--\n${s.company_name || ''}`].filter(Boolean).join('\n\n') });
 }
 async function notifyDecision(q, ok, name, note) {

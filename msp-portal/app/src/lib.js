@@ -102,4 +102,8 @@ function expireGrants() {
 const kr = (n) => (Number(n) || 0).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kr.';
 const fmtDate = (s) => (s ? new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T') + (String(s).length > 10 ? 'Z' : '')).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: String(s).length > 10 ? 'short' : undefined, timeZone: process.env.TZ || 'Europe/Copenhagen' }) : '–');
 
-module.exports = { PACKAGES, SIZES, ROLES, PRIORITIES, TICKET_STATUS, driftPrice, hourlyRate, uptime, deviceUptime, dailyUptime, customerStatus, warranty, slaFor, slaState, sqlNow, activeGrant, canAccessNetwork, expireGrants, kr, fmtDate };
+// Moms: momsfritaget virksomhed (under momsgrænsen) har sats 0, og teksten "ekskl. moms" udelades
+const vatExempt = (s = getSettings()) => s.vat_exempt === '1';
+const vatRate = (s = getSettings()) => (vatExempt(s) ? 0 : Number(s.vat_rate) || 0);
+const exVat = (s = getSettings()) => (vatExempt(s) ? '' : ' ekskl. moms');
+module.exports = { vatExempt, vatRate, exVat, PACKAGES, SIZES, ROLES, PRIORITIES, TICKET_STATUS, driftPrice, hourlyRate, uptime, deviceUptime, dailyUptime, customerStatus, warranty, slaFor, slaState, sqlNow, activeGrant, canAccessNetwork, expireGrants, kr, fmtDate };

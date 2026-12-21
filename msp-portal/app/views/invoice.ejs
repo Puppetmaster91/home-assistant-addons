@@ -17,9 +17,11 @@
 <div style="max-width:90px"><label>Enhed</label><select name="unit"><option>stk.</option><option>timer</option><option>mdr.</option><option>km</option></select></div>
 <div style="max-width:120px"><label>Stykpris</label><input name="unit_price" inputmode="decimal" required></div>
 <button class="btn sm shrink">Tilføj</button></form></details></td></tr><% } %>
+<% if (vatExempt(settings)) { %><tr><td colspan="<%= 4 + (anyDisc ? 1 : 0) %>" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(inv.total) %></strong></td></tr>
+<tr><td colspan="<%= 5 + (anyDisc ? 1 : 0) %>" class="small muted">Der er ikke beregnet moms, da virksomheden ikke er momsregistreret.</td></tr><% } else { %>
 <tr><td colspan="<%= 4 + (anyDisc ? 1 : 0) %>" class="right">Subtotal</td><td class="right"><%= kr(inv.total) %></td></tr>
 <tr><td colspan="<%= 4 + (anyDisc ? 1 : 0) %>" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(inv.total * settings.vat_rate/100) %></td></tr>
-<tr><td colspan="<%= 4 + (anyDisc ? 1 : 0) %>" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(inv.total * (1 + settings.vat_rate/100)) %></strong></td></tr></table></div>
+<tr><td colspan="<%= 4 + (anyDisc ? 1 : 0) %>" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(inv.total * (1 + settings.vat_rate/100)) %></strong></td></tr><% } %></table></div>
 <% if (may('billing')) { %><div class="card noprint">
 <% if (inv.status === 'draft') { %><p class="small muted">Gennemgå linjerne, og godkend fakturaen, når den er klar. Så låses den og kan sendes til Dinero.</p>
 <form method="post" action="/billing/<%= inv.id %>/approve" style="display:inline"><%- include('partials/csrf') %><button class="btn">Godkend og lås</button></form>

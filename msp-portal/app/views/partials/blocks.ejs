@@ -16,13 +16,13 @@
     <div class="card"><h3>Drift</h3><p>Fast månedligt beløb. Overvågning døgnet rundt, opdateringer, support og alarmer, når noget går ned.</p>
       <% if (settings.pub_prices !== '0') { %><div class="row"><div><label for="psize">Netværk</label><select id="psize"><option value="small">Lille (1–5 enheder)</option><option value="medium">Mellem (6–20)</option><option value="large">Stor (20+)</option></select></div>
       <div><label for="pkm">Afstand (km)</label><input id="pkm" type="number" value="10" min="0"></div></div>
-      <p class="price"><span id="pprice">–</span> <span class="small muted">kr./md. ekskl. moms</span></p>
+      <p class="price"><span id="pprice">–</span> <span class="small muted">kr./md.<%= exVat(settings) %></span></p>
       <script>(() => { const s = document.getElementById('psize'), k = document.getElementById('pkm'), o = document.getElementById('pprice');
         const u = async () => { const j = await fetch('/api/price?size=' + s.value + '&km=' + k.value).then((r) => r.json()).catch(() => null); if (j) o.textContent = j.price.toLocaleString('da-DK'); };
         s.onchange = u; k.oninput = u; u(); })();</script>
       <% } else { %><p><a href="#kontakt">Kontakt os</a> for en pris, der passer til jeres netværk.</p><% } %></div>
     <div class="card"><h3>Time and material</h3><p>Du betaler kun for den tid og det materiel, vi bruger. God til mindre netværk med få behov.</p>
-      <% if (settings.pub_prices !== '0') { %><p class="price"><%= Number(settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time ekskl. moms</span></p><% } %></div>
+      <% if (settings.pub_prices !== '0') { %><p class="price"><%= Number(settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time<%= exVat(settings) %></span></p><% } %></div>
     <div class="card"><h3>Ny kunde?</h3><p>Vi kommer gerne ud og kigger på jeres netværk og giver et uforpligtende tilbud på nyt udstyr og drift.</p></div>
   </div>
 <% } else if (b.type === 'contact') { %><% if (d.title) { %><h2 id="kontakt"><%= d.title %></h2><% } else { %><span id="kontakt"></span><% } %><% if (d.text) { %><div class="rich"><%- R(d.text) %></div><% } %>

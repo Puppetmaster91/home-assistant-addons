@@ -79,6 +79,8 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes de godkendte faktu
 3. Udfyld Dinero under Indstillinger → Integrationer i portalen sammen med organisations-ID'et (står i Dineros adresse efter login), og tryk Test forbindelsen.
 4. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme eller lægges som kladder i Dinero.
 
+Er du momsfritaget (Indstillinger → Moms), så vælg en salgskonto uden moms i Dinero, da Dinero beregner moms ud fra kontoen.
+
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
 ## SLA og svartider

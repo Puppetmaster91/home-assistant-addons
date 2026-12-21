@@ -86,7 +86,7 @@ function generate(period) {
 
 // CSV til manuel import / genindtastning i Dinero (semikolon, dansk talformat).
 function toCsv(invoiceIds) {
-  const rows = [['Fakturanr. (portal)', 'Periode', 'Kunde', 'CVR', 'E-mail', 'Beskrivelse', 'Antal', 'Enhed', 'Stykpris ekskl. moms', 'Rabat', 'Beløb ekskl. moms']];
+  const rows = [['Fakturanr. (portal)', 'Periode', 'Kunde', 'CVR', 'E-mail', 'Beskrivelse', 'Antal', 'Enhed', 'Stykpris' + require('./lib').exVat(), 'Rabat', 'Beløb' + require('./lib').exVat()]];
   const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
   for (const id of invoiceIds) {
     const inv = db.prepare('SELECT i.*, c.name, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(id);

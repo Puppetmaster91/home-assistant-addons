@@ -9,7 +9,7 @@
 
 <% const qOpen = (locals.quotes || []).filter(q => q.status === 'sent' && !q.expired); %>
 <% qOpen.forEach(q => { %><div class="card access"><h2>Tilbud til godkendelse: <%= q.title %></h2>
-<p class="small">Engangsbeløb <%= kr(q.totals.once) %> ekskl. moms<%= q.totals.monthly ? ', ' + kr(q.totals.monthly) + ' pr. måned' : '' %>.<%= q.valid_until ? ' Gælder til ' + fmtDate(q.valid_until) + '.' : '' %></p>
+<p class="small">Engangsbeløb <%= kr(q.totals.once) %><%= exVat(settings) %><%= q.totals.monthly ? ', ' + kr(q.totals.monthly) + ' pr. måned' : '' %>.<%= q.valid_until ? ' Gælder til ' + fmtDate(q.valid_until) + '.' : '' %></p>
 <p><a class="btn" href="/portal/quotes/<%= q.id %>">Se og godkend</a></p></div><% }) %>
 <% approvals.forEach(t => { %><div class="card access"><h2>Godkend ændring: <%= t.subject %></h2>
 <p class="small"><span class="pill k-change"><%= CASES.ref(t) %></span><%= t.planned_start ? ' Planlagt ' + fmtDate(t.planned_start) + ' til ' + fmtDate(t.planned_end) + '.' : '' %> Risiko: <%= (CASES.RISKS[t.risk] || '–').toLowerCase() %>.</p>

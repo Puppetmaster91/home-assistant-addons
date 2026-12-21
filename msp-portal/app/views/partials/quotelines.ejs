@@ -3,8 +3,11 @@
 <% lines.forEach(l => { const kl = Q.kindLabel(l); %><tr><td><%= l.description %><% if (kl) { %><div class="small muted"><%= kl %></div><% } %></td><td class="right"><%= String(l.qty).replace('.', ',') %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %><%= l.kind === 'sub' ? ' /md.' : '' %></td>
 <% if (edit) { %><td class="noprint right"><form method="post" action="/quotes/<%= q.id %>/lines/<%= l.id %>/delete"><%- include('csrf') %><button class="btn sm sec">×</button></form></td><% } %></tr><% }) %>
 <% const cs = edit ? 1 : 0; %>
-<tr><td colspan="3" class="right"><strong>Engangsbeløb ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><% if (cs) { %><td></td><% } %></tr>
+<% if (vatExempt(settings)) { %><tr><td colspan="3" class="right"><strong>Engangsbeløb</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><% if (cs) { %><td></td><% } %></tr>
+<% } else { %><tr><td colspan="3" class="right"><strong>Engangsbeløb ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><% if (cs) { %><td></td><% } %></tr>
 <tr><td colspan="3" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(totals.once * settings.vat_rate / 100) %></td><% if (cs) { %><td></td><% } %></tr>
 <tr><td colspan="3" class="right"><strong>Engangsbeløb inkl. moms</strong></td><td class="right"><strong><%= kr(totals.once * (1 + settings.vat_rate / 100)) %></strong></td><% if (cs) { %><td></td><% } %></tr>
-<% if (totals.monthly) { %><tr><td colspan="3" class="right"><strong>Pr. måned ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.monthly) %></strong></td><% if (cs) { %><td></td><% } %></tr><% } %>
+<% } %>
+<% if (totals.monthly) { %><tr><td colspan="3" class="right"><strong>Pr. måned<%= exVat(settings) %></strong></td><td class="right"><strong><%= kr(totals.monthly) %></strong></td><% if (cs) { %><td></td><% } %></tr><% } %>
 </table>
+<% if (vatExempt(settings)) { %><p class="small muted">Der er ikke beregnet moms, da virksomheden ikke er momsregistreret.</p><% } %>

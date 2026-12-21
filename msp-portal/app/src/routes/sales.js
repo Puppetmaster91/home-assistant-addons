@@ -132,7 +132,7 @@ router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
       const once = lines.filter((l) => !l.recurring);
       const hours = once.filter((l) => HOURS.test(l.description)).reduce((a, l) => a + l.qty, 0);
       const pid = require('./tickets').createTicket({ customerId: c.id, subject: q.title, userId: req.user.id, source: 'quote', kind: 'project',
-        body: `Oprettet ud fra tilbud #${q.id}. Engangsbeløb ${lib.kr(quoteTotals(lines).once)} ekskl. moms${quoteTotals(lines).monthly ? `, ${lib.kr(quoteTotals(lines).monthly)} pr. måned` : ''}.`,
+        body: `Oprettet ud fra tilbud #${q.id}. Engangsbeløb ${lib.kr(quoteTotals(lines).once)}${lib.exVat()}${quoteTotals(lines).monthly ? `, ${lib.kr(quoteTotals(lines).monthly)} pr. måned` : ''}.`,
         fields: { budget_amount: quoteTotals(lines).once || null, budget_hours: hours || null } });
       tl.forEach((l, i) => db.prepare('INSERT INTO project_tasks(ticket_id,title,sort) VALUES (?,?,?)').run(pid, (l.qty !== 1 ? `${l.qty} × ` : '') + l.description, i));
       db.prepare('UPDATE quotes SET project_id=? WHERE id=?').run(pid, q.id);
