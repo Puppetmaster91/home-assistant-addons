@@ -1,0 +1,2 @@
+<% const CI = COMPANY.info(settings); %><div class="sender"><% if (CI.logo) { %><img src="/site-media/<%= CI.logo %>" alt="<%= CI.name %>"><% } %>
+<div class="small"><strong translate="no"><%= CI.name %></strong><% COMPANY.lines(settings).forEach(l => { %><br><span class="muted" translate="no"><%= l %></span><% }) %></div></div>

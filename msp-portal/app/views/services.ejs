@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <h1>Ydelser</h1>
-<p class="small muted">Din prisliste over faste ydelser. På et tilbud vælger du en ydelse under "Fra prislisten", så udfyldes type, tekst, antal og pris. Godkender kunden tilbuddet, bliver abonnementer og klippekort oprettet på kunden.</p>
+<p class="small muted">Dine pakker og din prisliste over faste ydelser. På et tilbud vælger du en ydelse under "Fra prislisten", så udfyldes type, tekst, antal og pris. Godkender kunden tilbuddet, bliver abonnementer og klippekort oprettet på kunden.</p>
 <% const form = (s, act) => { %><form method="post" action="<%= act %>" class="svc-form"><%- include('partials/csrf') %>
 <div class="row"><div><label>Navn</label><input name="name" required value="<%= s.name || '' %>" placeholder="Fx Klippekort 10 timer"></div>
 <div style="max-width:170px"><label>Type</label><select name="kind" class="svc-kind"><% for (const [k,v] of Object.entries(SV.KINDS)) { %><option value="<%= k %>" <%= (s.kind || 'once') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
@@ -13,6 +13,28 @@
 <div class="svc-sub" style="max-width:150px"><label>Fakturering</label><select name="period_months"><% for (const [k,v] of Object.entries(SUBS.PERIODS)) { %><option value="<%= k %>" <%= String(s.period_months || 1) === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
 <input type="hidden" name="active" value="0"><label><input type="checkbox" name="active" value="1" <%= s.active === 0 ? '' : 'checked' %> style="width:auto"> Vises på tilbud</label>
 <p><button class="btn shrink">Gem</button></p></form><% } %>
+<div class="card" id="pakker"><h2>Pakker</h2>
+<p class="small muted">Pakken er kundens driftsaftale og bestemmer fast månedspris, timepris og SLA-frister. Den vælges på kunden og på tilbud til nye kunder. Ændrer du en pris, gælder den for alle kunder på pakken fra næste fakturakørsel, undtagen kunder med egen pris.</p>
+<% const pk = (p, act) => { const v = (x) => x == null ? '' : String(x).replace('.', ','); %><form method="post" action="<%= act %>" class="pk-form"><%- include('partials/csrf') %>
+<div class="row"><div><label>Navn</label><input name="name" required maxlength="100" value="<%= p.name || '' %>" placeholder="Fx Drift Plus"></div>
+<div style="max-width:300px"><label>Afregning</label><select name="billing" class="pk-bill"><% for (const [k, l] of Object.entries(PKG.BILLING)) { %><option value="<%= k %>" <%= (p.billing || 'monthly') === k ? 'selected' : '' %>><%= l %></option><% } %></select></div></div>
+<label>Beskrivelse (vises på hjemmesiden)</label><textarea name="description" rows="2" style="min-height:60px"><%= p.description || '' %></textarea>
+<div class="pk-m"><div class="row"><div><label>Pris lille / md.</label><input name="price_small" inputmode="decimal" value="<%= p.key ? v(p.price_small) : '' %>"></div><div><label>Pris mellem / md.</label><input name="price_medium" inputmode="decimal" value="<%= v(p.price_medium) %>" placeholder="Som lille"></div><div><label>Pris stor / md.</label><input name="price_large" inputmode="decimal" value="<%= v(p.price_large) %>" placeholder="Som lille"></div></div>
+<div class="row"><div><label>Kr. pr. km / md.</label><input name="price_per_km" inputmode="decimal" value="<%= v(p.price_per_km ?? 0) %>"></div><div><label>Gratis km</label><input name="free_km" inputmode="decimal" value="<%= v(p.free_km ?? 0) %>"></div></div>
+<p class="small muted">Månedspris = prisen for netværkets størrelse + (km − gratis km) × kr. pr. km. Kan overstyres pr. kunde.</p></div>
+<div class="row"><div><label>Timepris (tom = standard)</label><input name="hourly_rate" inputmode="decimal" value="<%= v(p.hourly_rate) %>" placeholder="<%= settings.hourly_rate %>"></div><div><label>SLA første svar (timer)</label><input name="sla_response" inputmode="decimal" required value="<%= v(p.sla_response ?? 8) %>"></div><div><label>SLA løst (timer)</label><input name="sla_resolve" inputmode="decimal" required value="<%= v(p.sla_resolve ?? 48) %>"></div></div>
+<input type="hidden" name="active" value="0"><label><input type="checkbox" name="active" value="1" style="width:auto" <%= p.active === 0 ? '' : 'checked' %>> Kan vælges på kunder og tilbud</label>
+<input type="hidden" name="public" value="0"><label><input type="checkbox" name="public" value="1" style="width:auto" <%= p.public ? 'checked' : '' %>> Vises på hjemmesiden</label>
+<p><button class="btn shrink">Gem</button></p></form><% } %>
+<table><tr><th>Pakke</th><th>Afregning</th><th>Pris</th><th>SLA (svar / løst)</th><th>Kunder</th><th></th></tr>
+<% PKG.list().forEach(p => { const u = pkgUse[p.key]; %><tr><td><span class="pill <%= PKG.css(p.key) %>"><%= p.name %></span><% if (!p.active) { %> <span class="pill">skjult</span><% } %><% if (p.public && p.active) { %> <span class="small muted">på hjemmesiden</span><% } %></td>
+<td class="small"><%= PKG.BILLING[p.billing] %></td>
+<td class="small"><% if (p.billing === 'monthly') { %><%= kr(p.price_small) %><% if (p.price_medium != null || p.price_large != null) { %> / <%= kr(p.price_medium ?? p.price_small) %> / <%= kr(p.price_large ?? p.price_small) %><% } %><% } else if (p.billing === 'usage') { %><%= kr(p.hourly_rate || settings.hourly_rate) %> / time<% } else { %>–<% } %></td>
+<td class="small nowrap"><%= String(p.sla_response).replace('.', ',') %> t / <%= String(p.sla_resolve).replace('.', ',') %> t</td><td><%= u.customers %></td>
+<td><% if (may('settings')) { %><details><summary class="small">Ret</summary><% pk(p, '/packages/' + p.key) %>
+<% if (u.customers + u.quotes + u.recurring === 0) { %><form method="post" action="/packages/<%= p.key %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet pakken?"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form>
+<% } else { %><p class="small muted">Pakken er i brug på kunder, tilbud eller gentagende opgaver og kan kun skjules.</p><% } %></details><% } %></td></tr><% }) %></table>
+<% if (may('settings')) { %><details style="margin-top:.75rem"><summary>+ Ny pakke</summary><% pk({}, '/packages') %></details><% } else { %><p class="small muted">Pakkerne rettes af brugere med rettigheden Indstillinger og integrationer.</p><% } %></div>
 <div class="card"><h2>Prisliste</h2>
 <% if (services.length) { %><table><tr><th>Ydelse</th><th>Type</th><th>Pris</th><th></th></tr>
 <% services.forEach(s => { %><tr><td><%= s.name %><% if (!s.active) { %> <span class="pill">skjult</span><% } %><% if (s.description) { %><div class="small muted"><%= s.description %></div><% } %></td><td><%= SV.KINDS[s.kind] %></td><td class="small"><%= SV.priceLabel(s) %></td>
@@ -25,5 +47,6 @@
   const up = () => { const v = k.value; f.querySelectorAll('.svc-sub').forEach(e => e.style.display = v === 'sub' ? '' : 'none');
     f.querySelector('.svc-card').style.display = v === 'card' ? '' : 'none'; f.querySelector('.svc-unit').style.display = v === 'card' ? 'none' : '';
     const h = v === 'card' || v === 'hours'; f.querySelector('.svc-lh').style.display = h ? '' : 'none'; f.querySelector('.svc-la').style.display = h ? 'none' : ''; };
-  k.addEventListener('change', up); up(); });</script>
+  k.addEventListener('change', up); up(); });
+document.querySelectorAll('.pk-form').forEach(f => { const k = f.querySelector('.pk-bill'), m = f.querySelector('.pk-m'), up = () => { const on = k.value === 'monthly'; m.hidden = !on; m.querySelector('[name=price_small]').required = on; }; k.addEventListener('change', up); up(); });</script>
 <%- include('partials/footer') %>

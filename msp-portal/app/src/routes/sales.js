@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { db, audit, getSettings } = require('../db');
 const lib = require('../lib');
-const { requireRole, flash } = require('../auth');
+const { requireRole, requirePerm, flash } = require('../auth');
 
 const SALES = ['director', 'sales'];
 // Tilbud: linjetyper, kundens godkendelse og fakturering ligger i src/quotes.js.
@@ -23,13 +23,13 @@ router.post('/quotes', requireRole(...SALES), (req, res) => {
   // Eksisterende kunde: kundens egen pakke gælder, og der foreslås ingen driftslinje (kunden har allerede en aftale)
   const cust = b.customer_id ? db.prepare('SELECT id, package FROM customers WHERE id=?').get(b.customer_id) : null;
   if (!cust && !String(b.prospect_name || '').trim()) { flash(req, 'error', 'Vælg en kunde, eller skriv navnet på en ny kunde.'); return res.redirect('/quotes'); }
-  const pkg = cust ? cust.package : (lib.PACKAGES[b.package] ? b.package : 'drift');
+  const pkg = cust ? cust.package : (lib.PACKAGES[b.package] ? b.package : lib.PKG.defaultKey());
   const id = db.prepare('INSERT INTO quotes(customer_id,prospect_name,title,package,valid_until,created_by) VALUES (?,?,?,?,?,?)')
     .run(cust ? cust.id : null, cust ? null : String(b.prospect_name).trim().slice(0, 200), b.title || 'Tilbud', pkg, b.valid_until || null, req.user.id).lastInsertRowid;
-  // Ny kunde med Drift: forslag til driftslinje ud fra størrelse og afstand
-  if (!cust && pkg === 'drift') {
-    const c = { package: 'drift', network_size: lib.SIZES[b.network_size] ? b.network_size : 'small', distance_km: Number(b.distance_km || 0) };
-    db.prepare("INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,billed) VALUES (?,?,?,?,1,'sub','package')").run(id, `Drift, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
+  // Ny kunde med en pakke til fast månedspris: forslag til driftslinje ud fra størrelse og afstand
+  if (!cust && lib.PKG.billing(pkg) === 'monthly') {
+    const c = { package: pkg, network_size: lib.SIZES[b.network_size] ? b.network_size : 'small', distance_km: Number(b.distance_km || 0) };
+    db.prepare("INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,billed) VALUES (?,?,?,?,1,'sub','package')").run(id, `${lib.PACKAGES[pkg]}, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
   }
   // Valgte ydelser fra prislisten
   const q = getQ(id);
@@ -165,10 +165,34 @@ router.post('/quotes/:id/delete', requireRole(...SALES), (req, res) => {
   res.redirect('/quotes');
 });
 
+// ---------- Pakker ----------
+// Ses af salg; rettes med rettigheden "settings", fordi prisen slår igennem på alle pakkens kunder
+const PKG = lib.PKG;
+router.post('/packages', requirePerm('settings'), (req, res) => {
+  try { const k = PKG.create(req.body); audit(req.user.id, 'package.created', null, PKG.NAMES[k], req.ip); flash(req, 'ok', 'Pakken er oprettet.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/services#pakker');
+});
+router.post('/packages/:key', requirePerm('settings'), (req, res) => {
+  const old = PKG.get(req.params.key); if (!old) return res.status(404).end();
+  try {
+    PKG.update(old.key, req.body);
+    const now = PKG.get(old.key), diff = Object.keys(now).filter((c) => c !== 'description' && now[c] !== old[c]).map((c) => `${c}: ${old[c] ?? '–'} → ${now[c] ?? '–'}`);
+    audit(req.user.id, 'package.updated', null, `${now.name}${diff.length ? ` (${diff.join(', ')})` : ''}`, req.ip); flash(req, 'ok', 'Pakken er gemt.');
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/services#pakker');
+});
+router.post('/packages/:key/delete', requirePerm('settings'), (req, res) => {
+  const p = PKG.get(req.params.key);
+  if (p) try { PKG.remove(p.key); audit(req.user.id, 'package.deleted', null, p.name, req.ip); flash(req, 'ok', 'Pakken er slettet.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/services#pakker');
+});
+
 // ---------- Prisliste over ydelser ----------
 const SV = require('../services');
 router.get('/services', requireRole(...SALES), (req, res) => {
-  res.render('services', { title: 'Ydelser', services: SV.list(true), SV, SUBS: require('../subscriptions'), DTYPES: require('../devices').TYPES });
+  res.render('services', { title: 'Ydelser', services: SV.list(true), SV, pkgUse: Object.fromEntries(PKG.list().map((p) => [p.key, PKG.usage(p.key)])), SUBS: require('../subscriptions'), DTYPES: require('../devices').TYPES });
 });
 router.post('/services', requireRole(...SALES), (req, res) => {
   try { const id = SV.create(req.body); audit(req.user.id, 'service.created', null, `#${id} ${req.body.name}`, req.ip); flash(req, 'ok', 'Ydelsen er oprettet.'); }

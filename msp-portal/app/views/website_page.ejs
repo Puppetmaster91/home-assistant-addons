@@ -26,7 +26,7 @@
 <% } else if (t === 'image') { %><label for="<%= id %>"><%= label %></label><% if (d[k]) { %><div class="imgprev"><img src="/site-media/<%= d[k] %>" alt=""><label class="small"><input type="checkbox" name="<%= k %>_remove" style="width:auto"> Fjern billedet</label></div><% } %>
 <input id="<%= id %>" type="file" name="<%= k %>" accept="image/png,image/jpeg,image/webp,image/gif"><% } %>
 <% }) %>
-<% if (b.type === 'packages') { %><p class="small muted">Pakkerne og prisberegneren følger priserne under Indstillinger. Priserne kan skjules dér.</p><% } %>
+<% if (b.type === 'packages') { %><p class="small muted">Pakkerne kommer fra <a href="/services#pakker">Ydelser</a>. Vælg dér, hvilke der vises på hjemmesiden. Priserne kan skjules under <a href="/settings#publicprices">Indstillinger</a>.</p><% } %>
 <p class="row"><button class="btn shrink">Gem</button><button class="btn bad sec shrink" formaction="/website/blocks/<%= b.id %>/delete?_csrf=<%= csrf %>" formnovalidate onclick="return confirm('Fjern blokken fra siden?')">Fjern blok</button></p></form></details>
 <% }) %>
 <form class="card" method="post" action="/website/<%= p.id %>/blocks"><%- include('partials/csrf') %><div class="row" style="align-items:end"><div><label for="nb">Tilføj blok</label><select id="nb" name="type"><% for (const [k, v] of Object.entries(W.BLOCKS)) { %><option value="<%= k %>"><%= v.name %></option><% } %></select></div><div class="shrink"><button class="btn">+ Tilføj</button></div></div></form>

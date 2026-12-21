@@ -4,8 +4,9 @@
 <div class="small muted"><%= q.decided_at ? (q.status === 'accepted' ? 'Godkendt' : 'Afvist') + ' af ' + (q.decided_name || 'jer') + ' den ' + fmtDate(q.decided_at) : '' %></div></div>
 <div><button class="btn sec" onclick="print()">Udskriv / PDF</button> <a class="btn sec" href="/portal">Tilbage</a></div></div>
 <div class="card" style="max-width:900px">
+<%- include('partials/sender') %>
 <h2><%= q.title %></h2>
-<p>Til: <strong><%= c && c.name %></strong><br><span class="small muted">Fra <%= settings.company_name %> · <%= fmtDate(q.sent_at || q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
+<p>Til: <strong><%= c && c.name %></strong><br><span class="small muted"><%= fmtDate(q.sent_at || q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
 <% if (q.notes) { %><p style="white-space:pre-line"><%= q.notes %></p><% } %>
 <%- include('partials/quotelines', { edit: false }) %>
 <% if (lines.some(l => l.kind === 'sub' && l.billed !== 'package')) { %><p class="small muted">Abonnementer faktureres forud fra godkendelsen, indtil de opsiges.</p><% } %>

@@ -13,7 +13,7 @@
 <div class="card"><h2>Kunder</h2>
 <table><tr><th>Kunde</th><th>Status</th><th class="right">Oppetid 30 d.</th><th></th></tr>
 <% customers.forEach(c => { %><tr>
-  <td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+  <td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= PKG.css(c.package) %>"><%= PACKAGES[c.package] %></span></td>
   <td class="nowrap"><span class="dot <%= c.st.state %>"></span><%= c.st.online %>/<%= c.st.total %> online</td>
   <td class="right"><%= c.up != null ? c.up.toFixed(2) + ' %' : '–' %></td>
   <td class="right"><% if (may('network.always')) { %><a class="btn sm sec" target="_blank" rel="noopener" href="/customers/<%= c.id %>/open">Åbn ↗</a><% } %></td>

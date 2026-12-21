@@ -30,7 +30,7 @@ router.get('/dashboard', requireRole(...STAFF), (req, res) => {
   const alerts = db.prepare(`SELECT a.*, c.name cname FROM alerts a JOIN customers c ON c.id=a.customer_id WHERE a.resolved_at IS NULL ORDER BY a.created_at DESC LIMIT 20`).all();
   const tickets = db.prepare(`SELECT t.*, c.name cname, c.package FROM tickets t JOIN customers c ON c.id=t.customer_id WHERE t.status NOT IN ('resolved','completed','failed','rejected','cancelled','done') ORDER BY t.created_at`).all().map((t) => ({ ...t, sla: lib.slaState(t) }));
   const s = getSettings();
-  const mrr = customers.reduce((a, c) => a + lib.driftPrice(c, s), 0);
+  const mrr = customers.reduce((a, c) => a + lib.driftPrice(c), 0);
   const expiring = require('../renewals').upcoming(90).filter((x) => x.state !== 'ok');
   const grants = db.prepare(`SELECT g.*, c.name cname, u.name uname FROM access_grants g JOIN customers c ON c.id=g.customer_id JOIN users u ON u.id=g.support_user_id WHERE g.status='active' AND g.expires_at > ?`).all(lib.sqlNow());
   res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants, noAccess: require('../fabricwatch').list().length });
@@ -90,7 +90,7 @@ router.post('/customers/:id/group', requireRole('director', 'sales'), (req, res)
 
 router.get('/customers/new', requireRole('director', 'sales'), async (req, res) => {
   const hosts = await unifi.listHosts().catch(() => []);
-  res.render('customer_form', { title: 'Ny kunde', c: { package: 'drift', network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll(), ...(await omadaSites(null)) });
+  res.render('customer_form', { title: 'Ny kunde', c: { package: lib.PKG.defaultKey(), network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll(), ...(await omadaSites(null)) });
 });
 router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
   const c = getCustomer(req.params.id);
@@ -109,7 +109,7 @@ async function omadaSites(c) {
 function customerFields(b, user) {
   const f = {
     name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, address: b.address || null,
-    package: lib.PACKAGES[b.package] ? b.package : 'drift', network_size: lib.SIZES[b.network_size] ? b.network_size : 'small',
+    package: lib.PACKAGES[b.package] ? b.package : lib.PKG.defaultKey(), network_size: lib.SIZES[b.network_size] ? b.network_size : 'small',
     distance_km: Number(b.distance_km || 0), monthly_price_override: b.monthly_price_override === '' ? null : Number(b.monthly_price_override),
     hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
     unifi_host_id: b.unifi_host_id || null, console_url: b.console_url || null, notes: b.notes || null,
@@ -634,7 +634,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
-  res.render('settings', { extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, open: req.query.edit || '', counts: {
+  res.render('settings', { extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -733,12 +733,47 @@ router.post('/settings/caseno', requirePerm('settings'), (req, res) => {
   flash(req, bad.length ? 'error' : 'ok', bad.length ? `Formatet for ${bad.join(', ')} er ikke gemt. Det skal indeholde {nr} én gang og må ikke have [ ] < > eller anførselstegn.` : 'Sagsnumrene er gemt.');
   res.redirect('/settings#caseno');
 });
+// Lukkekoder: én ad gangen, så de andre ikke røres
+const CODES = require('../closecodes'), CKINDS = require('../cases').KINDS;
+const ccBack = (kind) => `/settings?cc=${CKINDS[kind] ? kind : ''}#closecodes`;
 router.post('/settings/closecodes', requirePerm('settings'), (req, res) => {
-  const K = require('../cases');
-  for (const k of Object.keys(K.KINDS)) setSetting('close_codes_' + k, K.parseCodes(req.body['close_codes_' + k]).slice(0, 50).join('\n'));
-  audit(req.user.id, 'settings.closecodes', null, null, req.ip);
-  flash(req, 'ok', 'Lukkekoderne er gemt.');
-  res.redirect('/settings#closecodes');
+  try { const l = CODES.add(req.body.kind, req.body.label); audit(req.user.id, 'settings.closecodes', null, `tilføjet: ${l}`, req.ip); flash(req, 'ok', 'Lukkekoden er tilføjet.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect(ccBack(req.body.kind));
+});
+router.post('/settings/closecodes/standard', requirePerm('settings'), (req, res) => {
+  if (CKINDS[req.body.kind]) { const n = CODES.addMissing(req.body.kind); audit(req.user.id, 'settings.closecodes', null, `${n} standardkoder tilføjet`, req.ip); flash(req, 'ok', 'Standardkoderne er tilføjet.'); }
+  res.redirect(ccBack(req.body.kind));
+});
+router.post(['/settings/closecodes/:id', '/settings/closecodes/:id/:act'], requirePerm('settings'), (req, res) => {
+  const c = CODES.get(req.params.id), act = req.params.act || 'rename'; if (!c) return res.redirect('/settings#closecodes');
+  try {
+    let msg;
+    if (act === 'rename') { const n = CODES.rename(c.id, req.body.label); msg = 'Lukkekoden er gemt.'; if (n.label !== c.label) audit(req.user.id, 'settings.closecodes', null, `${c.label} → ${n.label}`, req.ip); }
+    else if (act === 'hide' || act === 'show') { CODES.setHidden(c.id, act === 'hide'); msg = act === 'hide' ? 'Lukkekoden er skjult.' : 'Lukkekoden vises igen.'; audit(req.user.id, 'settings.closecodes', null, `${act === 'hide' ? 'skjult' : 'vist'}: ${c.label}`, req.ip); }
+    else if (act === 'delete') { CODES.remove(c.id); msg = 'Lukkekoden er slettet.'; audit(req.user.id, 'settings.closecodes', null, `slettet: ${c.label}`, req.ip); }
+    else return res.status(404).end();
+    flash(req, 'ok', msg);
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(ccBack(c.kind));
+});
+// Firmaoplysninger og logo til dokumenter
+const CO = require('../company'), SITE_MEDIA = require('../website').MEDIA;
+const LOGO_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg' };
+const logoUp = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('logo');
+router.post('/settings/company', requirePerm('settings'), (req, res, next) => logoUp(req, res, (e) => { if (e) { flash(req, 'error', e.code === 'LIMIT_FILE_SIZE' ? 'Logoet er større end 5 MB.' : 'Logoet kunne ikke uploades.'); return res.redirect('/settings#company'); } next(); }), (req, res) => {
+  const bad = CO.save(req.body), f = req.file, old = getSettings().company_logo;
+  let logo;
+  if (f?.size) {
+    // Indholdet afgør typen; PDF-rapporten kan kun vise PNG og JPG
+    const type = f.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png' : f.buffer[0] === 0xff && f.buffer[1] === 0xd8 && f.buffer[2] === 0xff ? 'image/jpeg' : null;
+    if (!type) bad.push('Logo (skal være PNG eller JPG)');
+    else { logo = crypto.randomBytes(16).toString('hex') + LOGO_EXT[type]; fs.writeFileSync(path.join(SITE_MEDIA, logo), f.buffer); }
+  } else if (req.body.logo_remove) logo = '';
+  if (logo !== undefined) { setSetting('company_logo', logo); if (old) fs.rm(path.join(SITE_MEDIA, path.basename(old)), () => {}); }
+  audit(req.user.id, 'settings.company', null, null, req.ip);
+  flash(req, bad.length ? 'error' : 'ok', bad.length ? `Ikke gemt, fordi værdien er ugyldig: ${bad.join(', ')}. Resten er gemt.` : 'Firmaoplysningerne er gemt.');
+  res.redirect('/settings#company');
 });
 router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
   const b = req.body, n = (v, d, lo, hi) => String(Math.min(hi, Math.max(lo, Math.round(Number(v)) || d)));

@@ -58,8 +58,7 @@ const FIRST = { incident: 'open', change: 'draft', project: 'planned', problem: 
 const CLOSED = new Set(['resolved', 'completed', 'failed', 'rejected', 'cancelled', 'done']);
 const CHANGE_TYPES = { standard: 'Standard (forhåndsgodkendt)', normal: 'Normal', emergency: 'Akut' };
 const RISKS = { low: 'Lav', medium: 'Mellem', high: 'Høj' };
-// Lukkekoder pr. sagstype. Listen kan rettes under Indstillinger → Lukkekoder. Koden gemmes som tekst på sagen,
-// så gamle sager beholder deres kode, selv om listen ændres.
+// Standardlukkekoder pr. sagstype. Den aktuelle liste ligger i tabellen close_codes (src/closecodes.js).
 const CLOSE_CODES = {
   incident: ['Løst – fejl rettet', 'Løst – konfiguration ændret', 'Løst – udstyr udskiftet', 'Løst – vejledning givet', 'Løst af sig selv', 'Kunden løste selv', 'Dublet', 'Kan ikke genskabes', 'Uden for aftalen', 'Intet svar fra kunden'],
   change: ['Gennemført som planlagt', 'Gennemført med afvigelser', 'Rullet tilbage', 'Afvist', 'Annulleret'],
@@ -69,7 +68,7 @@ const CLOSE_CODES = {
 // Koder, systemet selv sætter, når en sag lukkes automatisk
 const AUTO_CLOSE = { pme: 'Planlagt vedligehold (PME)', recovered: 'Løst af sig selv', problem: 'Løst via problemsag', merged: 'Samlet i anden sag' };
 const parseCodes = (v) => [...new Set(String(v || '').split(/\r?\n/).map((x) => x.trim().slice(0, 100)).filter(Boolean))];
-const closeCodes = (k) => { const own = parseCodes(getSettings()['close_codes_' + k]); return own.length ? own : CLOSE_CODES[k] || []; };
+const closeCodes = (k) => require('./closecodes').visible(k);
 const statusPill = (s) => (CLOSED.has(s) ? (['failed', 'rejected'].includes(s) ? 'bad' : s === 'cancelled' ? '' : 'ok') : s === 'awaiting_approval' || s === 'waiting' || s === 'on_hold' ? 'warn' : 'info');
 
 const kindOf = (t) => (KINDS[t?.kind] ? t.kind : 'incident');

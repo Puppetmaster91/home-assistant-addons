@@ -21,7 +21,7 @@ router.get('/billing', requirePerm('billing'), (req, res) => {
   const unbilled = db.prepare(`SELECT c.id, c.name, c.package,
       (SELECT COALESCE(SUM(minutes),0) FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL) minutes,
       (SELECT COALESCE(SUM(qty*unit_price),0) FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL) mat
-    FROM customers c WHERE c.package != 'pilot'`).all().filter((r) => r.minutes || r.mat);
+    FROM customers c WHERE c.package NOT IN ${require('../lib').PKG.FREE_SQL}`).all().filter((r) => r.minutes || r.mat);
   res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
     toSend: db.prepare("SELECT COUNT(*) n FROM invoices WHERE status='approved' AND dinero_guid IS NULL").get().n, period });
 });

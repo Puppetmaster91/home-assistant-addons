@@ -86,7 +86,7 @@ app.use((req, res, next) => {
   const valid = u && U.canLogin(u) && (req.session.sv ?? 1) === u.session_version;
   req.user = valid && req.session.twofaOk ? u : null;
   if (req.user) { const R = rbac.resolve(req.user); Object.assign(req.user, { areas: R.areas, perms: R.perms, roles: R.roles }); }
-  Object.assign(res.locals, lib, { CASES: require('./cases'), ATT: require('./attachments'), mailOn: require('./mail').on(),
+  Object.assign(res.locals, lib, { CASES: require('./cases'), COMPANY: require('./company'), ATT: require('./attachments'), mailOn: require('./mail').on(),
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,

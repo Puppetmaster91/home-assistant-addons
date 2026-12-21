@@ -36,7 +36,7 @@ function totals(ls) {
 function kindLabel(l) {
   const n = (v) => String(v).replace('.', ',');
   if (l.kind === 'hours') return `${n(l.qty)} timer à ${lib.kr(l.unit_price)}`;
-  if (l.billed === 'package') return 'faktureres via driftspakken';
+  if (l.billed === 'package') return 'faktureres via kundens pakke';
   if (l.kind === 'sub') { const T = require('./devices').TYPES, per = l.basis && l.basis !== 'fixed' ? `${SUBS.BASES[l.basis].label.toLowerCase()}${l.device_type ? ` (${(T[l.device_type] || '').toLowerCase()})` : ''}, anslået antal; derefter efter det faktiske antal, ` : '';
     return `abonnement ${per}${(SUBS.PERIODS[l.period_months] || 'Månedlig').toLowerCase()} fakturering`; }
   if (l.kind === 'card') return `klippekort, ${n(l.qty)} timer for ${lib.kr(r2(l.qty * l.unit_price))}`;
@@ -80,7 +80,7 @@ function addLine(q, b) {
 function ensureCustomer(q) {
   if (q.customer_id) return q.customer_id;
   if (!q.prospect_name) return null;
-  const cid = db.prepare('INSERT INTO customers(name,package) VALUES (?,?)').run(q.prospect_name, q.package || 'drift').lastInsertRowid;
+  const cid = db.prepare('INSERT INTO customers(name,package) VALUES (?,?)').run(q.prospect_name, lib.PACKAGES[q.package] ? q.package : lib.PKG.defaultKey()).lastInsertRowid;
   require('./custcode').fill();
   db.prepare('UPDATE quotes SET customer_id=? WHERE id=?').run(cid, q.id);
   q.customer_id = cid;

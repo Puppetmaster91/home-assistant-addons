@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { db, audit, getSettings, setSetting } = require('../db');
 const shop = require('../shop');
+const PKG = require('../packages');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const SALES = ['director', 'sales'];
@@ -111,15 +112,15 @@ router.post('/webshop/orders/:id/status', requireRole(...SALES), (req, res) => {
 });
 router.post('/webshop/orders/:id/quote', requireRole(...SALES), (req, res) => {
   const o = getOrder(req.params.id); if (!o) return res.redirect('/webshop');
-  const q = db.prepare("INSERT INTO quotes(customer_id,prospect_name,title,package,status,created_by) VALUES (?,?,?,'tm','draft',?)")
-    .run(o.customer_id, o.customer_id ? null : (o.company || o.name), `Udstyr til ${o.company || o.name}`, req.user.id).lastInsertRowid;
+  const q = db.prepare("INSERT INTO quotes(customer_id,prospect_name,title,package,status,created_by) VALUES (?,?,?,?,'draft',?)")
+    .run(o.customer_id, o.customer_id ? null : (o.company || o.name), `Udstyr til ${o.company || o.name}`, PKG.defaultKey('usage'), req.user.id).lastInsertRowid;
   for (const l of shop.lines(o.id)) db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring) VALUES (?,?,?,?,0)').run(q, l.description, l.qty, l.unit_price);
   db.prepare("UPDATE orders SET quote_id=?, status=CASE WHEN status='new' THEN 'confirmed' ELSE status END, updated_at=datetime('now') WHERE id=?").run(q, o.id);
   flash(req, 'ok', `Tilbud #${q} er oprettet ud fra ordren.`); res.redirect('/quotes/' + q);
 });
 router.post('/webshop/orders/:id/customer', requireRole(...SALES), (req, res) => {
   const o = getOrder(req.params.id); if (!o || o.customer_id) return res.redirect('/webshop/orders/' + req.params.id);
-  const cid = db.prepare("INSERT INTO customers(name,contact_name,email,phone,address,package) VALUES (?,?,?,?,?,'tm')").run(o.company || o.name, o.name, o.email, o.phone, o.address).lastInsertRowid;
+  const cid = db.prepare("INSERT INTO customers(name,contact_name,email,phone,address,package) VALUES (?,?,?,?,?,?)").run(o.company || o.name, o.name, o.email, o.phone, o.address, PKG.defaultKey('usage')).lastInsertRowid;
   require('../custcode').fill();
   db.prepare('UPDATE orders SET customer_id=? WHERE id=?').run(cid, o.id);
   audit(req.user.id, 'customer.created', cid, `fra webshop-ordre #${o.id}`, req.ip);

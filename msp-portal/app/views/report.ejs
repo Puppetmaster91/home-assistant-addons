@@ -4,8 +4,9 @@
 <% if (can('director','support','sales')) { %><form method="post" action="/customers/<%= c.id %>/report/send" onsubmit="return confirm('Send rapporten til <%= c.email || 'kunden' %>?')"><%- include('partials/csrf') %><input type="hidden" name="month" value="<%= month %>"><button class="btn sec" <%= c.email && mailOn ? '' : 'disabled title="Kunden har ingen e-mail, eller mail er ikke slået til"' %>>Send til kunden</button></form><% } %></div></div>
 <% if (locals.flash) { %><div class="flash <%= flash.type %> noprint"><%= flash.msg %></div><% } %>
 <% const H = (m) => (Math.round(m / 60 * 100) / 100).toLocaleString('da-DK') + ' t', N = (n) => (Math.round(Number(n || 0) * 100) / 100).toLocaleString('da-DK'), SL = { met: 'overholdt', ok: 'i gang', warning: 'i gang', breached: 'overskredet', none: '–' }; %>
+<%- include('partials/sender') %>
 <h1>Driftsrapport <%= label %></h1>
-<p><strong><%= c.name %></strong><br><span class="muted"><%= settings.company_name %> · <%= PACKAGES[c.package] %><%= c.no_sla ? ' · uden SLA og oppetidsgaranti' : '' %></span></p>
+<p><strong><%= c.name %></strong><br><span class="muted"><%= PACKAGES[c.package] %><%= c.no_sla ? ' · uden SLA og oppetidsgaranti' : '' %></span></p>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Samlet oppetid</div></div>
 <div class="card stat"><div class="n"><%= alerts.length %></div><div class="l">Hændelser</div></div>

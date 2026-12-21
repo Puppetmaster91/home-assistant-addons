@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { db, getSettings } = require('../db');
-const { driftPrice } = require('../lib');
+const PKG = require('../packages');
 const { is } = require('../auth');
 
 const W = require('../website');
@@ -37,11 +37,12 @@ router.post('/contact', (req, res) => {
   res.redirect(back + '?sent=1#kontakt');
 });
 
-// Prisberegner på forsiden (Drift)
+// Prisberegner på forsiden (pakker til fast månedspris, som vises på hjemmesiden)
 router.get('/api/price', (req, res) => {
   if (getSettings().pub_prices === '0') return res.status(404).json({ error: 'Priser er skjult' });
-  const p = driftPrice({ package: 'drift', network_size: req.query.size || 'small', distance_km: Number(req.query.km || 0) });
-  res.json({ price: p });
+  const p = PKG.list().find((x) => x.key === String(req.query.pkg || 'drift') && x.active && x.public && x.billing === 'monthly');
+  if (!p) return res.status(404).json({ error: 'Pakken findes ikke' });
+  res.json({ price: PKG.price(p, String(req.query.size || 'small'), Number(req.query.km) || 0) });
 });
 
 module.exports = router;

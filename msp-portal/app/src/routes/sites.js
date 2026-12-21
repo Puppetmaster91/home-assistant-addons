@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { db, audit } = require('../db');
 const unifi = require('../unifi');
+const PKG = require('../packages');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
 function findRow(rows, src, hostId, siteId) {
@@ -51,7 +52,7 @@ router.post('/sites/create', requireRole('director'), async (req, res) => {
   try {
     if (!b.hostId || !unifi.sourceBySrc(b.src)) throw new Error('Sitet blev ikke fundet.');
     const name = (b.name || '').trim() || 'Ny kunde';
-    const f = { name, vendor: 'unifi', package: b.package || 'drift', network_size: 'small', distance_km: 0, unifi_host_id: b.hostId, unifi_site_id: b.siteId || null, ...keyFields(b.src) };
+    const f = { name, vendor: 'unifi', package: PKG.get(b.package) ? b.package : PKG.defaultKey(), network_size: 'small', distance_km: 0, unifi_host_id: b.hostId, unifi_site_id: b.siteId || null, ...keyFields(b.src) };
     const cols = Object.keys(f);
     const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
     require('../custcode').fill();

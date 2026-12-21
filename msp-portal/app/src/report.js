@@ -54,7 +54,7 @@ function data(c, month) {
 
 function pdf(d) {
   const PDFDocument = require('pdfkit');
-  const s = getSettings(), K = require('./cases');
+  const s = getSettings(), K = require('./cases'), CO = require('./company');
   const doc = new PDFDocument({ size: 'A4', margin: 50, bufferPages: true, info: { Title: `Driftsrapport ${d.label} – ${d.c.name}`, Author: s.company_name || 'MSP-portal' } });
   const chunks = []; doc.on('data', (b) => chunks.push(b));
   const done = new Promise((r) => doc.on('end', () => r(Buffer.concat(chunks))));
@@ -77,8 +77,10 @@ function pdf(d) {
 
   // Top
   doc.rect(0, 0, doc.page.width, 8).fill(BLUE);
-  doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(s.company_name || '', 50, 30, { width: W, align: 'right' });
-  doc.font('Helvetica-Bold').fontSize(22).fillColor(INK).text('Driftsrapport', 50, 50);
+  doc.font('Helvetica').fontSize(9).fillColor(MUTED).text([s.company_name, ...CO.lines(s)].filter(Boolean).join('\n'), 50 + W / 2, 30, { width: W / 2, align: 'right' });
+  const topY = doc.y;
+  const logo = CO.logoFile(s); if (logo) { try { doc.image(logo, 50, 24, { fit: [150, 36] }); } catch (e) { console.error('Logo i rapporten:', e.message); } }
+  doc.font('Helvetica-Bold').fontSize(22).fillColor(INK).text('Driftsrapport', 50, Math.max(logo ? 70 : 50, topY + 6));
   doc.font('Helvetica').fontSize(12).fillColor(MUTED).text(`${d.label[0].toUpperCase() + d.label.slice(1)} · ${d.c.name}`);
   doc.fontSize(9).text(`${lib.PACKAGES[d.c.package] || ''}${d.c.no_sla ? ' · uden SLA og oppetidsgaranti' : ''}`);
   // Nøgletal
@@ -135,7 +137,7 @@ function pdf(d) {
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i); doc.page.margins.bottom = 0;
-    doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(`${s.company_name || ''} · Driftsrapport ${d.label} · side ${i + 1} af ${range.count}`, 50, doc.page.height - 40, { width: W, align: 'center', lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(`${s.company_name || ''}${s.company_cvr ? ` · CVR ${s.company_cvr}` : ''} · Driftsrapport ${d.label} · side ${i + 1} af ${range.count}`, 50, doc.page.height - 40, { width: W, align: 'center', lineBreak: false });
   }
   doc.end();
   return done;

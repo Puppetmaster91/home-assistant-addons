@@ -14,7 +14,7 @@
 <div class="small"><a href="mailto:<%= r.email %>"><%= r.email %></a> <%= r.phone || '' %><% if (r.to_addr) { %> <span class="muted">· til <%= r.to_addr %></span><% } %></div>
 <p style="white-space:pre-wrap"><%= r.message %></p>
 <% if (!r.handled) { %><form class="inline" method="post" action="/contacts/<%= r.id %>/handled"><%- include('partials/csrf') %><input type="hidden" name="vis" value="<%= vis %>"><button class="btn sm sec">Markér som håndteret</button></form>
-<form class="inline" method="post" action="/quotes"><%- include('partials/csrf') %><input type="hidden" name="prospect_name" value="<%= r.company || r.name %>"><input type="hidden" name="title" value="Tilbud til <%= r.company || r.name %>"><input type="hidden" name="package" value="drift"><button class="btn sm">Lav tilbud</button></form><% } %>
+<form class="inline" method="post" action="/quotes"><%- include('partials/csrf') %><input type="hidden" name="prospect_name" value="<%= r.company || r.name %>"><input type="hidden" name="title" value="Tilbud til <%= r.company || r.name %>"><input type="hidden" name="package" value="<%= PKG.defaultKey() %>"><button class="btn sm">Lav tilbud</button></form><% } %>
 <form class="inline" method="post" action="/contacts/<%= r.id %>/delete" onsubmit="return confirm('Slet henvendelsen permanent?')"><%- include('partials/csrf') %><input type="hidden" name="vis" value="<%= vis %>"><button class="btn sm bad sec">Slet</button></form>
 </div><% }) %>
 <% if (!rows.length) { %><p class="muted">Ingen henvendelser.</p><% } %>

@@ -20,8 +20,8 @@ const MULT = { low: 1, normal: 1, high: 0.5, critical: 0.25 };
 const mult = (p, s = getSettings()) => num(s[`sla_mult_${p}`]) ?? MULT[p] ?? 1;
 const warnPct = (s = getSettings()) => Math.min(Math.max(num(s.sla_warn_pct) ?? 75, 10), 99);
 
-function targets(c, s = getSettings()) {
-  const p = lib.slaFor(c.package, s);
+function targets(c) {
+  const p = lib.slaFor(c.package);
   return { response: num(c.sla_response) ?? p.response, resolve: num(c.sla_resolve) ?? p.resolve, own: !!(num(c.sla_response) || num(c.sla_resolve)) };
 }
 // Frister for en ny (eller genberegnet) incident

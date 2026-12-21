@@ -23,7 +23,7 @@
 </script>
 <h2 style="margin-top:1.5rem">Pakke og pris</h2>
 <div class="row">
-  <div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>
+  <div><label>Pakke</label><select name="package"><% for (const { key: k, name: v } of PKG.options(c.package)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>
   <div><label>Netværksstørrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>" <%= c.network_size===k?'selected':'' %>><%= v %></option><% } %></select></div>
   <div><label>Afstand (km)</label><input type="number" step="0.1" name="distance_km" value="<%= c.distance_km %>"></div>
 </div>
@@ -32,7 +32,7 @@
 <% if (can('director')) { %>
 <label><input type="checkbox" name="no_sla" value="1" style="width:auto" <%= c.no_sla ? 'checked' : '' %>> Ingen SLA: ingen svar- og løsningstider på sager og ingen garanti for oppetid</label>
 <p class="small muted" style="margin-top:0">Til kunder, der ikke betaler for drift. Sager oprettes og alarmer kommer stadig, men uden frister. Ændringen gælder også kundens åbne sager.</p>
-<% const slaP = { response: settings['sla_' + (c.package || 'drift') + '_response'], resolve: settings['sla_' + (c.package || 'drift') + '_resolve'] }; %>
+<% const slaP = slaFor(c.package); %>
 <div class="row">
   <div><label>SLA første svar (timer)</label><input type="number" step="0.25" min="0" name="sla_response" value="<%= c.sla_response ?? '' %>" placeholder="Pakkens <%= slaP.response %> t"></div>
   <div><label>SLA løst (timer)</label><input type="number" step="0.25" min="0" name="sla_resolve" value="<%= c.sla_resolve ?? '' %>" placeholder="Pakkens <%= slaP.resolve %> t"></div>
@@ -40,7 +40,7 @@
 <p class="small muted" style="margin-top:0">Egen aftale med kunden. Tomt felt = pakkens frist. Prioritet ganger stadig fristen (se Indstillinger). Åbne incidents får de nye frister regnet fra oprettelsen.</p>
 <div class="row">
   <div><label>Fast månedspris (overstyrer beregning)</label><input type="number" step="0.01" name="monthly_price_override" value="<%= c.monthly_price_override ?? '' %>" placeholder="Beregnes automatisk"></div>
-  <div><label>Timepris (tom = standard <%= settings.hourly_rate %> kr.)</label><input type="number" step="0.01" name="hourly_rate" value="<%= c.hourly_rate ?? '' %>"></div>
+  <div><label>Timepris (tom = standard <%= PKG.get(c.package)?.hourly_rate || settings.hourly_rate %> kr.)</label><input type="number" step="0.01" name="hourly_rate" value="<%= c.hourly_rate ?? '' %>"></div>
 </div>
 <h2 style="margin-top:1.5rem">Netværk</h2>
 <div class="row">

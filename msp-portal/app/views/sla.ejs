@@ -37,7 +37,7 @@
 <% if (!byCust.length) { %><p class="muted">Ingen incidents i måneden.</p><% } else { %>
 <table><tr><th>Kunde</th><th>Frister (svar / løst)</th><th class="right">Antal</th><th class="right">Første svar (gns.)</th><th class="right">Løsningstid (gns.)</th><th class="right">Overskredet</th><th class="right">Inden for SLA</th></tr>
 <% byCust.forEach(c => { %><tr>
-<td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+<td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= PKG.css(c.package) %>"><%= PACKAGES[c.package] %></span></td>
 <td class="small"><%= c.no_sla ? 'ingen SLA' : (c.tg.response + ' t / ' + c.tg.resolve + ' t' + (c.tg.own ? ' · egen aftale' : '')) %></td>
 <td class="right"><%= c.n %></td><td class="right small"><%= D(c.respAvg) %></td><td class="right small"><%= D(c.resAvg) %></td>
 <td class="right"><%= c.breached ? c.breached : '–' %></td><td class="right" style="color:<%= pcol(c.slaPct) %>"><%= pc(c.slaPct) %></td></tr><% }) %></table><% } %></div>

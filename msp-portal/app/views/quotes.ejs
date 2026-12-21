@@ -10,8 +10,8 @@
 <label>Titel</label><input name="title" required placeholder="fx Nyt netværk til kontoret">
 <div class="row"><div style="max-width:200px"><label>Gyldig til</label><input type="date" name="valid_until"></div></div>
 <div id="nq-new"><h3>Ny kunde</h3>
-<p class="small muted">Vælg den driftsaftale, du tilbyder den nye kunde. Drift giver en linje med den faste månedspris ud fra netværkets størrelse og afstand.</p>
-<div class="row"><div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+<p class="small muted">Vælg den driftsaftale, du tilbyder den nye kunde. En pakke med fast månedspris giver en linje med prisen ud fra netværkets størrelse og afstand.</p>
+<div class="row"><div><label>Pakke</label><select name="package"><% for (const { key: k, name: v } of PKG.options()) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
 <div><label>Størrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
 <div><label>Afstand km</label><input type="number" name="distance_km" value="10"></div></div></div>
 <% if (services.length) { %><label>Ydelser fra prislisten (valgfri)</label><div class="small">

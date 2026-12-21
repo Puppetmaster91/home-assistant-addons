@@ -1,0 +1,12 @@
+<div class="card" id="closecodes"><h2>Lukkekoder</h2>
+<p class="small muted">Når en sag lukkes, vælges en lukkekode, og der skrives en lukketekst. En kode, der er brugt på sager, kan skjules, men ikke slettes. Omdøber du en kode, får de sager, der har den, også det nye navn.</p>
+<% for (const [k, v] of Object.entries(CASES.KINDS)) { const cl = CC.list(k), miss = CC.missing(k); %>
+<details class="cc" <%= query.cc === k ? 'open' : '' %>><summary><strong><%= v.plural %></strong> <span class="small muted">(<%= cl.filter(c => !c.hidden).length %>)</span></summary>
+<table class="small"><% cl.forEach(c => { %><tr><td><% if (c.system) { %><%= c.label %> <span class="pill" title="Sættes også af portalen selv og kan ikke omdøbes">system</span><% } else { %>
+<form class="ccren" method="post" action="/settings/closecodes/<%= c.id %>"><%- include('csrf') %><input name="label" value="<%= c.label %>" maxlength="100" required aria-label="Lukkekode"><button class="btn sm sec">Gem</button></form><% } %></td>
+<td class="nowrap muted"><%= c.used ? c.used + (c.used === 1 ? ' sag' : ' sager') : 'ikke brugt' %><% if (c.hidden) { %> <span class="pill">skjult</span><% } %></td>
+<td class="right nowrap"><form class="inline" method="post" action="/settings/closecodes/<%= c.id %>/<%= c.hidden ? 'show' : 'hide' %>"><%- include('csrf') %><button class="btn sm sec"><%= c.hidden ? 'Vis' : 'Skjul' %></button></form>
+<% if (!c.used) { %><form class="inline" method="post" action="/settings/closecodes/<%= c.id %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet lukkekoden?"><%- include('csrf') %><button class="btn sm bad">Slet</button></form><% } %></td></tr><% }) %></table>
+<form method="post" action="/settings/closecodes" class="row" style="margin:.6rem 0"><%- include('csrf') %><input type="hidden" name="kind" value="<%= k %>"><div><label for="cc-<%= k %>">Ny lukkekode</label><input id="cc-<%= k %>" name="label" maxlength="100" required></div><button class="btn shrink">Tilføj</button></form>
+<% if (miss.length) { %><form method="post" action="/settings/closecodes/standard"><%- include('csrf') %><input type="hidden" name="kind" value="<%= k %>"><p class="small muted">Standardkoder, der ikke er på listen: <%= miss.join(', ') %>. <button class="btn sm sec">Tilføj dem</button></p></form><% } %></details><% } %>
+<p class="small muted">Lukker systemet selv en sag, bruges koderne <%= Object.values(CASES.AUTO_CLOSE).join(', ') %>.</p></div>

@@ -1,6 +1,6 @@
 // Fakturering: generér månedlige fakturakladder og eksportér til Dinero.
 const { db, getSettings } = require('./db');
-const { driftPrice, hourlyRate, PACKAGES } = require('./lib');
+const { driftPrice, hourlyRate, PKG } = require('./lib');
 
 // Ekstra kolonner: Dinero-ID'er og fakturering af abonnementer (licenser og aftaler)
 const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c);
@@ -34,7 +34,7 @@ const addMonths = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMont
 function generate(period) {
   const s = getSettings();
   const created = [];
-  const customers = db.prepare("SELECT * FROM customers WHERE package != 'pilot'").all();
+  const customers = db.prepare(`SELECT * FROM customers WHERE package NOT IN ${PKG.FREE_SQL}`).all();
     const [y, m] = period.split('-').map(Number);
   const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   db.transaction(() => {
@@ -44,7 +44,7 @@ function generate(period) {
       const prev = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period=? ORDER BY id').all(c.id, period);
       const open = prev.find((i) => i.status === 'draft' && !i.dinero_guid);
       const lines = [];
-      if (c.package === 'drift' && !prev.length) lines.push({ d: `Drift af netværk ${period} (${PACKAGES.drift})`, q: 1, u: 'mdr.', p: driftPrice(c, s) });
+      if (PKG.billing(c.package) === 'monthly' && !prev.length) lines.push({ d: c.package === 'drift' ? `Drift af netværk ${period} (${PKG.NAMES.drift})` : `${PKG.NAMES[c.package]} ${period}`, q: 1, u: 'mdr.', p: driftPrice(c) });
       // Faste abonnementer (antal hentes fra enheder, checks og brugere i det øjeblik, kørslen laves)
       lines.push(...SUBS.linesFor(c.id, period));
       // Klippekort: købet faktureres én gang

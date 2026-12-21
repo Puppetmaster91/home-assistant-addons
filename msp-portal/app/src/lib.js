@@ -2,21 +2,21 @@
 const { db, getSettings } = require('./db');
 require('./cases'); // sikrer kolonnen device_samples.maint
 
-const PACKAGES = { drift: 'Drift', tm: 'Time and material', pilot: 'Pilot / gratis' };
+const PKG = require('./packages');
+const PACKAGES = PKG.NAMES; // key → navn, opdateres når pakkerne rettes under Ydelser
 const SIZES = { small: 'Lille (1–5 enheder)', medium: 'Mellem (6–20 enheder)', large: 'Stor (20+ enheder)' };
 const ROLES = { director: 'Ledelse', staff: 'Medarbejder', sales: 'Sælger', support: 'Supporter', hr: 'HR', customer: 'Kunde' };
 const PRIORITIES = { low: 'Lav', normal: 'Normal', high: 'Høj', critical: 'Kritisk' };
 const TICKET_STATUS = { open: 'Åben', in_progress: 'I gang', waiting: 'Afventer kunde', resolved: 'Løst' };
 
-function driftPrice(c, s = getSettings()) {
-  if (c.package !== 'drift') return 0;
+function driftPrice(c) {
+  const p = PKG.get(c.package);
+  if (p?.billing !== 'monthly') return 0;
   if (c.monthly_price_override != null && c.monthly_price_override !== '') return Number(c.monthly_price_override);
-  const base = Number(s['price_' + c.network_size] || 0);
-  const km = Math.max(0, Number(c.distance_km || 0) - Number(s.free_km || 0));
-  return Math.round(base + km * Number(s.price_per_km || 0));
+  return PKG.price(p, c.network_size, c.distance_km);
 }
 function hourlyRate(c, s = getSettings()) {
-  return Number(c.hourly_rate || s.hourly_rate || 0);
+  return Number(c.hourly_rate || PKG.get(c.package)?.hourly_rate || s.hourly_rate || 0);
 }
 
 // Oppetid i procent over de seneste N dage, baseret på målinger.
@@ -71,8 +71,9 @@ function sqlNow(offsetHours = 0) {
   if (!cc.includes('active')) db.exec('ALTER TABLE customers ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
   if (!cc.includes('ended_at')) db.exec('ALTER TABLE customers ADD COLUMN ended_at TEXT');
   const tc = db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name); if (!tc.includes('sla_excluded')) db.exec('ALTER TABLE tickets ADD COLUMN sla_excluded INTEGER NOT NULL DEFAULT 0'); }
-function slaFor(pkg, s = getSettings()) {
-  return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };
+function slaFor(pkg) {
+  const p = PKG.get(pkg);
+  return { response: p?.sla_response || 24, resolve: p?.sla_resolve || 72 };
 }
 // Beregningen ligger i sla.js (frister, advarselsgrænse og overholdelse)
 const slaState = (t) => require('./sla').state(t);
@@ -106,4 +107,4 @@ const fmtDate = (s) => (s ? new Date(String(s).includes('T') ? s : String(s).rep
 const vatExempt = (s = getSettings()) => s.vat_exempt === '1';
 const vatRate = (s = getSettings()) => (vatExempt(s) ? 0 : Number(s.vat_rate) || 0);
 const exVat = (s = getSettings()) => (vatExempt(s) ? '' : ' ekskl. moms');
-module.exports = { vatExempt, vatRate, exVat, PACKAGES, SIZES, ROLES, PRIORITIES, TICKET_STATUS, driftPrice, hourlyRate, uptime, deviceUptime, dailyUptime, customerStatus, warranty, slaFor, slaState, sqlNow, activeGrant, canAccessNetwork, expireGrants, kr, fmtDate };
+module.exports = { vatExempt, vatRate, exVat, PKG, PACKAGES, SIZES, ROLES, PRIORITIES, TICKET_STATUS, driftPrice, hourlyRate, uptime, deviceUptime, dailyUptime, customerStatus, warranty, slaFor, slaState, sqlNow, activeGrant, canAccessNetwork, expireGrants, kr, fmtDate };

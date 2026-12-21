@@ -1,3 +1,9 @@
+## 0.53.0
+- Pakker er flyttet fra Indstillinger til Salg → Ydelser. Du kan selv oprette, rette, skjule og slette pakker med navn, beskrivelse, afregning (fast månedspris, efter forbrug eller gratis), priser, timepris og SLA-frister. Drift, Time and material og Pilot ligger der fra start med de priser og frister, du har i dag. En pakke, der er i brug, kan skjules, men ikke slettes.
+- Hjemmesidens "Pakker og priser" viser nu de pakker, du har valgt skal vises på hjemmesiden, med prisberegner for pakker med fast månedspris.
+- Lukkekoder er nu en liste, hvor du tilføjer, retter, skjuler og sletter én kode ad gangen uden at røre de andre. Din nuværende liste er flyttet med. Koder, der er brugt på sager, kan kun skjules. Mangler standardkoderne på listen, kan de lægges på med ét klik.
+- Firmaoplysninger under Indstillinger: CVR-nummer, adresse, telefon, e-mail, hjemmeside, bankkonto og logo. De står på fakturaer, tilbud og driftsrapporter (også PDF), og CVR-nummeret vises nederst på hjemmesiden.
+
 ## 0.52.0
 - Adgangskoderne kan kun bruges fra godkendte netværk. Standard er kun interne net (lokalnet, VPN og jumphost bag egen router), så boksen ikke kan bruges direkte fra internettet, selv med et gyldigt login. Listen rettes under kunden → Adgangskoder → Godkendte netværk (adresser og CIDR-net, fx VPN'ens offentlige adresse). Ændringer kræver bekræftelse, og man kan ikke gemme en liste, der lukker en selv ude.
 - Forsøg fra andre adresser afvises og logges med adressen.

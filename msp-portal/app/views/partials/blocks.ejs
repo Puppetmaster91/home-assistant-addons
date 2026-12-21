@@ -13,16 +13,17 @@
 <% } else if (b.type === 'button') { %><% if (d.button && W.safeUrl(d.link)) { %><p><a class="btn" href="<%= W.safeUrl(d.link) %>"><%= d.button %></a></p><% } %>
 <% } else if (b.type === 'packages') { %><% if (d.title) { %><h2><%= d.title %></h2><% } %>
   <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
-    <div class="card"><h3>Drift</h3><p>Fast månedligt beløb. Overvågning døgnet rundt, opdateringer, support og alarmer, når noget går ned.</p>
-      <% if (settings.pub_prices !== '0') { %><div class="row"><div><label for="psize">Netværk</label><select id="psize"><option value="small">Lille (1–5 enheder)</option><option value="medium">Mellem (6–20)</option><option value="large">Stor (20+)</option></select></div>
-      <div><label for="pkm">Afstand (km)</label><input id="pkm" type="number" value="10" min="0"></div></div>
-      <p class="price"><span id="pprice">–</span> <span class="small muted">kr./md.<%= exVat(settings) %></span></p>
-      <script>(() => { const s = document.getElementById('psize'), k = document.getElementById('pkm'), o = document.getElementById('pprice');
-        const u = async () => { const j = await fetch('/api/price?size=' + s.value + '&km=' + k.value).then((r) => r.json()).catch(() => null); if (j) o.textContent = j.price.toLocaleString('da-DK'); };
-        s.onchange = u; k.oninput = u; u(); })();</script>
-      <% } else { %><p><a href="#kontakt">Kontakt os</a> for en pris, der passer til jeres netværk.</p><% } %></div>
-    <div class="card"><h3>Time and material</h3><p>Du betaler kun for den tid og det materiel, vi bruger. God til mindre netværk med få behov.</p>
-      <% if (settings.pub_prices !== '0') { %><p class="price"><%= Number(settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time<%= exVat(settings) %></span></p><% } %></div>
+    <% PKG.list().filter(p => p.active && p.public).forEach(p => { const pid = b.id + '-' + p.key, sized = [p.price_medium, p.price_large].some(x => x != null && x !== p.price_small); %>
+    <div class="card"><h3><%= p.name %></h3><% if (p.description) { %><p style="white-space:pre-line"><%= p.description %></p><% } %>
+      <% if (settings.pub_prices === '0') { %><p><a href="#kontakt">Kontakt os</a> for en pris, der passer til jeres netværk.</p>
+      <% } else if (p.billing === 'monthly') { %><% if (sized || p.price_per_km > 0) { %><div class="row"><% if (sized) { %><div><label for="ps-<%= pid %>">Netværk</label><select id="ps-<%= pid %>"><option value="small">Lille (1–5 enheder)</option><option value="medium">Mellem (6–20)</option><option value="large">Stor (20+)</option></select></div><% } %>
+      <% if (p.price_per_km > 0) { %><div><label for="pk-<%= pid %>">Afstand (km)</label><input id="pk-<%= pid %>" type="number" value="10" min="0"></div><% } %></div><% } %>
+      <p class="price"><span id="pp-<%= pid %>"><%= PKG.price(p, 'small', 10).toLocaleString('da-DK') %></span> <span class="small muted">kr./md.<%= exVat(settings) %></span></p>
+      <script>(() => { const s = document.getElementById('ps-<%= pid %>'), k = document.getElementById('pk-<%= pid %>'), o = document.getElementById('pp-<%= pid %>');
+        const u = async () => { const j = await fetch('/api/price?pkg=<%= p.key %>&size=' + (s ? s.value : 'small') + '&km=' + (k ? k.value : 0)).then((r) => r.ok ? r.json() : null).catch(() => null); if (j) o.textContent = j.price.toLocaleString('da-DK'); };
+        if (s) s.onchange = u; if (k) k.oninput = u; })();</script>
+      <% } else if (p.billing === 'usage') { %><p class="price"><%= Number(p.hourly_rate || settings.hourly_rate).toLocaleString('da-DK') %> <span class="small muted">kr./time<%= exVat(settings) %></span></p>
+      <% } else { %><p class="price">Gratis</p><% } %></div><% }) %>
     <div class="card"><h3>Ny kunde?</h3><p>Vi kommer gerne ud og kigger på jeres netværk og giver et uforpligtende tilbud på nyt udstyr og drift.</p></div>
   </div>
 <% } else if (b.type === 'contact') { %><% if (d.title) { %><h2 id="kontakt"><%= d.title %></h2><% } else { %><span id="kontakt"></span><% } %><% if (d.text) { %><div class="rich"><%- R(d.text) %></div><% } %>

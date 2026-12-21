@@ -30,7 +30,7 @@ Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" 
 Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx Proxy Manager også.
 
 ## Lukkekoder på sager
-Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Listen over koder rettes under Indstillinger → Lukkekoder, én pr. linje og pr. sagstype. Et tomt felt giver standardlisten.
+Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Koderne rettes under Indstillinger → Lukkekoder: tilføj, ret, skjul eller slet én ad gangen pr. sagstype. En kode, der er brugt på sager, kan kun skjules, og omdøber du den, følger sagerne med.
 
 ## Overvågning og prober
 
@@ -86,7 +86,7 @@ Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke 
 
 ## SLA og svartider
 
-Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Indstillinger → SLA). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.
+Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Salg → Ydelser → Pakker). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.
 
 Når en given del af tiden er gået (standard 75 %), vises sagen som "snart" og der sendes en advarsel til den, sagen er tildelt (ellers til support) på mail og til webhooken under Integrationer. Der sendes også besked, når fristen er overskredet. Hver frist meldes én gang.
 

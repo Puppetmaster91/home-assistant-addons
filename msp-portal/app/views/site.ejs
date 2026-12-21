@@ -13,7 +13,7 @@
 <form class="card" method="post" action="/sites/create"><%- include('partials/csrf') %><h2>Opret ny kunde fra sitet</h2>
 <input type="hidden" name="src" value="<%= site.src %>"><input type="hidden" name="hostId" value="<%= site.hostId %>"><input type="hidden" name="siteId" value="<%= site.siteId || '' %>">
 <div class="row"><div><label>Kundenavn</label><input name="name" value="<%= site.name %>" required></div>
-<div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div></div>
+<div><label>Pakke</label><select name="package"><% for (const { key: k, name: v } of PKG.options()) { %><option value="<%= k %>"><%= v %></option><% } %></select></div></div>
 <p class="small muted">Kunden oprettes med sitet og nøglen sat op, og enhederne hentes med det samme. Bagefter udfylder du kontaktoplysninger.</p>
 <p><button class="btn">+ Opret kunde</button></p></form>
 <form class="card" method="post" action="/sites/link"><%- include('partials/csrf') %><h2>Knyt til eksisterende kunde</h2>
