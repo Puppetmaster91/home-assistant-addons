@@ -39,6 +39,12 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 - **Overlappende IP-net:** hvert check hører til én kunde og én probe. Proben henter kun sine egne checks og rapporterer på checkets id, så to kunder med samme net (fx 10.1.0.0/24) blandes aldrig sammen.
 - Når et check er kritisk det valgte antal gange i træk, kommer der en alarm og en incident. Udstyr i planlagt vedligehold (PME) giver ingen alarm. Svarer en probe ikke i 5 minutter, kommer der også en alarm.
 
+## Udløb, gentagende opgaver og notifikationer
+- **Automatisk udløbsdato**: opret et domæne eller SSL-certifikat under kunden → Garanti og licenser, skriv domænet eller værten i Reference (fx `firma.dk` eller `www.firma.dk:8443`), og sæt flueben ved "Hent udløbsdatoen automatisk". Domæner slås op via RDAP (rdap.org sender videre til registret). Har en endelse ingen RDAP, står fejlen ved posten, og datoen skal skrives selv.
+- **Sag ved udløb**: Indstillinger → Udløbsadvarsler → "Opret en sag på kunden". Første gang oprettes sager for alt, der allerede er inden for advarselsgrænsen.
+- **Gentagende opgaver**: menuen Sager → Gentagende opgaver. Sagen oprettes det valgte antal dage før forfaldsdatoen (tjekkes hvert 5. minut). Var portalen slukket længe, laves kun én sag, og datoen springer frem.
+- **Notifikationer**: Indstillinger → Integrationer → Notifikationer. Læg telefonnummer på medarbejderne og en vagtplan (afdeling med vagtordning), eller skriv faste numre. Til push er ntfy nemmest: installér ntfy-appen, abonnér på et langt, hemmeligt emne, og skriv `https://ntfy.sh/<emne>` i feltet. Brug Send testbesked for at prøve. Helligdage følger portalens helligdagskalender.
+
 ## Fakturering og Dinero
 
 Under Fakturering laver du månedens fakturakørsel: vælg perioden, og tryk Lav kladder. Kørslen giver én kladde pr. kunde. Drift-kunder får den faste månedspris én gang pr. måned. Faste abonnementer (se nedenfor) kommer med for perioden. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er godkendt.

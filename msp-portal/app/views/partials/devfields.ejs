@@ -8,7 +8,8 @@
 <div><label for="<%= px %>-ip">IP</label><input id="<%= px %>-ip" name="ip" value="<%= d.ip || '' %>" maxlength="60"></div></div>
 <% } %>
 <div class="row"><div><label for="<%= px %>-serial">Serienummer</label><input id="<%= px %>-serial" name="serial" value="<%= d.serial || '' %>" maxlength="60" style="text-transform:uppercase"></div>
-<div><label for="<%= px %>-loc">Placering</label><input id="<%= px %>-loc" name="location" value="<%= d.location || '' %>" maxlength="80" placeholder="fx Serverrum, rack 1"></div></div>
+<div><label for="<%= px %>-loc">Placering</label><input id="<%= px %>-loc" name="location" value="<%= d.location || '' %>" maxlength="80" placeholder="fx Serverrum, rack 1"></div>
+<div class="shrink"><label for="<%= px %>-wend">Garanti til</label><input id="<%= px %>-wend" type="date" name="warranty_end" value="<%= d.warranty_end || '' %>"></div></div>
 <div class="row"><div><%- include('parentsel', { d, px }) %></div><div><p class="small muted" style="margin-top:1.6rem">Går enheden, den er forbundet via, ned, laves der ingen egen sag for denne. Den listes i sagen for enheden ovenover. Automatisk hentes fra UniFi.</p></div></div>
 <label for="<%= px %>-notes">Noter</label><textarea id="<%= px %>-notes" name="notes" style="min-height:60px" maxlength="1000"><%= d.notes || '' %></textarea>
 <% if (!manual) { %><p class="small muted">Navn, model, IP og MAC hentes fra UniFi. Serienummeret er udfyldt ud fra MAC-adressen, som Ubiquiti bruger som serienummer.</p><% } %>

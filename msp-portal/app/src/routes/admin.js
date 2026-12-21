@@ -301,7 +301,7 @@ router.post('/customers/:id/devices', requireRole('director', 'support'), (req, 
   const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
   const f = DEV.fields(req.body);
   if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${c.id}?tab=devices`); }
-  const id = db.prepare("INSERT INTO devices(customer_id,name,vendor,model,type,serial,mac,ip,location,notes,status,source,product_line) VALUES (@cid,@name,@vendor,@model,@type,@serial,@mac,@ip,@location,@notes,'manual','manual','network')").run({ ...f, cid: c.id }).lastInsertRowid;
+  const id = db.prepare("INSERT INTO devices(customer_id,name,vendor,model,type,serial,mac,ip,location,notes,warranty_end,status,source,product_line) VALUES (@cid,@name,@vendor,@model,@type,@serial,@mac,@ip,@location,@notes,@warranty_end,'manual','manual','network')").run({ ...f, cid: c.id }).lastInsertRowid;
   if (req.body.parent && req.body.parent !== 'auto') require('../topology').setManual({ id, customer_id: c.id }, req.body.parent === 'none' ? 'none' : 'manual', req.body.parent);
   audit(req.user.id, 'device.created', c.id, `${f.name}${f.serial ? ' · S/N ' + f.serial : ''}`, req.ip);
   NB.soon(c.id);
@@ -314,8 +314,8 @@ router.post('/devices/:id', requireRole('director', 'support'), (req, res) => {
   const f = DEV.fields(req.body);
   if (d.source === 'manual') {
     if (!f.name) { flash(req, 'error', 'Giv enheden et navn.'); return res.redirect(`/customers/${d.customer_id}?tab=devices`); }
-    db.prepare('UPDATE devices SET name=@name,vendor=@vendor,model=@model,type=@type,serial=@serial,mac=@mac,ip=@ip,location=@location,notes=@notes WHERE id=@id').run({ ...f, id: d.id });
-  } else db.prepare('UPDATE devices SET serial=@serial, location=@location, notes=@notes WHERE id=@id').run({ serial: f.serial, location: f.location, notes: f.notes, id: d.id }); // resten styres af UniFi
+    db.prepare('UPDATE devices SET name=@name,vendor=@vendor,model=@model,type=@type,serial=@serial,mac=@mac,ip=@ip,location=@location,notes=@notes,warranty_end=@warranty_end WHERE id=@id').run({ ...f, id: d.id });
+  } else db.prepare('UPDATE devices SET serial=@serial, location=@location, notes=@notes, warranty_end=@warranty_end WHERE id=@id').run({ serial: f.serial, location: f.location, notes: f.notes, warranty_end: f.warranty_end, id: d.id }); // resten styres af UniFi
   if (req.body.parent !== undefined) {
     const err = setParent(d, req.body.parent);
     if (err) { flash(req, 'error', err); return res.redirect(`/customers/${d.customer_id}?tab=devices#dev-${d.id}`); }
@@ -680,6 +680,8 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       const st = await require('../netbox').sync();
       if (!st.ok) throw new Error(st.errors[0]);
       flash(req, st.errors.length ? 'error' : 'ok', `Forbindelsen til NetBox ${st.version} virker. ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'} synkroniseret: ${st.created} oprettet og ${st.updated} opdateret i NetBox, ${st.imported.devices} enheder og ${st.imported.scopes} prefixes hentet ind.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}${C.cfg('netbox_enabled') !== '1' ? ' Slå synkroniseringen til, så det sker automatisk.' : ''}`);
+    } else if (k === 'notify') {
+      flash(req, 'ok', await require('../notify').test());
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);

@@ -21,6 +21,8 @@ Repoet er offentligt. Skriv aldrig personlige oplysninger (navne, mails), nøgle
 - Fakturering: `src/billing.js` (`generate(period)` laver én kladde pr. kunde; Dinero-API og CSV) og `src/subscriptions.js` (faste abonnementer; antal fra enheder/checks/brugere, dubletter undgås via `invoice_lines.subscription_id` + periode) og `src/hourcards.js` (klippekort; forbrug i `hour_card_use` med `invoice_id`, så en slettet kladde frigiver det med `release()`). Status: `draft` → `approved` (låst) → `exported` → `paid`. Kun `approved` sendes til Dinero; betalingsstatus hentes i `billing.tick()`.
 - Overvågning: `src/monitors.js` kører checks hvert 10. sekund. `src/checks.js` bruges også af proben (`probe/probe.js`) hos kunden og må kun bruge Node selv og `net-snmp`.
 - Baggrundsjob kører fra `tick()` i `server.js` hvert minut; UniFi/Omada-synk efter `sync_interval_minutes`.
+- Udløb: `src/renewals.js` (dagligt kl. 7: auto-dato for domæner via RDAP og certifikater via TLS, mail, sag ved udløb når `renew_ticket=1`; `renewal_notices` med trinnet `ticket` hindrer dubletter, `renew()` nulstiller). `upcoming()` samler licenser, produkter og `devices.warranty_end`.
+- Gentagende opgaver: `src/recurring.js` (`recurring_tasks`, `customer_id` NULL = alle aktive kunder; sager får `recurring_id` og `source='recurring'`). Notifikationer: `src/notify.js` (INTEG `notify`, kører hvert 15. sekund; `tickets.notified_at`/`notify_state`). Mocks: `GATEWAYAPI_URL`, `PUSHOVER_URL`, `RDAP_URL`; ntfy-adressen er selv et felt.
 
 ## Regler, der skal holdes
 - Lønbeløb ses kun af medarbejderen selv og brugere med rettigheden `payroll`; ledere ser timer. "Min kalender" ses kun af medarbejderen og nærmeste leder.

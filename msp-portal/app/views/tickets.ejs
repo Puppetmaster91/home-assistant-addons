@@ -12,7 +12,7 @@
 <div><button class="btn sec">Søg</button></div></form>
 <table><tr><th>Sag</th><th>Kunde</th><th>Status</th><th>Detaljer</th><th>Ansvarlig</th><th>Frist / vindue</th></tr>
 <% tickets.forEach(t => { const k = K.kindOf(t); %><tr>
-<td><span class="pill k-<%= k %>"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %></td>
+<td><span class="pill k-<%= k %>"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><% if (t.source === 'ai-chat') { %> <span class="pill">fra AI-chat</span><% } %><% if (t.source === 'recurring') { %> <span class="pill">gentagende</span><% } %><% if (t.source === 'renewal') { %> <span class="pill">udløb</span><% } %></td>
 <td><%= t.cname %></td>
 <td><span class="pill <%= K.statusPill(t.status) %>"><%= K.statusLabel(t) %></span><% if (t.close_code && K.isClosed(t)) { %><div class="small muted"><%= t.close_code %></div><% } %></td>
 <td class="small"><% if (k === 'incident') { %><%= PRIORITIES[t.priority] %> · <span class="pill <%= t.sla === 'none' ? 'info' : t.sla %>"><%= t.sla === 'none' ? 'PME, uden SLA' : 'SLA ' + {ok:'ok',warning:'snart',breached:'overskredet',met:'overholdt'}[t.sla] %></span>

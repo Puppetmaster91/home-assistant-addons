@@ -1,3 +1,10 @@
+## 0.43.0
+- Udløb: domæner og SSL-certifikater kan hente udløbsdatoen selv (sæt flueben ved "Hent udløbsdatoen automatisk", og skriv domænet eller værten i Reference). Domæner slås op via RDAP, certifikater læses direkte fra serveren, hver morgen og med knappen Hent dato.
+- Udløb: enheder kan få en garantidato (Garanti til under Ret enhed), som kommer med i udløbslisten og udløbsmailen. Har et produkt samme serienummer, bruges produktets garanti.
+- Udløb: under Indstillinger → Udløbsadvarsler kan portalen oprette en sag på kunden, når noget når advarselsgrænsen. Sagen tæller ikke i SLA, og er salgsprisen sat til fakturering, kommer fornyelsen med på næste fakturakladde som hidtil.
+- Gentagende opgaver (under Sager): faste kontroller, fx kvartalsvis firmwareopdatering eller månedligt backup-tjek, opretter automatisk en sag et antal dage før forfaldsdatoen. En opgave gælder én kunde eller alle aktive kunder (evt. kun én pakke), kan være incident, change eller projekt, og tjeklisten bliver til opgaver på projektet.
+- Notifikationer: besked på SMS (GatewayAPI eller egen SMS-adresse) eller push (ntfy eller Pushover) ved kritiske incidents, som standard kun uden for kontortid og på helligdage. SMS går til den, der har vagt, og til faste numre, med én påmindelse, hvis ingen har taget sagen. Sættes op under Indstillinger → Integrationer.
+
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
 - Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.
