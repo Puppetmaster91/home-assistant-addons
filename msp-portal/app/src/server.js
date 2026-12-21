@@ -161,6 +161,7 @@ async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   require('./backup').tick();
   require('./renewals').tick();
+  require('./billing').tick();
   require('./xpay').tick();
   require('./report').tick();
   require('./extalerts').tick();

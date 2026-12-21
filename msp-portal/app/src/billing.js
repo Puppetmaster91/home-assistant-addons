@@ -11,6 +11,9 @@ if (!has('invoice_lines', 'renewal_id')) db.exec('ALTER TABLE invoice_lines ADD 
 // Timepris pr. tidsregistrering (tom = kundens timepris) og rabat pr. fakturalinje (procent eller kr.)
 if (!has('time_entries', 'rate')) db.exec('ALTER TABLE time_entries ADD COLUMN rate REAL');
 if (!has('invoice_lines', 'discount')) db.exec('ALTER TABLE invoice_lines ADD COLUMN discount REAL NOT NULL DEFAULT 0');
+// Godkendelse (låser kladden) og status fra Dinero (betaling, forfald)
+for (const [c, d] of [['approved_at', 'TEXT'], ['approved_by', 'INTEGER'], ['dinero_status', 'TEXT'], ['dinero_synced', 'TEXT'], ['due_date', 'TEXT']]) if (!has('invoices', c)) db.exec(`ALTER TABLE invoices ADD COLUMN ${c} ${d}`);
+const SUBS = require('./subscriptions');
 if (!has('invoice_lines', 'discount_type')) db.exec("ALTER TABLE invoice_lines ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'pct'");
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
@@ -41,6 +44,8 @@ function generate(period) {
       const open = prev.find((i) => i.status === 'draft' && !i.dinero_guid);
       const lines = [];
       if (c.package === 'drift' && !prev.length) lines.push({ d: `Drift af netværk ${period} (${PACKAGES.drift})`, q: 1, u: 'mdr.', p: driftPrice(c, s) });
+      // Faste abonnementer (antal hentes fra enheder, checks og brugere i det øjeblik, kørslen laves)
+      lines.push(...SUBS.linesFor(c.id, period));
       // Abonnementer: næste periode faktureres forud i den måned, hvor den nuværende udløber (eller er udløbet uden at være faktureret)
       const subs = db.prepare('SELECT * FROM renewals WHERE customer_id=? AND bill=1 AND price>0 AND period_months>0 AND expires_on<? AND (billed_to IS NULL OR billed_to<=expires_on)').all(c.id, to);
       for (const r of subs) { const next = addMonths(r.expires_on, r.period_months); lines.push({ d: `${r.name}${r.quantity ? ` (${r.quantity} stk.)` : ''}, ${r.expires_on} til ${next}`, q: r.quantity || 1, u: 'stk.', p: r.quantity ? r.price / r.quantity : r.price, rn: r.id, to: next }); }
@@ -51,7 +56,7 @@ function generate(period) {
       if (!lines.length) continue;
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
       for (const l of lines) {
-        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id) VALUES (?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null);
+        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id) VALUES (?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null);
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
         if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
@@ -139,6 +144,7 @@ async function pushToDinero(id) {
   const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(id);
   if (!inv) throw new Error('Fakturaen findes ikke.');
   if (inv.dinero_guid) throw new Error(`Faktura #${id} er allerede sendt til Dinero.`);
+  if (inv.status !== 'approved') throw new Error(`Faktura #${id} skal godkendes, før den sendes.`);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id);
   const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id);
   const account = Number(C().cfg('dinero_account')) || 1000;
@@ -155,6 +161,29 @@ async function pushToDinero(id) {
   }
   return { guid, booked };
 }
+// Hent status for sendte fakturaer: fakturanummer, når den er bogført, og betaling (Paid, Overdue m.fl.)
+const pick = (o, k) => o[k] ?? o[k[0].toLowerCase() + k.slice(1)];
+async function syncDinero() {
+  if (!dineroConfigured()) return { checked: 0, paid: 0 };
+  const list = db.prepare("SELECT * FROM invoices WHERE dinero_guid IS NOT NULL AND status!='paid' ORDER BY id").all();
+  let paid = 0;
+  for (const inv of list) {
+    const r = await api('GET', `/invoices/${inv.dinero_guid}`);
+    const number = pick(r, 'Number'), st = pick(r, 'Status'), pay = pick(r, 'PaymentStatus');
+    const isPaid = /^(paid|overpaid)$/i.test(pay || '') || /^(paid|overpaid)$/i.test(st || '');
+    db.prepare("UPDATE invoices SET dinero_ref=COALESCE(?, dinero_ref), dinero_status=?, due_date=COALESCE(?, due_date), dinero_synced=datetime('now'), status=? WHERE id=?")
+      .run(number != null && number !== 0 ? String(number) : null, pay || st || null, pick(r, 'PaymentDate') || null, isPaid ? 'paid' : inv.status, inv.id);
+    if (isPaid) paid++;
+  }
+  return { checked: list.length, paid };
+}
+// Hver 6. time, når Dinero er sat op
+let lastSync = 0;
+function tick() {
+  if (!dineroConfigured() || Date.now() - lastSync < 6 * 3600e3) return;
+  lastSync = Date.now();
+  syncDinero().catch((e) => console.error('Dinero-status:', e.message));
+}
 async function testDinero() {
   if (!dineroConfigured()) throw new Error('Udfyld Client ID, secret, API-nøgle og organisations-ID.');
   tok = null; await token();
@@ -163,4 +192,8 @@ async function testDinero() {
 }
 
 const cfgBook = () => C().cfg('dinero_book') === '1';
-module.exports = { generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };
+const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid: 'betalt' };
+// Dineros betalingsstatus på dansk
+const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', draft: 'kladde i Dinero', partiallypaid: 'delvist betalt' };
+const payLabel = (s) => (s ? PAY[String(s).toLowerCase()] || s : '');
+module.exports = { STATUS, payLabel, syncDinero, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };

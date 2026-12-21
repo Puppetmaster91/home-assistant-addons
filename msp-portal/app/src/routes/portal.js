@@ -34,7 +34,7 @@ router.get('/portal', C, async (req, res) => {
     tickets: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' ORDER BY created_at DESC LIMIT 10").all(cid),
     grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),
     accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%' OR a.action LIKE 'protect.%') ORDER BY ts DESC LIMIT 15").all(cid),
-    invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status!='draft' ORDER BY period DESC").all(cid),
+    invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') ORDER BY period DESC").all(cid),
   });
 });
 
@@ -49,9 +49,9 @@ router.get('/portal/tickets/:id', C, (req, res) => {
 });
 
 router.get('/portal/invoices/:id', C, (req, res) => {
-  const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status!='draft'").get(req.params.id, req.user.customer_id);
+  const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status IN ('exported','paid')").get(req.params.id, req.user.customer_id);
   if (!inv) return res.status(404).end();
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
 });
 
 // AI-chat

@@ -41,20 +41,24 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 
 ## Fakturering og Dinero
 
-Under Fakturering laver du månedens fakturakladder. Drift-kunder får den faste månedspris én gang pr. måned. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er sendt.
+Under Fakturering laver du månedens fakturakørsel: vælg perioden, og tryk Lav kladder. Kørslen giver én kladde pr. kunde. Drift-kunder får den faste månedspris én gang pr. måned. Faste abonnementer (se nedenfor) kommer med for perioden. Al registreret, fakturerbar tid (med sagens nummer og titel) og alle materialer, der ikke er faktureret, kommer med, også fra tidligere måneder. Licenser og aftaler med "Faktureres via portalen" kommer med forud for den nye periode i den måned, hvor den nuværende udløber. Laver du kladder igen senere i måneden, lægges det nye på kladden, eller på en ny faktura, hvis den gamle allerede er godkendt.
+
+Godkendelse: se kladderne igennem (du kan rette pris og rabat og tilføje linjer, fx kørsel), og tryk Godkend og lås på fakturaen eller Godkend kladder for hele perioden. En godkendt faktura kan ikke rettes eller slettes, og kun godkendte fakturaer sendes til Dinero eller kommer med i CSV-eksporten. En godkendt faktura, der ikke er sendt, kan åbnes igen som kladde. En faktura, der er sendt til Dinero, krediteres i Dinero.
+
+Faste abonnementer: på kunden under fanen Abonnementer (kræver rettigheden Fakturering) opretter du faste aftaler med en pris pr. måned. Antallet kan være fast eller hentes automatisk, når kørslen laves: pr. enhed (evt. kun én type, fx access points eller gateways), pr. overvåget enhed, pr. aktivt check eller pr. bruger i kundeportalen. Et minimum sikrer en mindstepris. Abonnementer kan faktureres månedligt, kvartalsvis eller årligt; kvartal og år faktureres forud fra startmåneden. Under Fakturering ses alle aktive abonnementer og den faste månedlige omsætning.
 
 Timepris: når du registrerer tid (på kunden, på sagen eller i ugesedlen), kan du skrive en anden timepris i feltet Timepris. Lader du det stå tomt, bruges kundens timepris. Linjen kommer på fakturaen med den pris, du skrev.
 
-Rabat: åbn en fakturakladde, og tryk Ret pris/rabat på en linje. Her kan du rette stykprisen og give rabat i procent eller i kr. Fakturaens total, CSV-eksporten og Dinero følger med. I Dinero står procentrabat som rabat på linjen, og rabat i kr. som en linje med minus lige under. Når kladden er sendt til Dinero eller markeret eksporteret, kan linjerne ikke længere rettes.
+Rabat: åbn en fakturakladde, og tryk Ret pris/rabat på en linje. Her kan du rette stykprisen og give rabat i procent eller i kr. Fakturaens total, CSV-eksporten og Dinero følger med. I Dinero står procentrabat som rabat på linjen, og rabat i kr. som en linje med minus lige under. Når fakturaen er godkendt, kan linjerne ikke længere rettes.
 
-Med Dineros API (kræver et abonnement med API-adgang) sendes kladderne direkte til Dinero:
+Med Dineros API (kræver et abonnement med API-adgang) sendes de godkendte fakturaer direkte til Dinero:
 
 1. Opret en API-nøgle i Dinero under Indstillinger → Integrationer.
 2. Få en Client ID og et client secret til en personlig integration hos Dinero.
 3. Udfyld Dinero under Indstillinger → Integrationer i portalen sammen med organisations-ID'et (står i Dineros adresse efter login), og tryk Test forbindelsen.
 4. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme eller lægges som kladder i Dinero.
 
-Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Uden API-adgang kan kladderne eksporteres som CSV.
+Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
 ## Proton Mail (Proton Bridge)
 

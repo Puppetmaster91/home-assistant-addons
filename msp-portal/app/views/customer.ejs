@@ -23,7 +23,8 @@
    const activeMaint = maint.filter(m => CASES.maintState(m)[1] !== 'afsluttet');
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
-   if (can('director','support')) tabs.time = 'Tid & materialer'; %>
+   if (can('director','support')) tabs.time = 'Tid & materialer';
+   if (may('billing')) tabs.subs = 'Abonnementer'; %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
 
 <% if (tab === 'overview') { %>
@@ -231,6 +232,28 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 </div>
 <% } %>
 
+<% if (tab === 'subs' && locals.subs) { %>
+<% const subForm = (x, act) => { %><form method="post" action="<%= act %>"><%- include('partials/csrf') %>
+<div class="row"><div><label>Navn på fakturaen</label><input name="name" required value="<%= x.name || '' %>" placeholder="Fx Overvågning af netværk"></div>
+<div><label>Grundlag</label><select name="basis"><% for (const [k,v] of Object.entries(SUBS.BASES)) { %><option value="<%= k %>" <%= (x.basis || 'fixed') === k ? 'selected' : '' %>><%= v.label %></option><% } %></select></div>
+<div><label>Enhedstype (kun pr. enhed)</label><select name="device_type"><option value="">Alle enheder</option><% for (const [k,v] of Object.entries(DTYPES)) { %><option value="<%= k %>" <%= x.device_type === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
+<div class="row"><div style="max-width:130px"><label>Pris pr. stk. pr. mdr.</label><input name="unit_price" inputmode="decimal" required value="<%= x.unit_price ?? '' %>"></div>
+<div style="max-width:110px"><label>Fast antal</label><input name="qty" inputmode="decimal" value="<%= x.qty ?? 1 %>" title="Bruges kun ved Fast antal"></div>
+<div style="max-width:110px"><label>Minimum</label><input name="min_qty" inputmode="decimal" value="<%= x.min_qty || '' %>" placeholder="0"></div>
+<div><label>Faktureres</label><select name="period_months"><% for (const [k,v] of Object.entries(SUBS.PERIODS)) { %><option value="<%= k %>" <%= String(x.period_months || 1) === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label>Fra</label><input type="date" name="start_on" value="<%= x.start_on || '' %>"></div><div><label>Til</label><input type="date" name="end_on" value="<%= x.end_on || '' %>"></div></div>
+<input type="hidden" name="active" value="0"><label><input type="checkbox" name="active" value="1" <%= x.active === 0 ? '' : 'checked' %> style="width:auto"> Aktiv</label>
+<p><button class="btn shrink">Gem</button></p></form><% } %>
+<div class="card"><h2>Faste abonnementer</h2>
+<p class="small muted">Abonnementer kommer med i den månedlige fakturakørsel. Antallet hentes fra kundens enheder, overvågning og brugere, når kørslen laves, så fakturaen følger det faktiske antal. Prisen er pr. måned; kvartalsvise og årlige faktureres forud fra startmåneden.</p>
+<% if (subs.length) { %><table><tr><th>Abonnement</th><th>Grundlag</th><th class="right">Antal nu</th><th class="right">Pris pr. mdr.</th><th class="right">Pr. måned</th><th></th></tr>
+<% subs.forEach(x => { %><tr><td><%= x.name %><% if (!x.active) { %> <span class="pill">inaktiv</span><% } %><div class="small muted"><%= SUBS.PERIODS[x.period_months] %><%= x.start_on ? ' fra ' + x.start_on : '' %><%= x.end_on ? ' til ' + x.end_on : '' %></div></td>
+<td class="small"><%= SUBS.BASES[x.basis].label %><%= x.device_type ? ': ' + DTYPES[x.device_type] : '' %></td><td class="right"><%= x.q %><% if (x.q > x.n) { %><div class="small muted">minimum</div><% } %></td><td class="right"><%= kr(x.unit_price) %></td><td class="right"><%= kr(x.q * x.unit_price) %></td>
+<td class="nowrap"><details><summary class="small">Ret</summary><% subForm(x, '/subscriptions/' + x.id) %>
+<form method="post" action="/subscriptions/<%= x.id %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet abonnementet?"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form></details></td></tr><% }) %></table>
+<% } else { %><p class="muted">Ingen abonnementer endnu.</p><% } %></div>
+<div class="card"><h2>Nyt abonnement</h2><% subForm({}, '/customers/' + c.id + '/subscriptions') %></div>
+<% } %>
 <% if (tab === 'time' && can('director','support')) { %>
 <div class="grid g2">
 <div class="card"><h2>Registrér tid</h2>

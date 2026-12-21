@@ -274,6 +274,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     data.net = { target: mtr.target(c), hours, hist: mtr.history(c.id, hours), run: mtr.get(c.id, Number(req.query.run) || null), every: Number(require('../config').cfg('mtr_interval_minutes')) || 0 };
   }
   if (tab === 'topo') data.graph = TOPO.graph(c);
+  if (tab === 'subs' && require('../auth').may(req.user, 'billing')) { const S = require('../subscriptions'); data.subs = S.forCustomer(c.id); data.SUBS = S; data.DTYPES = require('../devices').TYPES; }
   if (tab === 'cctv') {
     try { data.protect = await unifi.protectCameras(c); } catch (e) { data.protectError = e.message; }
   }

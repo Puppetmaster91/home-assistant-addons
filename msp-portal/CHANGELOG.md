@@ -1,3 +1,10 @@
+## 0.40.0
+- Faste abonnementer pr. kunde (ny fane Abonnementer): fast antal, pr. enhed (evt. kun én type, fx access points), pr. overvåget enhed, pr. aktivt check eller pr. bruger i kundeportalen. Antallet hentes, når fakturakørslen laves, så fakturaen følger kundens faktiske antal. Minimum, start- og slutdato og månedlig, kvartalsvis eller årlig fakturering forud.
+- Fakturakørsel pr. måned: én kladde pr. kunde med abonnementer, drift, tid, materialer og licenser, overblik over periodens beløb og knapper til at godkende alle og sende dem til Dinero. Kører man den igen, kommer kun det nye med.
+- Godkendelse: en godkendt faktura er låst (kan ikke rettes eller slettes) og kan genåbnes, indtil den er sendt. Kun godkendte fakturaer sendes til Dinero og kommer med i CSV-eksporten. Linjer kan tilføjes på kladder, fx kørsel.
+- Dinero: fakturanummer og betalingsstatus hentes hver 6. time eller med Hent betalingsstatus. Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering.
+- Under Fakturering vises alle aktive abonnementer og den faste månedlige omsætning.
+
 ## 0.39.0
 - Ny fane Topologi på kunden: en tegning af kundens netværk fra Internet og gateway ned til switche, access points, kameraer og manuelle enheder. Den bygges ud fra "Forbundet via", som hentes fra UniFi, fra kabler i NetBox eller vælges manuelt. Farven viser status (online, offline, PME, ikke overvåget).
 - I tegningen kan man trække rundt, zoome (scroll eller + og −), folde grene sammen og ud, søge på navn, IP, MAC, model og serienummer og holde musen over en enhed for at se dens oplysninger og stien op til Internet. Fuld skærm og Tilpas.

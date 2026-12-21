@@ -23,7 +23,7 @@
 <% if (!project) { %><td><input type="checkbox" name="task" value="<%= l.id %>" style="width:auto" <%= l.recurring ? '' : 'checked' %>></td><% } %>
 <% if (!order) { %><td><% if (!l.recurring) { %><input type="checkbox" name="item" value="<%= l.id %>" style="width:auto" <%= HOURS.test(l.description) ? '' : 'checked' %>><% } %></td><% } %></tr><% }) %></table>
 <p><button class="btn" <%= q.customer_id ? '' : 'disabled' %>>Opret</button></p></form>
-<p class="small muted">Månedlige linjer faktureres ikke automatisk herfra. Driften følger kundens pakke, og andre faste aftaler kan lægges under kundens Licenser og aftaler med "Faktureres via portalen".</p><% } %>
+<p class="small muted">Månedlige linjer faktureres ikke automatisk herfra. Driften følger kundens pakke, og andre faste aftaler lægges som abonnementer på kunden (fanen Abonnementer) eller under Licenser og aftaler med "Faktureres via portalen".</p><% } %>
 </div>
 <div class="grid g2 noprint">
 <form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
