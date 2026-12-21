@@ -1,3 +1,6 @@
+## 0.48.0
+- Tilbud: ydelser fra prislisten kan vælges direkte, når et nyt tilbud oprettes, og vælgeren "Tilføj fra prislisten" står nu lige under tilbuddets linjer. Er tilbuddet besvaret, står der, at det ikke længere kan rettes.
+
 ## 0.47.0
 - Ny prisliste under Salg → Ydelser: dine faste ydelser som engangsbeløb, timer, abonnementer (evt. pr. enhed, overvåget enhed, check eller bruger) og klippekort til en fast pris.
 - På tilbuddet vælges en ydelse under Fra prislisten, så type, tekst, antal og pris udfyldes. Godkender kunden tilbuddet, oprettes klippekortet og abonnementet på kunden. Et abonnement pr. enhed eller bruger faktureres derefter efter kundens faktiske antal.

@@ -15,7 +15,7 @@ const getQ = (id) => db.prepare('SELECT * FROM quotes WHERE id=?').get(id);
 router.get('/quotes', requireRole(...SALES), (req, res) => {
   const quotes = db.prepare('SELECT q.*, c.name cname, u.name uname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN users u ON u.id=q.created_by ORDER BY q.created_at DESC').all()
     .map((q) => ({ ...q, totals: quoteTotals(Q.lines(q.id)) }));
-  res.render('quotes', { title: 'Tilbud', quotes, Q, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
+  res.render('quotes', { title: 'Tilbud', quotes, Q, services: require('../services').list(), SV: require('../services'), customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
 });
 
 router.post('/quotes', requireRole(...SALES), (req, res) => {
@@ -27,6 +27,9 @@ router.post('/quotes', requireRole(...SALES), (req, res) => {
     const c = { package: 'drift', network_size: b.network_size || 'small', distance_km: Number(b.distance_km || 0) };
     db.prepare("INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,billed) VALUES (?,?,?,?,1,'sub','package')").run(id, `Drift, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
   }
+  // Valgte ydelser fra prislisten
+  const q = getQ(id);
+  for (const sid of [].concat(b.service || [])) { try { Q.addLine(q, { service_id: sid }); } catch (e) { flash(req, 'error', e.message); } }
   audit(req.user.id, 'quote.created', b.customer_id || null, `#${id}`, req.ip);
   res.redirect('/quotes/' + id);
 });

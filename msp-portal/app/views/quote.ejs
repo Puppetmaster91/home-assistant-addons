@@ -8,7 +8,13 @@
 <h2><%= q.title %></h2>
 <p>Til: <strong><%= q.cname || q.prospect_name %></strong><br><span class="small muted">Fra <%= settings.company_name %> · <%= fmtDate(q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
 <% if (q.notes) { %><p style="white-space:pre-line"><%= q.notes %></p><% } %>
-<%- include('partials/quotelines', { edit: ed }) %></div>
+<%- include('partials/quotelines', { edit: ed }) %>
+<% if (ed) { %><form class="noprint" method="post" action="/quotes/<%= q.id %>/lines" style="margin-top:1rem"><%- include('partials/csrf') %><h3>Tilføj fra prislisten</h3>
+<% if (services.length) { %><div class="row"><div><label>Ydelse</label><select name="service_id" required><% services.forEach(s => { %><option value="<%= s.id %>"><%= s.name %> (<%= SV.priceLabel(s) %>)</option><% }) %></select></div>
+<div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div><button class="btn shrink">Tilføj</button></div>
+<p class="small muted">Abonnementer pr. enhed eller bruger: skriv det forventede antal. Efter godkendelse faktureres efter kundens faktiske antal. Ret prislisten under <a href="/services">Ydelser</a>.</p>
+<% } else { %><p class="small muted">Du har ingen ydelser endnu. Opret din prisliste under <a href="/services">Ydelser</a>, så kan du tilføje klippekort, abonnementer og faste opgaver med ét klik.</p><% } %></form>
+<% } else { %><p class="small muted noprint">Tilbuddet er besvaret og kan ikke længere rettes. Lav et nyt tilbud for at tilbyde mere.</p><% } %></div>
 <% if (q.status === 'accepted') { const bl = lines.filter(l => l.billed && l.billed !== 'package'); %>
 <div class="card noprint"><h2>Fakturering</h2>
 <% if (bl.length) { %><table><tr><th>Linje</th><th>Lagt i faktureringen som</th></tr><% bl.forEach(l => { const [k, id] = l.billed.split(':'); %><tr><td><%= l.description %></td><td>
@@ -31,13 +37,7 @@
 <p class="small muted">Abonnementer og klippekort fra tilbuddet oprettes på kunden, når tilbuddet godkendes. Driften følger kundens pakke.</p><% } %>
 </div>
 <div class="grid g2 noprint">
-<% if (ed) { %><form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Fra prislisten</h2>
-<% if (services.length) { %><label>Ydelse</label><select name="service_id" required><% services.forEach(s => { %><option value="<%= s.id %>"><%= s.name %> (<%= SV.priceLabel(s) %>)</option><% }) %></select>
-<div class="row"><div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div></div>
-<p class="small muted">Abonnementer pr. enhed eller bruger: skriv det forventede antal. Efter godkendelse faktureres efter kundens faktiske antal.</p>
-<p><button class="btn">Tilføj</button></p>
-<% } else { %><p class="small muted">Du har ingen ydelser endnu. Opret din prisliste under <a href="/services">Ydelser</a>, så kan du tilføje klippekort, abonnementer og faste opgaver med ét klik.</p><% } %></form>
-<form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
+<% if (ed) { %><form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
 <label>Type</label><select name="kind" id="ql-kind"><% for (const [k, v] of Object.entries(Q.KINDS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
 <label>Beskrivelse</label><input name="description" required>
 <div class="row"><div><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div><label>Stykpris</label><input type="number" step="0.01" name="unit_price" id="ql-price"></div>
