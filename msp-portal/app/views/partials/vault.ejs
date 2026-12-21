@@ -1,4 +1,9 @@
 <%# Fanen Adgangskoder på kunden: krypteret boks. Koder sendes aldrig i HTML; de hentes med fetch efter ny bekræftelse og logges. %>
+<% if (vault.blocked) { %>
+<div class="card formcard" style="max-width:640px"><h2>🔒 Kun fra godkendte netværk</h2>
+<p class="small">Adgangskoderne kan kun bruges fra interne netværk, VPN eller en jumphost, ikke direkte fra internettet. Din adresse er <code><%= vault.ip %></code>.</p>
+<p class="small muted">Forbind til VPN eller jumphosten, og prøv igen. Forsøget er logget.</p></div>
+<% } else { %>
 <% const VV = vault.V, totp = !!user.totp_enabled; %>
 <% if (!vault.setup) { %>
 <div class="card formcard" style="max-width:640px"><h2>Opret boksen til adgangskoder</h2>
@@ -49,7 +54,7 @@
 
 <% if (vault.setup) { %>
 <div class="card"><h2>Log</h2><table><tr><th>Tid</th><th>Bruger</th><th>Handling</th><th>Post</th><th>IP</th></tr>
-<% const ACT = { 'vault.viewed': 'Så koden', 'vault.copied': 'Kopierede koden', 'vault.notes_viewed': 'Så noterne', 'vault.created': 'Oprettede', 'vault.updated': 'Rettede', 'vault.deleted': 'Slettede' }; %>
+<% const ACT = { 'vault.viewed': 'Så koden', 'vault.copied': 'Kopierede koden', 'vault.notes_viewed': 'Så noterne', 'vault.created': 'Oprettede', 'vault.updated': 'Rettede', 'vault.deleted': 'Slettede', 'vault.ip_denied': 'Afvist (netværk)' }; %>
 <% vault.log.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || '–' %></td><td class="small"><%= ACT[a.action] || a.action %></td><td class="small"><%= a.details || '' %></td><td class="small muted"><%= a.ip || '' %></td></tr><% }) %>
 <% if (!vault.log.length) { %><tr><td colspan="5" class="muted small">Ingen hændelser endnu.</td></tr><% } %></table></div>
 <% if (vault.open) { %>
@@ -57,6 +62,16 @@
 <form method="post" action="/vault/passphrase" style="margin-top:.75rem"><%- include('csrf') %>
 <div class="row"><div><label>Nuværende</label><input type="password" name="old_pass" autocomplete="off" required></div><div><label>Ny (mindst <%= VV.PASS_MIN %> tegn)</label><input type="password" name="new_pass" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div><div><label>Gentag ny</label><input type="password" name="new_pass2" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div></div>
 <p class="small muted">Koderne krypteres ikke om; kun nøglen låses med den nye hovedadgangskode.</p><p><button class="btn">Skift</button></p></form></details>
+<% } %>
+<% } %>
+
+<% if (vault.open) { %>
+<details class="card"><summary><strong>Godkendte netværk</strong> <span class="small muted">· <%= vault.nets === vault.PRIVATE ? 'kun interne net' : vault.nets %></span></summary>
+<form method="post" action="/vault/networks" style="margin-top:.75rem"><%- include('csrf') %>
+<p class="small">Boksen kan kun bruges fra disse adresser. Standard er kun interne net (lokalnet, VPN og jumphost bag jeres egen router). Tilføj fx jumphostens eller VPN'ens offentlige adresse, hvis den ikke er intern. Én adresse eller et net (CIDR) pr. linje eller adskilt med komma. Din adresse lige nu: <code><%= vault.ip %></code>.</p>
+<textarea name="nets" rows="4" required><%= vault.nets.split(', ').join('\n') %></textarea>
+<p class="small muted">Står portalen bag Nginx Proxy Manager, kommer brugerens rigtige adresse fra proxyen. Gør portalens egen port utilgængelig fra internettet, så proxyen ikke kan omgås. Ændringer kræver bekræftelse og logges.</p>
+<p><button class="btn">Gem</button></p></form></details>
 <% } %>
 <% } %>
 

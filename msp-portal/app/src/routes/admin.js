@@ -287,8 +287,11 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   if (require('../auth').may(req.user, 'vault')) {
     const V = require('../vault');
     data.vaultCount = db.prepare('SELECT COUNT(*) n FROM vault_entries WHERE customer_id=?').get(c.id).n;
-    if (tab === 'vault') {
-      data.vault = { V, entries: V.list(c.id), setup: V.isSetup(), open: V.isOpen(), confirmed: V.confirmed(req), until: req.session.vaultUntil || 0,
+    if (tab === 'vault' && !V.ipAllowed(req.ip)) {
+      data.vault = { blocked: true, ip: V.normIp(req.ip) };
+      audit(req.user.id, 'vault.ip_denied', c.id, `fanen Adgangskoder fra ${data.vault.ip}`, req.ip);
+    } else if (tab === 'vault') {
+      data.vault = { nets: V.netsText(), PRIVATE: V.PRIVATE, ip: V.normIp(req.ip), V, entries: V.list(c.id), setup: V.isSetup(), open: V.isOpen(), confirmed: V.confirmed(req), until: req.session.vaultUntil || 0,
         log: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND a.action LIKE 'vault.%' ORDER BY a.id DESC LIMIT 100").all(c.id) };
       res.set('Cache-Control', 'no-store, private');
     }

@@ -20,6 +20,26 @@ const ready = (req, res, json) => {
   return false;
 };
 
+// Kun fra godkendte netværk (interne net, VPN eller jumphost). Gælder alle boksens adresser.
+const blocked = (req) => !V.ipAllowed(req.ip);
+router.use(['/vault', '/customers/:id/vault'], (req, res, next) => {
+  if (!req.user || !blocked(req)) return next();
+  audit(req.user.id, 'vault.ip_denied', null, `${req.method} ${req.originalUrl.split('?')[0]} fra ${V.normIp(req.ip)}`, req.ip);
+  const msg = `Adgangskoderne kan kun bruges fra godkendte netværk (internt net, VPN eller jumphost). Din adresse er ${V.normIp(req.ip)}.`;
+  if (req.get('x-csrf-token')) return res.status(403).json({ error: msg });
+  res.status(403).render('error', { title: 'Ingen adgang', message: msg });
+});
+
+router.post('/vault/networks', P, (req, res) => {
+  if (!ready(req, res)) return;
+  try {
+    const before = V.netsText(), after = V.setNets(req.body.nets, req.ip);
+    audit(req.user.id, 'vault.networks_changed', null, `${before} → ${after}`, req.ip);
+    flash(req, 'ok', 'De godkendte netværk er gemt.');
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(back(req));
+});
+
 router.post('/vault/setup', P, (req, res) => {
   const { pass, pass2 } = req.body;
   try {

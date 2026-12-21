@@ -75,6 +75,39 @@ function autoUnlock() {
 }
 autoUnlock();
 
+// Netværk, boksen må bruges fra. Standard: kun interne net (lokalnet, VPN, jumphost), aldrig direkte fra internettet.
+const net = require('net');
+const PRIVATE = '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, ::1/128, fc00::/7, fe80::/10';
+const normIp = (ip) => String(ip || '').replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1');
+// "10.0.0.0/8, 203.0.113.7" → [{ ip, bits, type }]; ugyldige linjer giver fejl
+function parseNets(text) {
+  const out = [], bad = [];
+  for (const raw of String(text || '').split(/[\s,;]+/).filter(Boolean)) {
+    const [ip, b] = raw.split('/'), type = net.isIPv4(ip) ? 'ipv4' : net.isIPv6(ip) ? 'ipv6' : null;
+    const max = type === 'ipv4' ? 32 : 128, bits = b === undefined ? max : Number(b);
+    if (!type || !Number.isInteger(bits) || bits < 0 || bits > max) bad.push(raw); else out.push({ ip, bits, type });
+  }
+  return { nets: out, bad };
+}
+const netsText = () => getSettings()['vault.allowed_ips'] ?? PRIVATE;
+function ipAllowed(ip, text = netsText()) {
+  const a = normIp(ip), type = net.isIPv4(a) ? 'ipv4' : net.isIPv6(a) ? 'ipv6' : null;
+  if (!type) return false;
+  const bl = new net.BlockList();
+  for (const n of parseNets(text).nets) bl.addSubnet(n.ip, n.bits, n.type);
+  return bl.check(a, type);
+}
+// Gem listen. Afvises, hvis den ville lukke den, der gemmer, ude.
+function setNets(text, myIp) {
+  const { nets, bad } = parseNets(text);
+  if (bad.length) throw new Error('Ugyldige adresser: ' + bad.join(', '));
+  if (!nets.length) throw new Error('Angiv mindst ét netværk.');
+  const clean = nets.map((n) => n.ip + (n.bits === (n.type === 'ipv4' ? 32 : 128) ? '' : '/' + n.bits)).join(', ');
+  if (!ipAllowed(myIp, clean)) throw new Error(`Listen skal omfatte din egen adresse (${normIp(myIp)}), ellers lukker du dig selv ude.`);
+  setSetting('vault.allowed_ips', clean);
+  return clean;
+}
+
 const need = () => { if (!dek) { const e = new Error('Boksen er låst.'); e.status = 423; e.expose = true; throw e; } };
 const aad = (cid, field) => `c${cid}:${field}`;
 const enc = (cid, field, v) => (v ? seal(dek, v, aad(cid, field)) : null);
@@ -144,4 +177,4 @@ async function confirm(req, password, code) {
 }
 const confirmed = (req) => (req.session.vaultUntil || 0) > Date.now();
 
-module.exports = { CATS, CONFIRM_MIN, SHOW_SEC, CLEAR_SEC, PASS_MIN, isSetup, isOpen, setup, unlock, lock, changePass, list, get, reveal, save, remove, scrub, confirm, confirmed };
+module.exports = { PRIVATE, normIp, ipAllowed, netsText, setNets, CATS, CONFIRM_MIN, SHOW_SEC, CLEAR_SEC, PASS_MIN, isSetup, isOpen, setup, unlock, lock, changePass, list, get, reveal, save, remove, scrub, confirm, confirmed };

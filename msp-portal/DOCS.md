@@ -23,6 +23,7 @@ Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" 
 - Efter genstart eller opdatering er boksen låst. En med rettigheden låser op med hovedadgangskoden. "Lås boksen" låser den igen for alle.
 - Valgfrit: sæt "Fil med boksens hovedadgangskode" i appens konfiguration til en fil uden for `/data`, fx `/share/msp-vault.key`, så boksen låses op automatisk. Bemærk, at en fuld Home Assistant-backup også indeholder `/share`. Vil I have nøgle og data adskilt i backups, så lås op manuelt.
 - Vis og Kopiér kræver bekræftelse med egen adgangskode (og to-faktor-kode, hvis den er slået til). Bekræftelsen gælder i 5 minutter. Alle visninger, kopieringer og ændringer logges.
+- Boksen kan kun bruges fra godkendte netværk. Standard er interne net (10.x, 172.16–31.x, 192.168.x, 100.64.x/CGNAT, lokale IPv6). Ret listen under Godkendte netværk nederst på fanen. Står portalen bag Nginx Proxy Manager eller en Cloudflare-tunnel, bruges brugerens rigtige adresse fra proxyen (X-Forwarded-For). Portalens egen port (8742) må ikke kunne nås direkte fra internettet.
 - Skrives en af kundens koder i en sag eller et mailsvar, erstattes den med ●●●●●●. Det virker kun, mens boksen er låst op.
 
 ## Ændring af port

@@ -1,3 +1,7 @@
+## 0.52.0
+- Adgangskoderne kan kun bruges fra godkendte netværk. Standard er kun interne net (lokalnet, VPN og jumphost bag egen router), så boksen ikke kan bruges direkte fra internettet, selv med et gyldigt login. Listen rettes under kunden → Adgangskoder → Godkendte netværk (adresser og CIDR-net, fx VPN'ens offentlige adresse). Ændringer kræver bekræftelse, og man kan ikke gemme en liste, der lukker en selv ude.
+- Forsøg fra andre adresser afvises og logges med adressen.
+
 ## 0.51.0
 - Moms kan slås fra: under Indstillinger → Moms kan virksomheden markeres som momsfritaget (fx under momsgrænsen på 50.000 kr.). Så lægges der ikke moms på fakturaer og tilbud, "ekskl. moms" fjernes fra priser i portalen, webshoppen, på hjemmesiden og i mails, og fakturaer og tilbud får teksten "Der er ikke beregnet moms, da virksomheden ikke er momsregistreret". Momssatsen kan også rettes samme sted.
 
