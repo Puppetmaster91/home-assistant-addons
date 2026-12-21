@@ -14,6 +14,7 @@ if (!has('invoice_lines', 'discount')) db.exec('ALTER TABLE invoice_lines ADD CO
 // Godkendelse (låser kladden) og status fra Dinero (betaling, forfald)
 for (const [c, d] of [['approved_at', 'TEXT'], ['approved_by', 'INTEGER'], ['dinero_status', 'TEXT'], ['dinero_synced', 'TEXT'], ['due_date', 'TEXT']]) if (!has('invoices', c)) db.exec(`ALTER TABLE invoices ADD COLUMN ${c} ${d}`);
 const SUBS = require('./subscriptions');
+const HC = require('./hourcards');
 if (!has('invoice_lines', 'discount_type')) db.exec("ALTER TABLE invoice_lines ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'pct'");
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
@@ -46,16 +47,31 @@ function generate(period) {
       if (c.package === 'drift' && !prev.length) lines.push({ d: `Drift af netværk ${period} (${PACKAGES.drift})`, q: 1, u: 'mdr.', p: driftPrice(c, s) });
       // Faste abonnementer (antal hentes fra enheder, checks og brugere i det øjeblik, kørslen laves)
       lines.push(...SUBS.linesFor(c.id, period));
+      // Klippekort: købet faktureres én gang
+      for (const h of HC.unbilled(c.id)) if (h.bought_on < to) lines.push({ d: `${h.name}${/timer/i.test(h.name) ? '' : ` (${String(h.hours).replace('.', ',')} timer)`}${h.expires_on ? `, gælder til ${h.expires_on}` : ''}`, q: 1, u: 'stk.', p: h.price, hc: h.id });
       // Abonnementer: næste periode faktureres forud i den måned, hvor den nuværende udløber (eller er udløbet uden at være faktureret)
       const subs = db.prepare('SELECT * FROM renewals WHERE customer_id=? AND bill=1 AND price>0 AND period_months>0 AND expires_on<? AND (billed_to IS NULL OR billed_to<=expires_on)').all(c.id, to);
       for (const r of subs) { const next = addMonths(r.expires_on, r.period_months); lines.push({ d: `${r.name}${r.quantity ? ` (${r.quantity} stk.)` : ''}, ${r.expires_on} til ${next}`, q: r.quantity || 1, u: 'stk.', p: r.quantity ? r.price / r.quantity : r.price, rn: r.id, to: next }); }
       const times = db.prepare('SELECT t.*, k.kind tkind, k.subject ttitle FROM time_entries t LEFT JOIN tickets k ON k.id=t.ticket_id WHERE t.customer_id=? AND t.billable=1 AND t.invoice_id IS NULL AND t.date<? ORDER BY t.date').all(c.id, to);
-      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id });
+      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id, t });
       const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
       for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: 'stk.', p: mm.unit_price, ma: mm.id });
       if (!lines.length) continue;
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
+      const hrs = (m) => String(Math.round((m / 60) * 100) / 100).replace('.', ',');
       for (const l of lines) {
+        if (l.hc) db.prepare('UPDATE hour_cards SET invoice_id=? WHERE id=?').run(inv, l.hc);
+        // Tid trækkes fra klippekort (ældste først); den dækkede del står med 0 kr., resten faktureres
+        if (l.t) {
+          const used = HC.draw(l.t, inv), covered = used.reduce((a, u) => a + u.minutes, 0);
+          for (const u of used) {
+            const left = Math.round(u.card.hours * 60) - HC.usedMin(u.card.id);
+            db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price) VALUES (?,?,?,?,?)').run(inv, `${l.d} (trukket fra ${u.card.name}, rest ${hrs(left)} timer)`, Math.round((u.minutes / 60) * 100) / 100, 'timer', 0);
+          }
+          db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
+          if (covered >= l.t.minutes) continue;
+          l.q = Math.round(((l.t.minutes - covered) / 60) * 100) / 100;
+        }
         db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id) VALUES (?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null);
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);

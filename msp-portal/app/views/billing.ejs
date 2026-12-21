@@ -32,6 +32,8 @@
 <tr><td colspan="5" class="right"><strong>Fast månedlig omsætning</strong></td><td class="right"><strong><%= kr(mrr) %></strong></td></tr></table>
 <% } else { %><p class="small muted">Ingen abonnementer endnu. Opret dem på kunden under fanen Abonnementer, fx en pris pr. overvåget enhed eller pr. access point.</p><% } %></div>
 
+<% if (cards.length) { %><div class="card"><h2>Klippekort</h2><table><tr><th>Kunde</th><th class="right">Timer tilbage</th><th class="right">Ikke-faktureret tid</th><th class="right">Efter næste kørsel</th></tr>
+<% cards.forEach(k => { %><tr><td><a href="/customers/<%= k.id %>?tab=subs"><%= k.name %></a><% if (k.cards.some(x => !x.invoice_id)) { %> <span class="pill">køb ikke faktureret</span><% } %></td><td class="right"><%= k.left %></td><td class="right"><%= k.pending %></td><td class="right"><span class="<%= k.est <= 1 ? 'pill warn' : '' %>"><%= k.est %></span></td></tr><% }) %></table></div><% } %>
 <% if (unbilled.length) { %><div class="card"><h2>Ikke-faktureret tid og materialer</h2><table>
 <% unbilled.forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a></td><td><%= (u.minutes/60).toFixed(2) %> timer</td><td><%= kr(u.mat) %> materialer</td></tr><% }) %></table></div><% } %>
 <div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb ekskl. moms</th></tr>

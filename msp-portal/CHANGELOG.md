@@ -1,3 +1,7 @@
+## 0.41.0
+- Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
+- Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.
+
 ## 0.40.0
 - Faste abonnementer pr. kunde (ny fane Abonnementer): fast antal, pr. enhed (evt. kun én type, fx access points), pr. overvåget enhed, pr. aktivt check eller pr. bruger i kundeportalen. Antallet hentes, når fakturakørslen laves, så fakturaen følger kundens faktiske antal. Minimum, start- og slutdato og månedlig, kvartalsvis eller årlig fakturering forud.
 - Fakturakørsel pr. måned: én kladde pr. kunde med abonnementer, drift, tid, materialer og licenser, overblik over periodens beløb og knapper til at godkende alle og sende dem til Dinero. Kører man den igen, kommer kun det nye med.

@@ -61,6 +61,9 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div class="card"><h2>Hvem har været på dit netværk</h2><table>
 <% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist','protect.opened':'åbnede overvågningen','protect.snapshot':'så et stillbillede fra et kamera','protect.snapshot_denied':'stillbillede afvist'}[a.action] || a.action %></td></tr><% }) %>
 <% if (!accessLog.length) { %><tr><td class="muted small">Ingen adgang registreret.</td></tr><% } %></table></div>
+<% if (locals.cards && cards.cards.length) { %><div class="card"><h2>Klippekort</h2>
+<p><strong><%= String(cards.est).replace('.', ',') %> timer tilbage</strong><% if (cards.pending) { %> <span class="small muted">(efter <%= String(cards.pending).replace('.', ',') %> timer, der endnu ikke er faktureret)</span><% } %></p>
+<table><% cards.cards.forEach(k => { %><tr><td><%= k.name %><div class="small muted">Købt <%= k.bought_on %><%= k.expires_on ? ' · gælder til ' + k.expires_on : '' %></div></td><td class="right nowrap"><%= String(k.used).replace('.', ',') %> af <%= String(k.hours).replace('.', ',') %> timer brugt<% if (k.expired) { %> <span class="pill">udløbet</span><% } %></td></tr><% }) %></table></div><% } %>
 <div class="card"><h2>Fakturaer</h2><table><% invoices.forEach(i => { %><tr><td><a href="/portal/invoices/<%= i.id %>"><%= i.period %></a></td><td class="right"><%= kr(i.total) %></td><td><%= i.status === 'paid' ? 'betalt' : '' %></td></tr><% }) %>
 <% if (!invoices.length) { %><tr><td class="muted small"><%= c.package === 'pilot' ? 'Du er pilotkunde og betaler ikke.' : 'Ingen fakturaer endnu.' %></td></tr><% } %></table></div></div>
 <%- include('partials/footer') %>

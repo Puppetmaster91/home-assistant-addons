@@ -14,12 +14,13 @@ router.get('/billing', requirePerm('billing'), (req, res) => {
   const runStats = { drafts: run.filter((i) => i.status === 'draft').length, approved: run.filter((i) => i.status === 'approved' && !i.dinero_guid).length,
     total: sum(['draft', 'approved', 'exported', 'paid']), open: sum(['draft']), locked: sum(['approved', 'exported', 'paid']) };
   const subs = SUBS.all();
+  const cards = require('../hourcards').overview();
   const overdue = invoices.filter((i) => i.status !== 'paid' && /overdue/i.test(i.dinero_status || ''));
   const unbilled = db.prepare(`SELECT c.id, c.name, c.package,
       (SELECT COALESCE(SUM(minutes),0) FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL) minutes,
       (SELECT COALESCE(SUM(qty*unit_price),0) FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL) mat
     FROM customers c WHERE c.package != 'pilot'`).all().filter((r) => r.minutes || r.mat);
-  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, overdue, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
+  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
     toSend: db.prepare("SELECT COUNT(*) n FROM invoices WHERE status='approved' AND dinero_guid IS NULL").get().n, period });
 });
 
@@ -136,6 +137,7 @@ router.post('/billing/:id/delete', requirePerm('billing'), (req, res) => {
   // Abonnementer på kladden faktureres igen næste gang
   for (const l of db.prepare('SELECT renewal_id FROM invoice_lines WHERE invoice_id=? AND renewal_id IS NOT NULL').all(inv.id)) db.prepare('UPDATE renewals SET billed_to=NULL WHERE id=?').run(l.renewal_id);
   db.prepare('UPDATE time_entries SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
+  require('../hourcards').release(inv.id);
   db.prepare('UPDATE materials SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
   db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(req.params.id);
   res.redirect('/billing?p=' + inv.period);
@@ -164,6 +166,23 @@ router.post('/subscriptions/:id/delete', requirePerm('billing'), (req, res) => {
   audit(req.user.id, 'subscription.deleted', s.customer_id, `#${s.id} ${s.name}`, req.ip);
   flash(req, 'ok', 'Abonnementet er slettet. Fakturaer, det allerede står på, er uændrede.');
   res.redirect(subsBack(s.customer_id));
+});
+
+// ---------- Klippekort ----------
+router.post('/customers/:id/hourcards', requirePerm('billing'), (req, res) => {
+  const c = db.prepare('SELECT id FROM customers WHERE id=?').get(req.params.id);
+  if (!c) return res.status(404).end();
+  try { const id = require('../hourcards').create(c.id, req.body, req.user.id); audit(req.user.id, 'hourcard.created', c.id, `#${id} ${req.body.hours} t, ${req.body.price} kr.`, req.ip); flash(req, 'ok', 'Klippekortet er oprettet og kommer med på næste faktura.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect(subsBack(c.id));
+});
+// Kun kort, der hverken er faktureret eller brugt, kan slettes
+router.post('/hourcards/:id/delete', requirePerm('billing'), (req, res) => {
+  const h = db.prepare('SELECT * FROM hour_cards WHERE id=?').get(req.params.id);
+  if (!h) return res.status(404).end();
+  if (h.invoice_id || require('../hourcards').usedMin(h.id)) flash(req, 'error', 'Klippekortet er faktureret eller brugt og kan ikke slettes.');
+  else { db.prepare('DELETE FROM hour_cards WHERE id=?').run(h.id); audit(req.user.id, 'hourcard.deleted', h.customer_id, `#${h.id} ${h.name}`, req.ip); flash(req, 'ok', 'Klippekortet er slettet.'); }
+  res.redirect(subsBack(h.customer_id));
 });
 
 module.exports = router;
