@@ -125,7 +125,7 @@ router.get('/tickets/:id', requireRole('director', 'support'), (req, res) => {
   const devices = db.prepare('SELECT id, name, model, product_line FROM devices WHERE customer_id=? ORDER BY name').all(t.customer_id);
   require('../alarms'); // sikrer kolonnen alerts.ticket_id
   const alarms = db.prepare('SELECT a.*, d.name dname, d.model dmodel, d.ip dip, d.status dstatus, cd.name causename FROM alerts a LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN devices cd ON cd.id=a.cause_device_id WHERE a.ticket_id=? ORDER BY a.created_at').all(t.id);
-  res.render('ticket', { att: A.forTicket(t.id), kbHits: require('../kb').suggest(t.subject, t.customer_id), alarms, title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
+  res.render('ticket', { tpl: require('../templates').forTicket(t, req.user), att: A.forTicket(t.id), kbHits: require('../kb').suggest(t.subject, t.customer_id), alarms, title: `${K.ref(t)} ${t.subject}`, t: { ...t, sla: lib.slaState(t) }, msgs, supporters, times, c, related, tasks, maint, devices,
     ps: t.kind === 'project' ? K.projectStats(t) : null, myGrant: lib.activeGrant(req.user, t.customer_id), canNet: lib.canAccessNetwork(req.user, t.customer_id) });
 });
 
@@ -143,6 +143,13 @@ router.post('/tickets/:id/reply', requireLogin, A.upload, (req, res) => {
   if (req.user.role === 'customer') bg(mail().notifyStaff(t.id, body + note, req.user.name));
   else if (!internal) bg(mail().notifyCustomer(t.id, body + note, { intro: `${req.user.name} har svaret:` }));
   if (req.user.role !== 'customer' && !internal && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
+  // Skriver kunden på en afsluttet incident, åbnes den igen (samme regel som for mails)
+  if (req.user.role === 'customer' && t.kind === 'incident' && K.isClosed(t)) {
+    db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL, close_code=NULL, close_note=NULL WHERE id=?").run(t.id);
+    sysMsg(t.id, req.user.id, 'Sagen er åbnet igen af kunden.', 1);
+    audit(req.user.id, 'incident.reopened', t.customer_id, K.ref(t), req.ip);
+    flash(req, 'ok', 'Sagen er åbnet igen. Vi vender tilbage hurtigst muligt.');
+  }
   if (req.user.role === 'customer' && t.status === 'waiting') db.prepare("UPDATE tickets SET status='open' WHERE id=?").run(t.id);
   res.redirect(req.user.role === 'customer' ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
 });
@@ -175,15 +182,23 @@ router.post('/tickets/:id/update', requireRole('director', 'support'), (req, res
   if (kind === 'incident') f.resolved_at = status === 'resolved' ? t.resolved_at || lib.sqlNow() : null;
   db.prepare(`UPDATE tickets SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: t.id });
   if (kind === 'incident' && status !== 'open' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
+  const news = []; // det, kunden får mail om
+  if (kind === 'incident' && f.priority !== t.priority && !nowClosed) news.push(`Prioritet: ${lib.PRIORITIES[t.priority]} → ${lib.PRIORITIES[f.priority]}`);
   if (status !== t.status) {
     sysMsg(t.id, req.user.id, `Status: ${K.STATUS[kind][t.status] || t.status} → ${K.STATUS[kind][status]}${f.close_code ? `\nLukkekode: ${f.close_code}\n${f.close_note}` : ''}`, 1);
     // Kunden får besked om de statusskift, der betyder noget for dem
-    const say = { resolved: 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.', waiting: 'Vi venter på svar fra jer for at komme videre. Svar gerne på denne mail.',
-      in_progress: kind === 'change' ? 'Vi går i gang med ændringen nu.' : null, completed: 'Ændringen er gennemført.', failed: 'Ændringen gik ikke som planlagt og er rullet tilbage. Vi vender tilbage med en ny plan.', done: 'Projektet er afsluttet. Tak for samarbejdet.' }[status];
-    if (say && kind !== 'problem' && req.body.silent !== '1') bg(mail().notifyCustomer(t.id, say + (f.close_note ? `\n\nLøsning:\n${f.close_note}` : ''), { intro: `Status: ${K.STATUS[kind][status]}` }));
+    const say = { open: wasClosed ? 'Sagen er åbnet igen, og vi arbejder videre med den.' : null, active: 'Vi er gået i gang med projektet.', on_hold: 'Projektet er sat på pause.',
+      cancelled: 'Sagen er annulleret.', resolved: 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.', waiting: 'Vi venter på svar fra jer for at komme videre. Svar gerne på denne mail.',
+      in_progress: kind === 'change' ? 'Vi går i gang med ændringen nu.' : 'Vi er gået i gang med sagen.', completed: 'Ændringen er gennemført.', failed: 'Ændringen gik ikke som planlagt og er rullet tilbage. Vi vender tilbage med en ny plan.', done: 'Projektet er afsluttet. Tak for samarbejdet.' }[status];
+    if (say) news.push(`Status: ${K.STATUS[kind][status]}\n\n${say}${f.close_note ? `\n\nLøsning:\n${f.close_note}` : ''}`);
   } else if (nowClosed && f.close_code && (f.close_code !== t.close_code || f.close_note !== t.close_note)) {
     sysMsg(t.id, req.user.id, `Lukning rettet\nLukkekode: ${f.close_code}\n${f.close_note}`, 1);
   }
+  const min = (s) => String(s || '').slice(0, 16);
+  if (b.details && !nowClosed && kind === 'change' && status !== 'draft' && f.planned_start && f.planned_end && (min(f.planned_start) !== min(t.planned_start) || min(f.planned_end) !== min(t.planned_end)))
+    news.push(`Nyt tidspunkt for ændringen: ${lib.fmtDate(f.planned_start)} til ${lib.fmtDate(f.planned_end)}`);
+  if (b.details && !nowClosed && kind === 'project' && f.due_date && f.due_date !== t.due_date) news.push(`Ny deadline for projektet: ${lib.fmtDate(f.due_date)}`);
+  if (news.length && kind !== 'problem' && b.silent !== '1') bg(mail().notifyCustomer(t.id, news.join('\n\n'), { intro: 'Der er nyt i jeres sag.' }));
   // Et løst problem lukker de åbne incidents, der hører til det
   if (kind === 'problem' && status === 'resolved' && t.status !== 'resolved') require('../alarms').resolveProblem(t.id, req.user.id);
   audit(req.user.id, `${kind}.updated`, t.customer_id, `${K.ref(t)} → ${status}${f.close_code ? ` (${f.close_code})` : ''}`, req.ip);
@@ -203,7 +218,7 @@ router.post('/tickets/:id/request-approval', requireRole('director', 'support'),
     t.planned_start ? `Hvornår: ${lib.fmtDate(t.planned_start)} til ${lib.fmtDate(t.planned_end)}` : '',
     t.impact ? `Det mærker I: ${t.impact}` : '', `Risiko: ${(K.RISKS[t.risk] || '–').toLowerCase()}`,
     'Godkend eller afvis ændringen i portalen (linket nedenfor). Svarer I på mailen, kommer svaret i sagen, men godkendelsen skal gives i portalen.',
-  ].filter(Boolean).join('\n\n')));
+  ].filter(Boolean).join('\n\n'), { must: true }));
   flash(req, 'ok', 'Changen er sendt til godkendelse. Kunden kan godkende den i portalen.');
   res.redirect(`/tickets/${t.id}`);
 });
@@ -223,6 +238,7 @@ router.post('/tickets/:id/approve', requireLogin, (req, res) => {
   sysMsg(t.id, req.user.id, `${ok ? 'Godkendt' : 'Afvist'} af ${name} (${how}).${req.body.note ? '\n' + req.body.note : ''}`);
   audit(req.user.id, ok ? 'change.approved' : 'change.rejected', t.customer_id, `${K.ref(t)} af ${name}`, req.ip);
   if (isCust) bg(mail().notifyStaff(t.id, `Ændringen er ${ok ? 'godkendt' : 'afvist'}.${req.body.note ? '\n\n' + req.body.note : ''}`, name));
+  else bg(mail().notifyCustomer(t.id, `Ændringen er ${ok ? 'godkendt' : 'afvist'} af ${name} (${txt(req.body.how, 60) || 'telefonisk'}).`, { intro: 'Der er nyt i jeres sag.' }));
   flash(req, 'ok', ok ? 'Tak. Ændringen er godkendt.' : 'Ændringen er afvist.');
   res.redirect(isCust ? `/portal/tickets/${t.id}` : `/tickets/${t.id}`);
 });
@@ -254,7 +270,11 @@ router.post('/customers/:id/maintenance', requireRole('director', 'support'), (r
   try {
     K.saveMaintenance({ customerId: cid, ticketId: t?.id, title: txt(b.title, 200) || (t ? t.subject : 'Planlagt vedligehold'), startsLocal: b.starts, endsLocal: b.ends, deviceIds: b.devices, userId: req.user.id });
     audit(req.user.id, 'maintenance.created', cid, `${b.starts} → ${b.ends}`, req.ip);
-    if (t) sysMsg(t.id, req.user.id, `Vedligeholdsvindue: ${lib.fmtDate(K.toIso(b.starts))} til ${lib.fmtDate(K.toIso(b.ends))}. Udfald i vinduet tæller ikke i oppetiden.`);
+    if (t) {
+      const w = `${lib.fmtDate(K.toIso(b.starts))} til ${lib.fmtDate(K.toIso(b.ends))}`;
+      sysMsg(t.id, req.user.id, `Vedligeholdsvindue: ${w}. Udfald i vinduet tæller ikke i oppetiden.`);
+      if (t.kind !== 'problem') bg(mail().notifyCustomer(t.id, `Vi har planlagt vedligehold: ${w}. Udstyr kan være kortvarigt utilgængeligt i den tid.`, { intro: 'Der er nyt i jeres sag.' }));
+    }
     flash(req, 'ok', 'Vedligeholdsvinduet er oprettet. Udfald i vinduet tæller ikke i oppetiden, og der sendes ingen alarmer.');
   } catch (e) { flash(req, 'error', e.message); }
   res.redirect(b.back || `/customers/${cid}?tab=maint`);

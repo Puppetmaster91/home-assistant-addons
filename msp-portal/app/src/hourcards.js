@@ -55,6 +55,11 @@ function forCustomer(customerId) {
   const left = active.reduce((a, c) => a + c.left, 0);
   return { cards, left: Math.round(left * 100) / 100, pending: Math.round(pending * 100) / 100, est: Math.round(Math.max(0, left - pending) * 100) / 100 };
 }
+// Forbruget på kundens kort, som kunden ser det (problemsager er interne)
+const uses = (customerId) => db.prepare(`SELECT u.card_id, u.minutes, te.date, te.description, t.id tid, t.kind, t.subject, t.created_at FROM hour_card_use u JOIN hour_cards h ON h.id=u.card_id
+  JOIN time_entries te ON te.id=u.time_entry_id LEFT JOIN tickets t ON t.id=te.ticket_id WHERE h.customer_id=? ORDER BY te.date DESC, te.id DESC`).all(customerId)
+  .map((r) => ({ card_id: r.card_id, minutes: r.minutes, date: r.date,
+    label: r.tid && r.kind !== 'problem' ? `${require('./cases').ref({ id: r.tid, kind: r.kind, created_at: r.created_at })} ${r.subject}` : (!r.tid && String(r.description || '').split('\n')[0].slice(0, 120)) || 'Øvrigt arbejde' }));
 // Saldo for alle kunder med aktive kort (til oversigten under Fakturering)
 function overview() {
   return db.prepare('SELECT DISTINCT c.id, c.name FROM hour_cards h JOIN customers c ON c.id=h.customer_id ORDER BY c.name').all()
@@ -72,4 +77,4 @@ function create(customerId, b, userId) {
     .run(customerId, name, hours, price, date(b.bought_on) || today(), date(b.expires_on), String(b.notes || '').trim().slice(0, 500) || null, userId).lastInsertRowid;
 }
 
-module.exports = { draw, release, unbilled, forCustomer, overview, create, usedMin };
+module.exports = { draw, release, unbilled, forCustomer, uses, overview, create, usedMin };

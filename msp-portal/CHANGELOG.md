@@ -1,3 +1,10 @@
+## 0.58.0
+- Kundeportalen har fået siden Sager med alle firmaets sager, søgning og faner for åbne og afsluttede. Sager, der afventer kundens svar eller godkendelse, er markeret. En løst sag kan åbnes igen ved at skrive på den.
+- Ny side i kundeportalen: Aftaler og økonomi. Den samler klippekort med forbruget pr. sag, tilbud (også til godkendelse), fakturaer med betalingsstatus og forfald samt månedsrapporter som PDF for op til 12 måneder tilbage. Forsiden viser et kort overblik med links.
+- Kunden får mail, når en sag ændres: alle vigtige statusskift, ny prioritet, nyt tidspunkt eller ny deadline og planlagt vedligehold på sagen. Flere ændringer på én gang giver én mail. På sagen kan I vælge "Send ikke mail til kunden om ændringen". Kræver, at e-mail er slået til.
+- Kunden vælger under Min profil, om der skal komme mails om alle firmaets sager, kun egne eller ingen. Mails, der beder om godkendelse af en ændring, sendes altid.
+- Nyt svarbibliotek (menuen Svarbibliotek): faste svar og løsningstekster, der sættes ind på sagen fra en liste og kan rettes, før de sendes. Fornavn, sagsnummer m.m. udfyldes automatisk, og en løsningstekst kan vælge lukkekoden med. Der ligger 12 tekster fra start, som kan rettes, skjules og slettes. Et svar, du har skrevet på en sag, kan gemmes som skabelon.
+
 ## 0.57.0
 - Portalen kan installeres som app på telefonen (iPhone, iPad og Android) fra browseren. Vejledningen står på appens startside og under Min profil. Kræver HTTPS på dit domæne.
 - Ny startside til telefonen med store knapper til tid, kørsel og overarbejde, dagens og ugens timer samt dine egne og ledige sager.

@@ -1,0 +1,6 @@
+<%# Kundens formular til en ny sag. subject = udfyldt titel (valgfri), show = åben fra start %>
+<div id="new-ticket" <%= locals.show ? '' : 'hidden' %> style="margin-bottom:1rem"><form method="post" action="/tickets?_csrf=<%= csrf %>" enctype="multipart/form-data">
+<label for="nt-subject">Hvad drejer det sig om?</label><input id="nt-subject" name="subject" required maxlength="200" value="<%= locals.subject || '' %>"><label for="nt-body">Beskriv problemet</label><textarea id="nt-body" name="body"></textarea>
+<%- include('attinput', { fid: 'new-files', label: 'Vedhæft billeder eller filer, fx et skærmbillede af fejlen' }) %>
+<label for="nt-prio">Hvor slemt er det?</label><select id="nt-prio" name="priority"><option value="low">Lav – det kan vente</option><option value="normal" selected>Normal</option><option value="high">Høj – det generer arbejdet</option><option value="critical">Kritisk – intet virker</option></select>
+<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div>

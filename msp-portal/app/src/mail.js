@@ -66,13 +66,22 @@ async function send({ to, subject, text, ticketId = null, inReplyTo = null, refe
 }
 
 // ---------- Mails fra sager ----------
-// Modtagere hos kunden: den der oprettede sagen (hvis det er en kundebruger) og kundens kontakt-e-mail
-function customerRecipients(t) {
+// Modtagere hos kunden: den der oprettede sagen (hvis det er en kundebruger), kundens kontakt-e-mail og logins, der følger alle sager.
+// Kunden vælger selv under Min profil (users.case_mail): off, own (egne sager) eller all. NULL = standard: egne sager, og alle for kontakt-e-mailen.
+// must: mails, der kræver et svar (godkendelse af en change), sendes uanset valget.
+const CASE_MAIL = { all: 'Alle firmaets sager', own: 'Kun sager, jeg selv har oprettet', off: 'Ingen mails om sager' };
+function caseMailOf(u) {
+  if (CASE_MAIL[u.case_mail]) return u.case_mail;
+  const c = db.prepare('SELECT email FROM customers WHERE id=?').get(u.customer_id);
+  return c?.email && c.email.trim().toLowerCase() === u.email.toLowerCase() ? 'all' : 'own';
+}
+function customerRecipients(t, { must = false } = {}) {
   const out = [];
-  const creator = t.created_by && db.prepare("SELECT email, role, active, deleted_at FROM users WHERE id=?").get(t.created_by);
-  if (creator && creator.role === 'customer' && creator.active && !creator.deleted_at) out.push(creator.email);
+  const logins = db.prepare("SELECT id, email, customer_id, case_mail, active FROM users WHERE customer_id=? AND role='customer' AND deleted_at IS NULL").all(t.customer_id);
+  const wants = (u) => { const m = caseMailOf(u); return m === 'all' || (m === 'own' && u.id === t.created_by); };
+  for (const u of logins) if (u.active && (wants(u) || (must && u.id === t.created_by))) out.push(u.email);
   const c = db.prepare('SELECT email FROM customers WHERE id=?').get(t.customer_id);
-  if (c?.email) out.push(c.email);
+  if (c?.email) { const u = logins.find((x) => x.email.toLowerCase() === c.email.trim().toLowerCase()); if (!u || must || wants(u)) out.push(c.email); }
   if (t.notify_email) out.push(...String(t.notify_email).split(/[,;\s]+/));
   return out.filter((x) => /@/.test(x));
 }
@@ -87,11 +96,11 @@ function footer(t, forCustomer = true) {
   return `\n\n--\n${forCustomer ? 'Svar på denne mail for at skrive i sagen. Lad sagsnummeret i emnet stå.' : 'Sagen i portalen:'}${link ? '\n' + link : ''}\n${getSettings().company_name || ''}`;
 }
 
-async function notifyCustomer(ticketId, body, { intro = '' } = {}) {
+async function notifyCustomer(ticketId, body, { intro = '', must = false } = {}) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
   if (!t || !on()) return null;
   const r = threadRefs(t.id);
-  return send({ to: customerRecipients(t), subject: subjectFor(t), text: `${intro ? intro + '\n\n' : ''}${body}${footer(t)}`, ticketId: t.id, inReplyTo: r.last, references: r.refs });
+  return send({ to: customerRecipients(t, { must }), subject: subjectFor(t), text: `${intro ? intro + '\n\n' : ''}${body}${footer(t)}`, ticketId: t.id, inReplyTo: r.last, references: r.refs });
 }
 async function notifyStaff(ticketId, body, who) {
   if (!on() || cfg('mail_notify_staff') === '0') return null;
@@ -305,4 +314,4 @@ async function testImap() {
   return st;
 }
 
-module.exports = { routeFor, recipientsOf, routing, on, send, notifyCustomer, notifyStaff, processInbound, poll, testSmtp, testImap, stripQuoted, lastError: () => lastError };
+module.exports = { CASE_MAIL, caseMailOf, routeFor, recipientsOf, routing, on, send, notifyCustomer, notifyStaff, processInbound, poll, testSmtp, testImap, stripQuoted, lastError: () => lastError };

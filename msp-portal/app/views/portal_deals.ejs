@@ -1,0 +1,22 @@
+<%- include('partials/header') %>
+<% const T = (n) => String(n).replace('.', ','); %>
+<div class="head"><div><h1>Aftaler og økonomi</h1><div class="small muted">Klippekort, tilbud, fakturaer og månedsrapporter.</div></div></div>
+<div class="card" id="cards"><div class="tbar"><h2>Klippekort</h2><div class="acts"><a class="btn sm sec" href="/portal/tickets?new=card">Bestil klippekort</a></div></div>
+<% if (!cards.cards.length) { %><p class="muted">I har ingen klippekort.</p><% } else { %>
+<p><strong><%= T(cards.est) %> timer tilbage</strong><% if (cards.pending) { %> <span class="small muted">(efter <%= T(cards.pending) %> timer, der endnu ikke er faktureret)</span><% } %></p>
+<table><tr><th>Klippekort</th><th>Forbrug</th><th class="right">Timer tilbage</th></tr><% cards.cards.forEach(k => { const use = uses.filter(u => u.card_id === k.id); %><tr><td><span translate="no"><%= k.name %></span><% if (k.expired) { %> <span class="pill">udløbet</span><% } %><div class="small muted">Købt <%= fmtDate(k.bought_on) %><%= k.expires_on ? ' · gælder til ' + fmtDate(k.expires_on) : '' %></div>
+<% if (use.length) { %><details class="small"><summary>Se forbruget</summary><table class="small"><% use.forEach(u => { %><tr><td class="nowrap"><%= fmtDate(u.date) %></td><td translate="no"><%= u.label %></td><td class="right nowrap"><%= T(Math.round(u.minutes / 60 * 100) / 100) %> t</td></tr><% }) %></table></details><% } %></td>
+<td><div class="progress"><span style="width:<%= Math.min(100, Math.round(k.used / k.hours * 100)) %>%"></span></div><div class="small muted"><%= T(k.used) %> af <%= T(k.hours) %> timer brugt</div></td><td class="right nowrap"><%= k.expired ? '–' : T(k.left) + ' t' %></td></tr><% }) %></table><% } %></div>
+<div class="card" id="quotes"><h2>Tilbud</h2><table><% if (quotes.length) { %><tr><th>Tilbud</th><th>Status</th><th class="right">Engangsbeløb</th><th class="right">Pr. måned</th></tr><% } %>
+<% quotes.forEach(q => { const open = q.status === 'sent' && !q.expired; %><tr><td><a href="/portal/quotes/<%= q.id %>">#<%= q.id %> <span translate="no"><%= q.title %></span></a><div class="small muted"><%= fmtDate(q.sent_at || q.created_at) %><%= open && q.valid_until ? ' · gælder til ' + fmtDate(q.valid_until) : '' %></div></td>
+<td><% if (open) { %><a class="btn sm" href="/portal/quotes/<%= q.id %>">Se og godkend</a><% } else { %><span class="pill <%= q.status === 'sent' ? '' : Q.STATUS[q.status][0] %>"><%= q.status === 'sent' ? 'udløbet' : Q.STATUS[q.status][1] %></span><% } %></td>
+<td class="right nowrap"><%= kr(q.totals.once) %></td><td class="right nowrap"><%= q.totals.monthly ? kr(q.totals.monthly) : '–' %></td></tr><% }) %>
+<% if (!quotes.length) { %><tr><td class="muted">Ingen tilbud endnu.</td></tr><% } %></table></div>
+<div class="grid g2">
+<div class="card" id="invoices"><h2>Fakturaer</h2><table><% if (invoices.length) { %><tr><th>Periode</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr><% } %>
+<% invoices.forEach(i => { const late = i.status !== 'paid' && i.due_date && i.due_date < today; %><tr><td><a href="/portal/invoices/<%= i.id %>"><%= RP.monthLabel(i.period) %></a><% if (i.dinero_ref && i.dinero_ref !== 'bogført') { %><div class="small muted">Fakturanr. <%= i.dinero_ref %></div><% } %></td>
+<td><span class="pill <%= i.status === 'paid' ? 'ok' : late ? 'bad' : '' %>"><%= i.status === 'paid' ? 'betalt' : late ? 'forfalden' : 'ikke betalt' %></span><% if (i.status !== 'paid' && i.due_date) { %><div class="small muted">Betales senest <%= fmtDate(i.due_date) %></div><% } %></td><td class="right nowrap"><%= kr(i.total) %></td></tr><% }) %>
+<% if (!invoices.length) { %><tr><td class="muted"><%= PKG.billing(c.package) === 'free' ? 'Du er pilotkunde og betaler ikke.' : 'Ingen fakturaer endnu.' %></td></tr><% } %></table></div>
+<div class="card" id="reports"><h2>Månedsrapporter</h2><p class="small muted">Oppetid, hændelser, sager, brugt tid og det, der snart skal fornyes.</p>
+<table><% reports.forEach((m, i) => { %><tr><td><a target="_blank" href="/customers/<%= c.id %>/report?month=<%= m %>"><%= RP.monthLabel(m) %></a><% if (!i) { %> <span class="small muted">indtil nu</span><% } %></td><td class="right"><a class="btn sm sec" href="/customers/<%= c.id %>/report.pdf?month=<%= m %>&dl=1">Hent PDF</a></td></tr><% }) %></table></div></div>
+<%- include('partials/footer') %>

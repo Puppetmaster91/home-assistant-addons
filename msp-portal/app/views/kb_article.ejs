@@ -6,5 +6,5 @@
 <%= a.cname ? ' · Kunde: ' + a.cname : ' · Alle kunder' %><%= a.category ? ' · ' + a.category : '' %> · opdateret <%= fmtDate(a.updated_at) %><%= a.uname ? ' af ' + a.uname : '' %> · <%= a.views %> visninger</p><% } %>
 <div class="card kb" translate="no"><%- html %>
 <% if (files.length) { %><h3 style="margin-top:1.25rem">Filer</h3><%- include('partials/attlist', { list: files }) %><% } %></div>
-<% if (portal) { %><p class="small muted">Hjalp det ikke? <a href="/portal">Opret en supportsag</a>.</p><% } %>
+<% if (portal) { %><p class="small muted">Hjalp det ikke? <a href="/portal/tickets?new=1">Opret en supportsag</a>.</p><% } %>
 <%- include('partials/footer') %>

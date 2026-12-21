@@ -93,7 +93,7 @@ router.get('/profile', requireLogin, async (req, res) => {
     qr = await QRCode.toDataURL(otp.generateURI({ issuer: getSettings().company_name, label: req.user.email, secret }));
   }
   const docs = db.prepare('SELECT * FROM user_documents WHERE user_id=? AND visible=1 ORDER BY created_at DESC').all(req.user.id);
-  res.render('profile', { title: 'Min profil', qr, secret, docs, U });
+  res.render('profile', { title: 'Min profil', qr, secret, docs, U, MAIL: require('../mail') });
 });
 router.post('/profile/2fa/enable', requireLogin, (req, res) => {
   const secret = req.session.pendingTotp;

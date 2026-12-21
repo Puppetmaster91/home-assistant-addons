@@ -21,18 +21,14 @@
 <div class="grid g4">
 <div class="card stat"><div class="n"><span class="dot <%= st.state %>"></span><%= {ok:'Alt kører',degraded:'Delvist nede',down:'Nede',unknown:'Ukendt'}[st.state] %></div><div class="l"><%= st.online %> af <%= st.total %> enheder online</div></div>
 <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Oppetid seneste 30 dage</div></div>
-<div class="card stat"><div class="n"><%= tickets.filter(t => !CASES.isClosed(t)).length %></div><div class="l">Åbne sager</div></div>
+<div class="card stat"><div class="n"><%= openCount %></div><div class="l">Åbne sager</div></div>
 </div>
 <div class="grid g2">
 <div class="card"><h2>Udstyr</h2><%- include('partials/spark', { daily }) %>
 <table><% devices.filter(d => d.product_line !== 'protect').forEach(d => { %><tr><td><span class="dot <%= d.status %>"></span><%= d.name %></td><td class="small muted"><%= d.model %></td><td><span class="pill <%= d.status %>"><%= d.status === 'online' ? 'online' : 'offline' %></span></td></tr><% }) %></table></div>
 <div>
-<div class="card"><div class="tbar"><h2>Sager</h2><div class="acts"><button class="btn sm" data-open="new-ticket">+ Opret sag</button></div></div>
-<div id="new-ticket" hidden style="margin-bottom:1rem"><form method="post" action="/tickets?_csrf=<%= csrf %>" enctype="multipart/form-data">
-<label>Hvad drejer det sig om?</label><input name="subject" required><label>Beskriv problemet</label><textarea name="body"></textarea>
-<%- include('partials/attinput', { fid: 'new-files', label: 'Vedhæft billeder eller filer, fx et skærmbillede af fejlen' }) %>
-<label>Hvor slemt er det?</label><select name="priority"><option value="low">Lav – det kan vente</option><option value="normal" selected>Normal</option><option value="high">Høj – det generer arbejdet</option><option value="critical">Kritisk – intet virker</option></select>
-<p><button class="btn">Opret</button> <button type="button" class="btn sec" data-open="new-ticket">Annullér</button></p></form></div>
+<div class="card"><div class="tbar"><h2>Sager</h2><div class="acts"><a class="btn sm sec" href="/portal/tickets">Se alle</a><button class="btn sm" data-open="new-ticket">+ Opret sag</button></div></div>
+<%- include('partials/portalcase') %>
 <table><% tickets.forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/portal/tickets/<%= t.id %>"><%= t.subject %></a></td><td><%= CASES.statusLabel(t) %></td></tr><% }) %>
 <% if (!tickets.length) { %><tr><td class="muted">Ingen sager.</td></tr><% } %></table>
 </div>
@@ -65,12 +61,9 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div class="card"><h2>Hvem har været på dit netværk</h2><table>
 <% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist','protect.opened':'åbnede overvågningen','protect.snapshot':'så et stillbillede fra et kamera','protect.snapshot_denied':'stillbillede afvist'}[a.action] || a.action %></td></tr><% }) %>
 <% if (!accessLog.length) { %><tr><td class="muted small">Ingen adgang registreret.</td></tr><% } %></table></div>
-<% const qOld = (locals.quotes || []).filter(q => !(q.status === 'sent' && !q.expired)); %>
-<% if (qOld.length) { %><div class="card"><h2>Tilbud</h2><table><% qOld.forEach(q => { %><tr><td><a href="/portal/quotes/<%= q.id %>">#<%= q.id %> <%= q.title %></a></td>
-<td><span class="pill <%= q.status === 'sent' ? '' : Q.STATUS[q.status][0] %>"><%= q.status === 'sent' ? 'udløbet' : Q.STATUS[q.status][1] %></span></td><td class="right"><%= kr(q.totals.once) %></td></tr><% }) %></table></div><% } %>
-<% if (locals.cards && cards.cards.length) { %><div class="card"><h2>Klippekort</h2>
-<p><strong><%= String(cards.est).replace('.', ',') %> timer tilbage</strong><% if (cards.pending) { %> <span class="small muted">(efter <%= String(cards.pending).replace('.', ',') %> timer, der endnu ikke er faktureret)</span><% } %></p>
-<table><% cards.cards.forEach(k => { %><tr><td><%= k.name %><div class="small muted">Købt <%= k.bought_on %><%= k.expires_on ? ' · gælder til ' + k.expires_on : '' %></div></td><td class="right nowrap"><%= String(k.used).replace('.', ',') %> af <%= String(k.hours).replace('.', ',') %> timer brugt<% if (k.expired) { %> <span class="pill">udløbet</span><% } %></td></tr><% }) %></table></div><% } %>
-<div class="card"><h2>Fakturaer</h2><table><% invoices.forEach(i => { %><tr><td><a href="/portal/invoices/<%= i.id %>"><%= i.period %></a></td><td class="right"><%= kr(i.total) %></td><td><%= i.status === 'paid' ? 'betalt' : '' %></td></tr><% }) %>
-<% if (!invoices.length) { %><tr><td class="muted small"><%= PKG.billing(c.package) === 'free' ? 'Du er pilotkunde og betaler ikke.' : 'Ingen fakturaer endnu.' %></td></tr><% } %></table></div></div>
+<div class="card"><div class="tbar"><h2>Aftaler og økonomi</h2><div class="acts"><a class="btn sm sec" href="/portal/deals">Se alle</a></div></div><table>
+<tr><td><a href="/portal/deals#cards">Klippekort</a></td><td class="right"><%= cards.cards.length ? String(cards.est).replace('.', ',') + ' timer tilbage' : '–' %></td></tr>
+<tr><td><a href="/portal/deals#quotes">Tilbud</a></td><td class="right"><%= qOpen.length ? qOpen.length + ' til godkendelse' : '–' %></td></tr>
+<tr><td><a href="/portal/deals#invoices">Fakturaer</a></td><td class="right"><%= unpaid.length ? unpaid.length + ' ikke betalt' : '–' %></td></tr>
+<tr><td><a href="/portal/deals#reports">Månedsrapporter</a></td><td class="right"></td></tr></table></div></div>
 <%- include('partials/footer') %>

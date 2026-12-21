@@ -20,7 +20,7 @@
 <% if (closed && t.close_note) { %><div class="card"><h2>Løsning</h2><p class="small" style="white-space:pre-wrap"><%= t.close_note %></p><p class="small muted">Afsluttet <%= fmtDate(t.closed_at) %></p></div><% } %>
 <% msgs.forEach(m => { %><div class="msg <%= m.role && m.role !== 'customer' ? 'staff' : '' %>"><div class="meta"><strong><%= m.uname %></strong> · <%= fmtDate(m.created_at) %></div><% if (m.body) { %><div class="body"><%= m.body %></div><% } %><%- include('partials/attlist', { list: att[m.id] }) %></div><% }) %>
 <% if (kbHits.length && !closed) { %><div class="card"><h2>Måske hjælper en vejledning</h2><% kbHits.forEach(a => { %><div><a href="/portal/kb/<%= a.id %>"><%= a.title %></a></div><% }) %></div><% } %>
-<% if (!closed) { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply?_csrf=<%= csrf %>" enctype="multipart/form-data"><label for="reply-body">Skriv et svar</label><textarea id="reply-body" name="body"></textarea>
-<%- include('partials/attinput', { label: 'Vedhæft billeder eller filer' }) %><p><button class="btn">Send</button></p></form><% } %>
-<p><a href="/portal">← Tilbage</a></p></div>
+<% const reopen = closed && k === 'incident'; if (!closed || reopen) { %><form class="card" method="post" action="/tickets/<%= t.id %>/reply?_csrf=<%= csrf %>" enctype="multipart/form-data"><% if (reopen) { %><h2>Er problemet ikke løst?</h2><p class="small muted">Skriv, hvad der stadig driller, så åbner vi sagen igen.</p><% } %><label for="reply-body">Skriv et svar</label><textarea id="reply-body" name="body"></textarea>
+<%- include('partials/attinput', { label: 'Vedhæft billeder eller filer' }) %><p><button class="btn"><%= reopen ? 'Send og åbn sagen igen' : 'Send' %></button></p></form><% } %>
+<p><a href="/portal/tickets">← Tilbage</a></p></div>
 <%- include('partials/footer') %>

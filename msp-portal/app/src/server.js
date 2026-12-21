@@ -8,6 +8,7 @@ const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 require('./status');
 require('./recurring');
+require('./templates'); // svarbiblioteket til sager
 require('./notify');
 require('./monitors');
 require('./kb');
@@ -149,6 +150,7 @@ app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
 app.use(require('./routes/recurring'));
+app.use(require('./routes/templates'));
 app.use(require('./routes/kb'));
 app.use(require('./routes/status'));
 app.use(require('./routes/monitors').router);

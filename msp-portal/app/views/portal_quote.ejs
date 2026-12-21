@@ -2,7 +2,7 @@
 <% const st = Q.STATUS[q.status] || ['', q.status]; %>
 <div class="head noprint"><div><h1>Tilbud #<%= q.id %> <span class="pill <%= expired && q.status === 'sent' ? '' : st[0] %>"><%= expired && q.status === 'sent' ? 'udløbet' : (q.status === 'sent' ? 'afventer jeres svar' : st[1]) %></span></h1>
 <div class="small muted"><%= q.decided_at ? (q.status === 'accepted' ? 'Godkendt' : 'Afvist') + ' af ' + (q.decided_name || 'jer') + ' den ' + fmtDate(q.decided_at) : '' %></div></div>
-<div><button class="btn sec" onclick="print()">Udskriv / PDF</button> <a class="btn sec" href="/portal">Tilbage</a></div></div>
+<div><button class="btn sec" onclick="print()">Udskriv / PDF</button> <a class="btn sec" href="/portal/deals">Tilbage</a></div></div>
 <div class="card" style="max-width:900px">
 <%- include('partials/sender') %>
 <h2><%= q.title %></h2>

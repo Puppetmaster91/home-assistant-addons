@@ -8,6 +8,10 @@ const { createTicket } = require('./tickets');
 
 const C = requireRole('customer');
 const Q = require('../quotes');
+// Kunden ser kun tilbud og fakturaer, der er sendt
+const invoicesOf = (cid) => db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') ORDER BY period DESC, id DESC").all(cid);
+const quotesOf = (cid) => db.prepare("SELECT * FROM quotes WHERE customer_id=? AND status!='draft' ORDER BY CASE status WHEN 'sent' THEN 0 ELSE 1 END, COALESCE(sent_at, created_at) DESC").all(cid)
+  .map((q) => ({ ...q, totals: Q.totals(Q.lines(q.id)), expired: Q.expired(q) }));
 
 router.get('/portal', C, async (req, res) => {
   const cid = req.user.customer_id;
@@ -32,14 +36,38 @@ router.get('/portal', C, async (req, res) => {
     renewals: require('../renewals').forCustomer(cid),
     statusPosts: require('../status').postsFor(cid).map((p) => ({ ...p, stateLabel: require('../status').STATES[p.updates[0]?.state] || '' })),
     docs: db.prepare('SELECT * FROM documents WHERE customer_id=? ORDER BY created_at DESC').all(cid),
-    tickets: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' ORDER BY created_at DESC LIMIT 10").all(cid),
+    openCount: db.prepare(`SELECT COUNT(*) n FROM tickets WHERE customer_id=? AND kind!='problem' AND status NOT IN ${require('../cases').closedSql}`).get(cid).n,
+    tickets: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' ORDER BY created_at DESC LIMIT 5").all(cid),
     grants: db.prepare("SELECT g.*, u.name uname FROM access_grants g JOIN users u ON u.id=g.support_user_id WHERE g.customer_id=? AND g.status='active'").all(cid),
     accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%' OR a.action LIKE 'protect.%') ORDER BY ts DESC LIMIT 15").all(cid),
-    invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') ORDER BY period DESC").all(cid),
+    unpaid: invoicesOf(cid).filter((i) => i.status !== 'paid'),
     cards: require('../hourcards').forCustomer(cid),
-    quotes: db.prepare("SELECT * FROM quotes WHERE customer_id=? AND status!='draft' ORDER BY CASE status WHEN 'sent' THEN 0 ELSE 1 END, COALESCE(sent_at, created_at) DESC LIMIT 10").all(cid)
-      .map((q) => ({ ...q, totals: Q.totals(Q.lines(q.id)), expired: Q.expired(q) })),
+    quotes: quotesOf(cid),
   });
+});
+
+// Alle kundens sager med søgning. ?new=1 åbner formularen, ?new=card udfylder den til et klippekort
+router.get('/portal/tickets', C, (req, res) => {
+  const K = require('../cases'), cid = req.user.customer_id;
+  const status = ['active', 'closed', 'all'].includes(req.query.status) ? req.query.status : 'active', q = String(req.query.q || '').trim().slice(0, 100);
+  const all = db.prepare(`SELECT t.*, u.name creator, (SELECT MAX(created_at) FROM ticket_messages m WHERE m.ticket_id=t.id AND m.internal=0) last_msg
+    FROM tickets t LEFT JOIN users u ON u.id=t.created_by AND u.role='customer' WHERE t.customer_id=? AND t.kind!='problem' ORDER BY COALESCE(last_msg, t.created_at) DESC, t.id DESC`).all(cid);
+  const is = { active: (t) => !K.isClosed(t), closed: (t) => K.isClosed(t), all: () => true }, low = q.toLowerCase(), id = q && K.parseRef(q);
+  const hits = q ? all.filter((t) => t.id === id || t.subject.toLowerCase().includes(low) || K.ref(t).toLowerCase().includes(low)) : all;
+  res.render('portal_tickets', { title: 'Sager', status, q, tickets: hits.filter(is[status]), counts: Object.fromEntries(Object.entries(is).map(([k, f]) => [k, hits.filter(f).length])),
+    isNew: !!req.query.new, subject: req.query.new === 'card' ? 'Bestilling af klippekort' : '' });
+});
+
+// Aftaler og økonomi: klippekort, tilbud, fakturaer og månedsrapporter samlet
+router.get('/portal/deals', C, (req, res) => {
+  const cid = req.user.customer_id, HC = require('../hourcards'), RP = require('../report');
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(cid);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
+  // Denne måned og op til 12 tidligere, men ikke før kunden blev oprettet (eller første måling)
+  const first = (db.prepare('SELECT MIN(s.ts) d FROM device_samples s JOIN devices d ON d.id=s.device_id WHERE d.customer_id=?').get(cid).d || today).slice(0, 7);
+  const from = [first, String(c.created_at || today).slice(0, 7)].sort()[0], reports = [today.slice(0, 7)];
+  while (reports.length < 13 && reports.at(-1) > from) reports.push(RP.prevMonth(reports.at(-1) + '-01'));
+  res.render('portal_deals', { title: 'Aftaler og økonomi', c, Q, RP, today, reports, cards: HC.forCustomer(cid), uses: HC.uses(cid), quotes: quotesOf(cid), invoices: invoicesOf(cid) });
 });
 
 router.get('/portal/tickets/:id', C, (req, res) => {

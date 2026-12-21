@@ -3,9 +3,11 @@
 <header class="mtop noprint"><button type="button" class="mburger" id="mburger" aria-controls="side" aria-expanded="false" aria-label="Menu">☰</button><a href="/<%= user.role === 'customer' ? 'portal' : 'app' %>" translate="no"><%= settings.company_name %></a></header>
 <nav class="side" id="side">
   <div class="logo">⛭ <%= settings.company_name %></div>
-  <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
+  <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && href !== '/portal' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
   <% if (user.role === 'customer') { %>
     <%- nav('/portal', 'Mit netværk') %>
+    <%- nav('/portal/tickets', 'Sager') %>
+    <%- nav('/portal/deals', 'Aftaler og økonomi') %>
     <%- nav('/portal/status', 'Status') %>
     <% if (locals.kbPortal) { %><%- nav('/portal/kb', 'Vejledninger') %><% } %>
     <% if (aiFeature) { %><%- nav('/portal/chat', 'AI-support') %><% } %>
@@ -18,7 +20,7 @@
     <%- nav('/customers', 'Kunder') %>
     <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
-    <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><%- nav('/sla', 'SLA', locals.slaBad || '') %><%- nav('/recurring', 'Gentagende opgaver') %><% } %>
+    <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><%- nav('/sla', 'SLA', locals.slaBad || '') %><%- nav('/recurring', 'Gentagende opgaver') %><%- nav('/templates', 'Svarbibliotek') %><% } %>
     <%- nav('/kb', 'Vidensbase') %>
     <% } %>
     <% if (can('director','sales')) { %>

@@ -12,6 +12,7 @@ add('phone', 'TEXT'); add('title', 'TEXT'); add('initials', 'TEXT'); add('notes'
 add('start_date', 'TEXT'); add('end_date', 'TEXT'); add('ended_at', 'TEXT'); add('deleted_at', 'TEXT');
 add('cust_role', "TEXT DEFAULT 'user'"); add('failed_logins', 'INTEGER NOT NULL DEFAULT 0'); add('locked', 'INTEGER NOT NULL DEFAULT 0');
 add('must_change', 'INTEGER NOT NULL DEFAULT 0'); add('pw_set_at', 'TEXT'); add('last_login', 'TEXT'); add('last_ip', 'TEXT');
+add('case_mail', 'TEXT'); // kundelogins: mails om sager (off | own | all, NULL = standard, se src/mail.js)
 add('updated_at', 'TEXT'); add('lang', 'TEXT'); add('employee_no', 'TEXT'); add('session_version', 'INTEGER NOT NULL DEFAULT 1');
 const acols = db.prepare('PRAGMA table_info(audit_log)').all().map((c) => c.name);
 if (!acols.includes('target_user_id')) db.exec('ALTER TABLE audit_log ADD COLUMN target_user_id INTEGER');
@@ -39,7 +40,7 @@ const PERMS = {
   sales: ['Kunder (læse og oprette)', 'Tilbud og henvendelser', 'Ingen adgang til netværk'],
   support: ['Kunder (læse)', 'Statistik for eget team, hvis man er leder', 'Sager (incident, change, projekt)', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
   hr: ['Medarbejdere (ikke direktører): stamdata, dokumenter, afdeling og normtid', 'Afdelinger, organisationsdiagram og anmodninger', 'Alle ugesedler, fravær og vagtplaner', 'Ingen adgang til kunder, sager eller netværk'],
-  customer: ['Eget netværk (status og oppetid)', 'Egne sager og rapporter', 'Dokumentation og garanti', 'AI-support'],
+  customer: ['Eget netværk (status og oppetid)', 'Egne sager og rapporter', 'Tilbud, klippekort og fakturaer', 'Dokumentation og garanti', 'AI-support'],
 };
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
 const addYears = (s, n) => { const [y, m, d] = s.split('-').map(Number); return `${y + n}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };

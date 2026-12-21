@@ -32,6 +32,14 @@ Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx
 ## Lukkekoder på sager
 Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Koderne rettes under Indstillinger → Sager og SLA → Lukkekoder: tilføj, ret, skjul eller slet én ad gangen pr. sagstype. En kode, der er brugt på sager, kan kun skjules, og omdøber du den, følger sagerne med.
 
+## Svarbibliotek
+Under Svarbibliotek (support og ledelse) ligger faste svar og løsningstekster. På en sag vælges de over svarfeltet og over lukketeksten; teksten sættes ind og kan rettes, før den sendes. En skabelon kan gælde alle sagstyper eller kun én, og en løsningstekst kan have en lukkekode, som udfyldes samtidig. Skriv fx `{fornavn}`, `{sagsnr}` eller `{mig}` i teksten, så udfyldes det på sagen; hele listen står på siden. "Gem som skabelon" ved et svar på en sag laver en ny skabelon ud fra det. Fjern kundens oplysninger, før du gemmer.
+
+## Kundeportalen
+Kunden kan selv oprette, følge og svare på sager under **Sager** og åbne en løst incident igen ved at skrive på den. Under **Aftaler og økonomi** ligger klippekort med forbrug, tilbud, fakturaer (når de er sendt) og månedsrapporter. Alle logins hos kunden kan se siden.
+
+Er e-mail slået til, får kunden mail ved svar og ved ændringer af status, prioritet, tidspunkt og planlagt vedligehold på sagen. Mailen går til den, der oprettede sagen, og til kundens kontakt-e-mail. Hvert login kan under Min profil vælge alle firmaets sager, kun egne eller ingen. Anmodninger om godkendelse af en change sendes altid. Interne noter giver aldrig mail.
+
 ## Overvågning og prober
 
 Under hver kunde, på fanen **Overvågning**, opretter du checks: ping, TCP-port, HTTP(S) og API (statuskode, tekst, regex-webscrape, JSON-sti og SSL-certifikat), DNS og SNMP v1, v2c og v3 (get, walk og procent af to OID'er). Der er skabeloner til printere, UPS'er, Synology, QNAP, switche og hjemmesider, så de fleste checks virker uden opsætning.

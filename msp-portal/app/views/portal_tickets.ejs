@@ -1,0 +1,13 @@
+<%- include('partials/header') %>
+<% const K = CASES, qs = (o) => '?' + new URLSearchParams(Object.entries({ status, q, ...o }).filter(([, v]) => v)).toString(); %>
+<div class="head"><div><h1>Sager</h1><div class="small muted">Opret en sag, følg den, og svar os her. <% if (mailOn) { %><a href="/profile#casemail">Vælg, hvilke mails du får</a><% } %></div></div>
+<div class="acts"><button class="btn" data-open="new-ticket">+ Opret sag</button></div></div>
+<%- include('partials/portalcase', { show: isNew, subject }) %>
+<nav class="tabs"><% for (const [k, v] of Object.entries({ active: 'Åbne', closed: 'Afsluttede', all: 'Alle' })) { %><a class="<%= status === k ? 'on' : '' %>" href="<%= qs({ status: k }) %>"><span><%= v %></span> (<%= counts[k] %>)</a><% } %></nav>
+<div class="card"><form class="filters" method="get"><input type="hidden" name="status" value="<%= status %>"><div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= q %>" placeholder="Titel eller sagsnummer"></div><div><button class="btn sec">Søg</button></div></form>
+<table><tr><th>Sag</th><th>Status</th><th>Oprettet</th><th>Seneste besked</th></tr>
+<% tickets.forEach(t => { const you = t.status === 'awaiting_approval' || t.status === 'waiting'; %><tr><td><span class="pill k-<%= K.kindOf(t) %>"><%= K.ref(t) %></span> <a href="/portal/tickets/<%= t.id %>"><strong translate="no"><%= t.subject %></strong></a></td>
+<td><span class="pill <%= K.statusPill(t.status) %>"><%= you ? (t.status === 'waiting' ? 'Afventer jeres svar' : 'Afventer jeres godkendelse') : K.statusLabel(t) %></span></td>
+<td class="small nowrap"><%= fmtDate(t.created_at) %><% if (t.creator) { %><div class="muted"><%= t.creator %></div><% } %></td><td class="small nowrap"><%= t.last_msg ? fmtDate(t.last_msg) : '–' %></td></tr><% }) %>
+<% if (!tickets.length) { %><tr><td colspan="4" class="muted">Ingen sager.</td></tr><% } %></table></div>
+<%- include('partials/footer') %>

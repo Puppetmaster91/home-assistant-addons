@@ -44,6 +44,7 @@ function rename(id, v) {
   db.transaction(() => {
     db.prepare('UPDATE close_codes SET label=? WHERE id=?').run(label, c.id);
     db.prepare('UPDATE tickets SET close_code=? WHERE kind=? AND close_code=?').run(label, c.kind, c.label);
+    db.prepare('UPDATE case_templates SET close_code=? WHERE kind=? AND close_code=?').run(label, c.kind, c.label); // svarbiblioteket (src/templates.js)
   })();
   return { ...c, label };
 }

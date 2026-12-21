@@ -293,4 +293,13 @@ router.post('/profile/info', requireLogin, (req, res) => {
   flash(req, 'ok', 'Gemt.'); res.redirect('/profile');
 });
 
+// Kundelogins vælger selv, hvilke sager de får mail om
+router.post('/profile/casemail', requireLogin, (req, res) => {
+  const M = require('../mail'), v = req.body.case_mail;
+  if (req.user.role !== 'customer' || !Object.hasOwn(M.CASE_MAIL, v || '')) return res.redirect('/profile');
+  db.prepare("UPDATE users SET case_mail=?, updated_at=datetime('now') WHERE id=?").run(v, req.user.id);
+  U.log(req.user.id, req.user, 'user.self_updated', `mails om sager: ${M.CASE_MAIL[v].toLowerCase()}`, req.ip);
+  flash(req, 'ok', 'Gemt.'); res.redirect('/profile');
+});
+
 module.exports = router;

@@ -213,6 +213,8 @@ function resolveProblem(problemId, userId = null) {
     db.prepare("UPDATE tickets SET status='resolved', resolved_at=COALESCE(resolved_at, datetime('now')), closed_at=datetime('now'), close_code=?, close_note=? WHERE id=?")
       .run(K.AUTO_CLOSE.problem, 'Årsagen til fejlen er fundet og fjernet.', t.id); // problemsagens egen tekst er intern
     db.prepare('INSERT INTO ticket_messages(ticket_id,user_id,body,internal) VALUES (?,?,?,1)').run(t.id, userId, `Lukket, fordi problemet ${K.ref(pr)} er løst.${pr.root_cause ? ' Årsag: ' + pr.root_cause : ''}`);
+    // Kundens egne sager får besked; alarmsager lukkes i stilhed
+    if (t.source !== 'alarm') require('./mail').notifyCustomer(t.id, 'Vi har markeret sagen som løst. Svar på denne mail, hvis problemet ikke er væk, så åbner vi den igen.\n\nLøsning:\nÅrsagen til fejlen er fundet og fjernet.', { intro: 'Status: Løst' }).catch((e) => console.error('Mail:', e.message));
     n++;
   }
   if (n) msg(pr.id, `${n === 1 ? 'Én knyttet incident' : n + ' knyttede incidents'} er lukket.`);
