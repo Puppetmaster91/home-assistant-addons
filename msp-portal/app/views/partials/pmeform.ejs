@@ -1,11 +1,15 @@
-<% const K = CASES, pre = (locals.preselect || []).map(Number), now = new Date(), later = new Date(Date.now() + 2 * 3600e3); %>
-<form class="card formcard" id="pme-new" <%= locals.open ? '' : 'hidden' %> method="post" action="/customers/<%= cid %>/maintenance"><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
-<h2>Planlagt vedligehold (PME)</h2>
-<div class="row"><div><label>Titel</label><input name="title" value="<%= pre.length ? 'Vedligehold af ' + devices.filter(d => pre.includes(d.id)).map(d => d.name).slice(0, 3).join(', ') + (pre.length > 3 ? ' m.fl.' : '') : 'Planlagt vedligehold' %>" required></div></div>
-<div class="row"><div><label>Start</label><input type="datetime-local" name="starts" required value="<%= K.toLocal(now.toISOString()) %>"></div>
-<div><label>Slut</label><input type="datetime-local" name="ends" required value="<%= K.toLocal(later.toISOString()) %>"></div>
+<%# Formular til planlagt vedligehold. Med locals.m rettes et eksisterende vindue (navn, tid og udstyr), ellers oprettes et nyt. %>
+<% const K = CASES, m = locals.m || null, now = new Date(), later = new Date(Date.now() + 2 * 3600e3);
+   const pre = m ? (m.device_ids ? m.device_ids.split(',').filter(Boolean).map(Number) : []) : (locals.preselect || []).map(Number);
+   const fid = m ? 'pme-ed-' + m.id : 'pme-new'; %>
+<form class="card formcard" id="<%= fid %>" <%= locals.open ? '' : 'hidden' %> method="post" action="<%= m ? '/maintenance/' + m.id : '/customers/' + cid + '/maintenance' %>"><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
+<h2><%= m ? 'Ret planlagt vedligehold' : 'Planlagt vedligehold (PME)' %></h2>
+<div class="row"><div><label>Titel</label><input name="title" maxlength="200" value="<%= m ? m.title : pre.length ? 'Vedligehold af ' + devices.filter(d => pre.includes(d.id)).map(d => d.name).slice(0, 3).join(', ') + (pre.length > 3 ? ' m.fl.' : '') : 'Planlagt vedligehold' %>" required></div></div>
+<div class="row"><div><label>Start</label><input type="datetime-local" name="starts" required value="<%= K.toLocal(m ? m.starts_at : now.toISOString()) %>"></div>
+<div><label>Slut</label><input type="datetime-local" name="ends" required value="<%= K.toLocal(m ? m.ends_at : later.toISOString()) %>"></div>
 <div class="shrink"><label>Hurtigt</label><span class="nowrap"><% [[1,'1 t'],[4,'4 t'],[24,'1 døgn']].forEach(([h,l]) => { %><button type="button" class="btn sm sec" onclick="const f=this.form;const s=new Date(f.starts.value);s.setHours(s.getHours()+<%= h %>);const p=n=>String(n).padStart(2,'0');f.ends.value=`${s.getFullYear()}-${p(s.getMonth()+1)}-${p(s.getDate())}T${p(s.getHours())}:${p(s.getMinutes())}`"><%= l %></button> <% }) %></span></div></div>
-<label>Udstyr <span class="small muted">(intet valgt = alt udstyr hos kunden)</span></label>
+<div class="tbar" style="margin:.6rem 0 0"><label style="margin:0">Udstyr <span class="small muted">(intet valgt = alt udstyr hos kunden)</span></label>
+<span class="nowrap"><% if (devices.length > 8) { %><input type="search" placeholder="Søg udstyr" aria-label="Søg udstyr" style="width:12rem" oninput="const q=this.value.toLowerCase();this.form.querySelectorAll('.devpick label').forEach(l=>l.hidden=!!q&&!l.textContent.toLowerCase().includes(q))"> <% } %><button type="button" class="btn sm sec" onclick="this.form.querySelectorAll('.devpick label:not([hidden]) input').forEach(x=>x.checked=true)">Vælg alle</button> <button type="button" class="btn sm sec" onclick="this.form.querySelectorAll('.devpick input').forEach(x=>x.checked=false)">Fravælg alle</button></span></div>
 <div class="devpick"><% devices.forEach(d => { %><label><input type="checkbox" name="devices" value="<%= d.id %>" <%= pre.includes(d.id) ? 'checked' : '' %> style="width:auto"> <%= d.name %> <span class="muted small"><%= d.product_line === 'protect' ? 'Protect' : d.model || '' %></span></label><% }) %></div>
-<p><button class="btn">Sæt i PME</button> <button type="button" class="btn sec" data-open="pme-new">Annullér</button></p>
+<p><button class="btn"><%= m ? 'Gem ændringer' : 'Sæt i PME' %></button> <button type="button" class="btn sec" data-open="<%= fid %>">Annullér</button></p>
 </form>

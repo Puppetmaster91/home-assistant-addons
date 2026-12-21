@@ -250,7 +250,37 @@ router.post('/customers/:id/maintenance', requireRole('director', 'support'), (r
   } catch (e) { flash(req, 'error', e.message); }
   res.redirect(b.back || `/customers/${cid}?tab=maint`);
 });
-router.post('/maintenance/:id/end', requireRole('director', 'support'), (req, res) => {
+// Ret et eksisterende vindue: navn, tidspunkt og hvilket udstyr der er med
+router.post('/maintenance/:id', requireRole('director', 'support'), (req, res) => {
+  const b = req.body, m = db.prepare('SELECT * FROM maintenance WHERE id=?').get(req.params.id);
+  if (!m) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Vedligeholdsvinduet findes ikke.' });
+  const back = `/customers/${m.customer_id}?tab=maint`;
+  const devs = db.prepare('SELECT id, name FROM devices WHERE customer_id=?').all(m.customer_id);
+  const name = new Map(devs.map((d) => [d.id, d.name]));
+  // Kun kundens egne enheder kan komme med
+  const ids = [].concat(b.devices || []).map(Number).filter((id) => name.has(id));
+  const before = m.device_ids ? m.device_ids.split(',').filter(Boolean).map(Number) : null;
+  try {
+    K.saveMaintenance({ id: m.id, customerId: m.customer_id, title: txt(b.title, 200) || m.title, startsLocal: b.starts, endsLocal: b.ends, deviceIds: ids });
+    const after = ids.length ? ids : null, list = (a) => a.map((id) => name.get(id) || '#' + id).join(', ');
+    const ch = [];
+    if ((txt(b.title, 200) || m.title) !== m.title) ch.push(`navn: ${m.title} → ${txt(b.title, 200)}`);
+    const s = K.toIso(b.starts), e = K.toIso(b.ends);
+    if (s !== m.starts_at || e !== m.ends_at) ch.push(`tid: ${lib.fmtDate(s)} til ${lib.fmtDate(e)}`);
+    if (!before && after) ch.push(`udstyr: kun ${list(after)} (før alt udstyr)`);
+    else if (before && !after) ch.push('udstyr: alt udstyr');
+    else if (before && after) {
+      const add = after.filter((x) => !before.includes(x)), rem = before.filter((x) => !after.includes(x));
+      if (add.length) ch.push(`tilføjet: ${list(add)}`);
+      if (rem.length) ch.push(`fjernet: ${list(rem)}`);
+    }
+    audit(req.user.id, 'maintenance.updated', m.customer_id, `${m.title}${ch.length ? ': ' + ch.join('; ') : ''}`, req.ip);
+    if (m.ticket_id && ch.length) sysMsg(m.ticket_id, req.user.id, `Vedligeholdsvinduet er rettet (${ch.join('; ')}).`, 1);
+    flash(req, 'ok', ch.length ? 'Vedligeholdsvinduet er gemt, og oppetiden er regnet om.' : 'Ingen ændringer.');
+  } catch (err) { flash(req, 'error', err.message); return res.redirect(`${back}&ed=${m.id}`); }
+  res.redirect(back);
+});
+router.post('/maintenance/:id/end',requireRole('director', 'support'), (req, res) => {
   const m = K.endMaintenance(req.params.id);
   if (m) { audit(req.user.id, 'maintenance.ended', m.customer_id, m.title, req.ip); flash(req, 'ok', 'Vedligeholdet er afsluttet. Enhederne overvåges normalt igen.'); }
   res.redirect(req.body.back || (m ? `/customers/${m.customer_id}?tab=maint` : '/alarms'));

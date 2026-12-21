@@ -1,6 +1,11 @@
-## 0.41.0
+## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
 - Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.
+
+## 0.41.0
+- Planlagt vedligehold (PME) kan nu rettes: knappen Ret under kundens fane Vedligehold åbner vinduet, hvor navn, start, slut og udstyr kan ændres. Enheder kan tilføjes og fjernes, også mens vinduet er i gang, og oppetiden regnes om. Ret findes også under Alarmer og PME og på sagen.
+- Udstyrsvalget i PME-formularen har Vælg alle, Fravælg alle og søgning, når kunden har mange enheder.
+- Ændringer logges i auditloggen (hvilke enheder der er tilføjet og fjernet), og hører vinduet til en sag, skrives en intern note på sagen.
 
 ## 0.40.0
 - Faste abonnementer pr. kunde (ny fane Abonnementer): fast antal, pr. enhed (evt. kun én type, fx access points), pr. overvåget enhed, pr. aktivt check eller pr. bruger i kundeportalen. Antallet hentes, når fakturakørslen laves, så fakturaen følger kundens faktiske antal. Minimum, start- og slutdato og månedlig, kvartalsvis eller årlig fakturering forud.
