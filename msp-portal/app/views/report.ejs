@@ -33,7 +33,6 @@
 <% const kc = cards.cards.filter(k => !k.expired || k.left > 0); if (kc.length) { %><h2 style="margin-top:1.5rem">Klippekort (saldo pr. <%= fmtDate(asOf) %>)</h2><table><tr><th>Kort</th><th class="right">Timer</th><th class="right">Brugt</th><th class="right">Tilbage</th><th class="right">Udløber</th></tr>
 <% kc.forEach(k => { %><tr><td><%= k.name %></td><td class="right"><%= N(k.hours) %></td><td class="right"><%= N(k.used) %></td><td class="right"><strong><%= k.expired ? 'udløbet' : N(k.left) %></strong></td><td class="right"><%= k.expires_on ? fmtDate(k.expires_on) : '–' %></td></tr><% }) %></table>
 <% if (cards.pending > 0) { %><p class="small muted"><%= N(cards.pending) %> timer er endnu ikke trukket. Forventet saldo efter næste faktura: <%= N(cards.est) %> timer.</p><% } %><% } %>
-<% if (products.length || renewals.length) { %><h2 style="margin-top:1.5rem">Kommende fornyelser og udløb</h2><table>
-<% products.forEach(p => { %><tr><td><%= p.name %><%= p.model ? ' (' + p.model + ')' : '' %></td><td>Garanti</td><td><%= p.w.daysLeft > 0 ? 'udløber om ' + p.w.daysLeft + ' dage' : 'udløbet ' + fmtDate(p.w.end) %></td></tr><% }) %>
-<% renewals.forEach(r => { %><tr><td><%= r.name %></td><td><%= RNK.KINDS[r.kind] %></td><td><%= r.s.daysLeft >= 0 ? fmtDate(r.expires_on) + ' (' + r.s.daysLeft + ' dage)' : 'udløbet ' + fmtDate(r.expires_on) %></td></tr><% }) %></table><% } %>
+<% if (upcoming.length) { %><h2 style="margin-top:1.5rem">Kommende fornyelser og udløb</h2><table>
+<% upcoming.forEach(u => { %><tr><td><%= u.name %></td><td><%= u.type %></td><td><%= u.daysLeft >= 0 ? fmtDate(u.date) + ' (' + u.daysLeft + ' dage)' : 'udløbet ' + fmtDate(u.date) %></td></tr><% }) %></table><% } %>
 </div></body></html>

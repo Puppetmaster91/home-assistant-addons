@@ -16,7 +16,12 @@ CREATE TABLE IF NOT EXISTS renewal_notices (key TEXT NOT NULL, stage TEXT NOT NU
 `);
 { const rc = db.prepare('PRAGMA table_info(renewals)').all().map((c) => c.name);
   if (!rc.includes('bill')) db.exec('ALTER TABLE renewals ADD COLUMN bill INTEGER NOT NULL DEFAULT 0'); // faktureres via portalen
-  if (!rc.includes('billed_to')) db.exec('ALTER TABLE renewals ADD COLUMN billed_to TEXT'); }
+  if (!rc.includes('billed_to')) db.exec('ALTER TABLE renewals ADD COLUMN billed_to TEXT');
+  if (!rc.includes('auto_check')) db.exec('ALTER TABLE renewals ADD COLUMN auto_check INTEGER NOT NULL DEFAULT 0'); // hent udløbsdatoen selv (domæne/certifikat)
+  if (!rc.includes('checked_at')) db.exec('ALTER TABLE renewals ADD COLUMN checked_at TEXT');
+  if (!rc.includes('check_error')) db.exec('ALTER TABLE renewals ADD COLUMN check_error TEXT'); }
+{ const dc = db.prepare('PRAGMA table_info(devices)').all().map((c) => c.name);
+  if (!dc.includes('warranty_end')) db.exec('ALTER TABLE devices ADD COLUMN warranty_end TEXT'); } // garanti på enheder (fx fra UniFi), uden et produkt
 
 const KINDS = { license: 'Licens', subscription: 'Abonnement', domain: 'Domæne', cert: 'Certifikat (SSL)', support: 'Support- og serviceaftale', contract: 'Kundeaftale', other: 'Andet' };
 const PERIODS = { 0: 'Engang', 1: 'Månedlig', 3: 'Kvartalsvis', 12: 'Årlig', 24: 'Hvert 2. år', 36: 'Hvert 3. år' };
@@ -37,7 +42,7 @@ function fields(b) {
   return { kind: KINDS[b.kind] ? b.kind : 'other', name: clean(b.name, 120), vendor: clean(b.vendor, 60), quantity: num(b.quantity) == null ? null : Math.max(0, Math.round(num(b.quantity))),
     expires_on: validDate(b.expires_on) ? b.expires_on : null, period_months: PERIODS[b.period_months] ? Number(b.period_months) : 12, auto_renew: b.auto_renew ? 1 : 0,
     notify_days: Math.min(365, Math.max(0, Math.round(num(b.notify_days) ?? 60))), notify_customer: b.notify_customer ? 1 : 0,
-    cost: num(b.cost), price: num(b.price), bill: b.bill ? 1 : 0, reference: clean(b.reference, 120), notes: clean(b.notes, 1000) };
+    cost: num(b.cost), price: num(b.price), bill: b.bill ? 1 : 0, auto_check: b.auto_check && ['domain', 'cert'].includes(b.kind) ? 1 : 0, reference: clean(b.reference, 120), notes: clean(b.notes, 1000) };
 }
 
 // Fornyer én periode frem (eller til en given dato) og nulstiller advarslerne
@@ -61,7 +66,81 @@ function upcoming(days = 90, { customerId } = {}) {
     if (w.daysLeft <= days && w.daysLeft >= -30) items.push({ key: 'w' + p.id, cid: p.customer_id, cname: p.cname, ccode: p.ccode, type: 'Garanti', name: p.name, date: w.end, daysLeft: w.daysLeft, state: w.daysLeft < 0 ? 'expired' : w.daysLeft <= 90 ? 'soon' : 'ok', notifyDays: 90 });
     if (w.service && w.service.daysLeft <= days && w.service.daysLeft >= -30) items.push({ key: 's' + p.id, cid: p.customer_id, cname: p.cname, ccode: p.ccode, type: 'Serviceaftale', name: `${p.name}${p.service_level ? ' · ' + p.service_level : ''}`, date: w.service.end, daysLeft: w.service.daysLeft, state: w.service.daysLeft < 0 ? 'expired' : w.service.daysLeft <= 60 ? 'soon' : 'ok', notifyDays: 60 });
   }
+  // Garanti sat direkte på en enhed (springes over, hvis der er et produkt med samme serienummer)
+  for (const d of db.prepare(`SELECT x.*, c.name cname, c.code ccode FROM devices x JOIN customers c ON c.id=x.customer_id WHERE x.warranty_end IS NOT NULL${cf}
+    AND NOT EXISTS (SELECT 1 FROM products p WHERE p.customer_id=x.customer_id AND x.serial IS NOT NULL AND upper(p.serial)=x.serial)`).all()) {
+    const dl = daysTo(d.warranty_end);
+    if (dl <= days && dl >= -30) items.push({ key: 'd' + d.id, cid: d.customer_id, cname: d.cname, ccode: d.ccode, type: 'Garanti (enhed)', name: `${d.name}${d.model ? ' · ' + d.model : ''}`, date: d.warranty_end, daysLeft: dl, state: dl < 0 ? 'expired' : dl <= 90 ? 'soon' : 'ok', notifyDays: 90 });
+  }
   return items.sort((a, b) => a.daysLeft - b.daysLeft || a.cname.localeCompare(b.cname, 'da'));
+}
+
+// ---------- Automatisk udløbsdato: certifikat fra serveren, domæne via RDAP ----------
+// Værten tages fra referencen (eller navnet), fx "www.firma.dk", "https://firma.dk:8443/" eller "firma.dk"
+function hostOf(r) {
+  for (const v of [r.reference, r.name]) {
+    const s = String(v || '').trim(); if (!s) continue;
+    try { const u = new URL(/^[a-z]+:\/\//i.test(s) ? s : 'https://' + s); if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) return { host: u.hostname.toLowerCase(), port: Number(u.port) || 443 }; } catch { /* næste */ }
+  }
+  return null;
+}
+function certExpiry(host, port = 443) {
+  return new Promise((resolve, reject) => {
+    const s = require('tls').connect({ host, port, servername: /^\d+\.\d+\.\d+\.\d+$/.test(host) ? undefined : host, rejectUnauthorized: false, timeout: 10000 }, () => {
+      const c = s.getPeerCertificate(); s.end();
+      if (!c || !c.valid_to) return reject(new Error('Serveren sendte intet certifikat.'));
+      resolve(new Date(c.valid_to).toISOString().slice(0, 10));
+    });
+    s.on('timeout', () => s.destroy(new Error('Timeout')));
+    s.on('error', (e) => reject(new Error(e.code === 'ENOTFOUND' ? `${host} findes ikke i DNS.` : e.message)));
+  });
+}
+async function domainExpiry(host) {
+  // Registrerbart domæne: de to sidste led (tre for fx co.uk)
+  const parts = host.split('.'), two = /^(co|com|org|net|ac|gov)\.[a-z]{2}$/.test(parts.slice(-2).join('.'));
+  const domain = parts.slice(two ? -3 : -2).join('.');
+  const base = (process.env.RDAP_URL || 'https://rdap.org').replace(/\/$/, '');
+  const r = await fetch(`${base}/domain/${encodeURIComponent(domain)}`, { headers: { Accept: 'application/rdap+json, application/json' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  if (r.status === 404) throw new Error(`Registret kender ikke ${domain}, eller endelsen har ingen RDAP.`);
+  if (!r.ok) throw new Error(`RDAP svarede ${r.status} for ${domain}.`);
+  const j = await r.json();
+  const ev = (j.events || []).find((e) => /expiration/i.test(e.eventAction));
+  if (!ev?.eventDate) throw new Error(`Registret oplyser ikke udløbsdatoen for ${domain}.`);
+  return new Date(ev.eventDate).toISOString().slice(0, 10);
+}
+// Henter datoen for én post og gemmer den. Ændres datoen, nulstilles advarslerne (fx når kunden selv har fornyet).
+async function check(r) {
+  const h = hostOf(r);
+  try {
+    if (!h) throw new Error('Skriv domænet eller værten i Reference, fx firma.dk eller www.firma.dk.');
+    const d = r.kind === 'cert' ? await certExpiry(h.host, h.port) : await domainExpiry(h.host);
+    db.prepare("UPDATE renewals SET checked_at=datetime('now'), check_error=NULL, expires_on=? WHERE id=?").run(d, r.id);
+    if (d !== r.expires_on) db.prepare('DELETE FROM renewal_notices WHERE key=?').run('r' + r.id);
+    return { ok: true, date: d, changed: d !== r.expires_on };
+  } catch (e) {
+    db.prepare("UPDATE renewals SET checked_at=datetime('now'), check_error=? WHERE id=?").run(String(e.message).slice(0, 200), r.id);
+    return { ok: false, error: e.message };
+  }
+}
+async function checkAll() {
+  let ok = 0, failed = 0;
+  for (const r of db.prepare("SELECT * FROM renewals WHERE auto_check=1 AND kind IN ('domain','cert')").all()) (await check(r)).ok ? ok++ : failed++;
+  return { ok, failed };
+}
+
+// Sag om fornyelse: oprettes én gang pr. periode, når noget (som ikke fornyes automatisk) når advarselsgrænsen
+function renewalTickets(due) {
+  if (getSettings().renew_ticket !== '1') return 0;
+  const seen = db.prepare("SELECT 1 FROM renewal_notices WHERE key=? AND stage='ticket'"), ins = db.prepare("INSERT OR IGNORE INTO renewal_notices(key,stage) VALUES (?,'ticket')");
+  const { createTicket } = require('./routes/tickets');
+  let n = 0;
+  for (const it of due.filter((x) => !x.auto && x.daysLeft >= 0 && !(x.renewal?.auto_check && x.renewal.check_error) && !seen.get(x.key))) { // ikke på en dato, der ikke kunne hentes
+    const r = it.renewal;
+    createTicket({ customerId: it.cid, subject: `Fornyelse: ${it.type} – ${it.name}, udløber ${fmt(it.date)}`, priority: it.daysLeft <= 7 ? 'high' : 'low', userId: null, source: 'renewal', fields: { sla_excluded: 1 },
+      body: `Oprettet automatisk, fordi ${it.type.toLowerCase()} "${it.name}" udløber ${fmt(it.date)} (om ${it.daysLeft} dage).${r ? `${r.vendor ? '\nLeverandør: ' + r.vendor : ''}${r.reference ? '\nReference: ' + r.reference : ''}${r.price ? `\nSalgspris pr. periode: ${r.price} kr.${r.bill ? ' Kommer med på næste fakturakladde.' : ''}` : ''}\n\nForny hos leverandøren, og tryk så Forny under kunden → Garanti og licenser, så datoen rykkes frem.` : '\n\nTilbyd kunden en forlængelse eller ny garanti/serviceaftale.'}` });
+    ins.run(it.key); n++;
+  }
+  return n;
 }
 
 // ---------- Dagligt job ----------
@@ -85,7 +164,11 @@ async function run({ force = false } = {}) {
     let next = r.expires_on; while (next < t) next = addMonths(next, r.period_months);
     renew(r, next); auto.push(`${r.cname}: ${r.name} er fornyet automatisk til ${fmt(next)}`);
   }
+  let checked = null;
+  try { checked = await checkAll(); } catch (e) { console.error('Udløbsdato-tjek:', e.message); }
   const due = upcoming(365).map((it) => ({ ...it, stage: stageOf(it) })).filter((it) => it.stage && !(it.auto && it.stage !== 'expired' && it.stage !== 'first'));
+  let tickets = 0;
+  try { tickets = renewalTickets(due); } catch (e) { console.error('Fornyelsessager:', e.message); }
   const seen = db.prepare('SELECT 1 FROM renewal_notices WHERE key=? AND stage=?');
   const fresh = due.filter((it) => force || !seen.get(it.key, it.stage));
   const mail = require('./mail');
@@ -107,8 +190,8 @@ async function run({ force = false } = {}) {
   }
   const ins = db.prepare('INSERT OR IGNORE INTO renewal_notices(key,stage) VALUES (?,?)');
   if (sent) for (const it of fresh) ins.run(it.key, it.stage); // uden mail sendes de, når mail bliver slået til
-  setSetting('renew_last', JSON.stringify({ at: new Date().toISOString(), items: fresh.length, auto: auto.length, mailed: !!sent, customers: cust }));
-  return { items: fresh.length, auto: auto.length, mailed: !!sent, customers: cust };
+  setSetting('renew_last', JSON.stringify({ at: new Date().toISOString(), items: fresh.length, auto: auto.length, mailed: !!sent, customers: cust, tickets, checked }));
+  return { items: fresh.length, auto: auto.length, mailed: !!sent, customers: cust, tickets, checked };
 }
 
 function tick() {
@@ -118,4 +201,4 @@ function tick() {
   run().catch((e) => console.error('Udløbs-fejl:', e.message));
 }
 
-module.exports = { KINDS, PERIODS, state, forCustomer, fields, renew, upcoming, run, tick, addMonths };
+module.exports = { KINDS, PERIODS, state, forCustomer, fields, renew, upcoming, run, tick, addMonths, check, checkAll, hostOf };

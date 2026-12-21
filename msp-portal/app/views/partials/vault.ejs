@@ -1,0 +1,132 @@
+<%# Fanen Adgangskoder på kunden: krypteret boks. Koder sendes aldrig i HTML; de hentes med fetch efter ny bekræftelse og logges. %>
+<% const VV = vault.V, totp = !!user.totp_enabled; %>
+<% if (!vault.setup) { %>
+<div class="card formcard" style="max-width:640px"><h2>Opret boksen til adgangskoder</h2>
+<p class="small">Koderne krypteres med AES-256 og en nøgle, der er låst med en hovedadgangskode. Hovedadgangskoden gemmes ikke i portalen, så en kopi af databasen eller en backup alene ikke afslører noget. Efter en genstart er boksen låst, indtil den låses op igen.</p>
+<p class="small"><strong>Gem hovedadgangskoden et sikkert sted.</strong> Glemmer I den, kan koderne ikke læses af nogen.</p>
+<form method="post" action="/vault/setup"><%- include('csrf') %>
+<div class="row"><div><label>Hovedadgangskode (mindst <%= VV.PASS_MIN %> tegn)</label><input type="password" name="pass" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div>
+<div><label>Gentag</label><input type="password" name="pass2" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div></div>
+<p><button class="btn">Opret boksen</button></p></form></div>
+<% } else if (!vault.open) { %>
+<div class="card formcard" style="max-width:640px"><h2>🔒 Boksen er låst</h2>
+<p class="small">Portalen er genstartet eller boksen er låst manuelt. Skriv hovedadgangskoden for at låse op. Den gælder for alle med adgang, indtil portalen genstartes eller boksen låses igen.</p>
+<form method="post" action="/vault/unlock"><%- include('csrf') %>
+<div class="row"><div><label>Hovedadgangskode</label><input type="password" name="pass" autocomplete="off" required></div><button class="btn shrink">Lås op</button></div></form>
+<% if (vault.entries.length) { %><p class="small muted"><%= vault.entries.length %> poster venter bag låsen.</p><% } %></div>
+<% } else { %>
+<div class="tbar"><h2>Adgangskoder</h2><div class="acts">
+<span class="pill <%= vault.confirmed ? 'ok' : '' %>" id="vault-state"><%= vault.confirmed ? 'Bekræftet til ' + new Date(vault.until).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: process.env.TZ || 'Europe/Copenhagen' }) : 'Ikke bekræftet' %></span>
+<button class="btn" data-open="vault-new">+ Ny adgangskode</button>
+<form class="inline" method="post" action="/vault/lock" onsubmit="return confirm('Lås boksen for alle? Den skal låses op med hovedadgangskoden igen.')"><%- include('csrf') %><button class="btn sec" title="Låser boksen for alle brugere">Lås boksen</button></form></div></div>
+
+<form class="card formcard" id="vault-confirm" <%= vault.confirmed ? 'hidden' : '' %> method="post" action="/vault/confirm" style="max-width:640px"><%- include('csrf') %>
+<h2>Bekræft, at det er dig</h2><p class="small">For at se, kopiere eller rette koder skal du bekræfte med din adgangskode<%= totp ? ' og en kode fra din to-faktor-app' : '' %>. Det gælder i <%= VV.CONFIRM_MIN %> minutter.</p>
+<div class="row"><div><label>Din adgangskode</label><input type="password" name="password" autocomplete="current-password" required></div>
+<% if (totp) { %><div style="max-width:160px"><label>To-faktor-kode</label><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></div><% } %>
+<button class="btn shrink">Bekræft</button></div><p class="small bad" id="vault-confirm-err" hidden></p></form>
+
+<form class="card formcard" id="vault-new" hidden method="post" action="/customers/<%= c.id %>/vault" autocomplete="off"><%- include('csrf') %><h2>Ny adgangskode</h2>
+<%- include('vaultfields', { e: null, VV }) %>
+<p><button class="btn">Gem krypteret</button> <button type="button" class="btn sec" data-open="vault-new">Annullér</button></p></form>
+
+<div class="card"><table><tr><th>Post</th><th>Brugernavn</th><th>Adgangskode</th><th>Adresse</th><th>Ændret</th><th></th></tr>
+<% vault.entries.forEach(e => { %><tr data-vid="<%= e.id %>"><td><strong><%= e.title %></strong><div class="small muted"><%= e.category %><%= e.has_notes ? ' · har noter' : '' %></div></td>
+<td class="small"><%= e.username || '–' %></td>
+<td class="nowrap"><% if (e.has_secret) { %><code class="vsec">●●●●●●●●</code> <button type="button" class="btn sm sec" data-v="view">Vis</button> <button type="button" class="btn sm sec" data-v="copy">Kopiér</button><% } else { %><span class="muted small">ingen kode</span><% } %>
+<% if (e.has_notes) { %> <button type="button" class="btn sm sec" data-v="notes">Noter</button><% } %><div class="small muted vmsg"></div><pre class="small vnotes" hidden style="white-space:pre-wrap;margin:.3rem 0 0"></pre></td>
+<td class="small"><% if (/^https?:\/\//i.test(e.url || '')) { %><a href="<%= e.url %>" target="_blank" rel="noopener noreferrer"><%= e.url %></a><% } else { %><%= e.url || '' %><% } %></td>
+<td class="small nowrap"><%= fmtDate(e.updated_at) %><div class="muted"><%= e.uname || '' %></div><% if (e.has_secret && (Date.now() - new Date(e.secret_changed_at.replace(' ', 'T') + 'Z')) > 365 * 864e5) { %><span class="pill warn" title="Koden er ikke skiftet i over et år">over 1 år</span><% } %></td>
+<td class="right nowrap"><button type="button" class="btn sm sec" data-open="vault-edit-<%= e.id %>">Ret</button>
+<form class="inline" method="post" action="/vault/<%= e.id %>/delete" onsubmit="return confirm('Slet posten permanent?')"><%- include('csrf') %><button class="btn sm bad">Slet</button></form></td></tr>
+<tr><td colspan="6" style="padding:0;border:0"><form class="formcard vedit" id="vault-edit-<%= e.id %>" hidden method="post" action="/vault/<%= e.id %>" autocomplete="off" data-vid="<%= e.id %>" data-notes="<%= e.has_notes ? 1 : 0 %>" style="padding:.75rem 1rem"><%- include('csrf') %>
+<%- include('vaultfields', { e, VV }) %>
+<p><button class="btn">Gem</button> <button type="button" class="btn sec" data-open="vault-edit-<%= e.id %>">Annullér</button></p></form></td></tr>
+<% }) %>
+<% if (!vault.entries.length) { %><tr><td colspan="6" class="muted small">Ingen adgangskoder for kunden endnu.</td></tr><% } %></table></div>
+<p class="small muted">Koder vises i <%= VV.SHOW_SEC %> sekunder, og udklipsholderen ryddes efter <%= VV.CLEAR_SEC %> sekunder. Skriver nogen en af kundens koder i en sag eller et mailsvar, erstattes den med ●●●●●●.</p>
+<% } %>
+
+<% if (vault.setup) { %>
+<div class="card"><h2>Log</h2><table><tr><th>Tid</th><th>Bruger</th><th>Handling</th><th>Post</th><th>IP</th></tr>
+<% const ACT = { 'vault.viewed': 'Så koden', 'vault.copied': 'Kopierede koden', 'vault.notes_viewed': 'Så noterne', 'vault.created': 'Oprettede', 'vault.updated': 'Rettede', 'vault.deleted': 'Slettede' }; %>
+<% vault.log.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || '–' %></td><td class="small"><%= ACT[a.action] || a.action %></td><td class="small"><%= a.details || '' %></td><td class="small muted"><%= a.ip || '' %></td></tr><% }) %>
+<% if (!vault.log.length) { %><tr><td colspan="5" class="muted small">Ingen hændelser endnu.</td></tr><% } %></table></div>
+<% if (vault.open) { %>
+<details class="card"><summary><strong>Skift hovedadgangskode</strong></summary>
+<form method="post" action="/vault/passphrase" style="margin-top:.75rem"><%- include('csrf') %>
+<div class="row"><div><label>Nuværende</label><input type="password" name="old_pass" autocomplete="off" required></div><div><label>Ny (mindst <%= VV.PASS_MIN %> tegn)</label><input type="password" name="new_pass" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div><div><label>Gentag ny</label><input type="password" name="new_pass2" minlength="<%= VV.PASS_MIN %>" autocomplete="new-password" required></div></div>
+<p class="small muted">Koderne krypteres ikke om; kun nøglen låses med den nye hovedadgangskode.</p><p><button class="btn">Skift</button></p></form></details>
+<% } %>
+<% } %>
+
+<div hidden id="vl"><span data-l="hidden">●●●●●●●●</span><span data-l="copied">Kopieret. Udklipsholderen ryddes om {0} sek.</span><span data-l="cleared">Udklipsholderen er ryddet.</span><span data-l="nocopy">Kunne ikke kopiere. Brug Vis i stedet.</span><span data-l="hides">Skjules om {0} sek.</span><span data-l="confirm">Bekræft med din adgangskode først.</span><span data-l="err">Der skete en fejl.</span><span data-l="show">Vis</span><span data-l="hide">Skjul</span></div>
+<script>
+(() => {
+  const L = Object.fromEntries([...document.querySelectorAll('#vl [data-l]')].map(e => [e.dataset.l, e.textContent]));
+  const fmt = (s, v) => s.replace('{0}', v);
+  const tok = () => document.querySelector('input[name=_csrf]')?.value || '';
+  const conf = document.getElementById('vault-confirm');
+  const askConfirm = (msg) => { if (!conf) return; conf.hidden = false; const e = document.getElementById('vault-confirm-err'); if (msg) { e.textContent = msg; e.hidden = false; } conf.scrollIntoView({ behavior: 'smooth', block: 'center' }); conf.querySelector('input[type=password]')?.focus({ preventScroll: true }); };
+  async function reveal(id, action, field) {
+    const r = await fetch('/vault/' + id + '/reveal', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': tok() }, body: JSON.stringify({ action, field }), cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.confirm) { askConfirm(L.confirm); return null; }
+    if (!r.ok) { alertBox(id, j.error || L.err); return null; }
+    return j;
+  }
+  const row = (id) => document.querySelector('tr[data-vid="' + id + '"]');
+  const alertBox = (id, t) => { const m = row(id)?.querySelector('.vmsg'); if (m) m.textContent = t; };
+  const timers = {};
+  // Bekræft uden at forlade siden
+  conf?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = new URLSearchParams(new FormData(conf));
+    const r = await fetch('/vault/confirm', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-csrf-token': tok() }, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { askConfirm(j.error || L.err); conf.querySelectorAll('input[type=password],input[name=code]').forEach(i => i.value = ''); return; }
+    location.reload();
+  });
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-v]'); if (!b) return;
+    const what = b.dataset.v;
+    if (what === 'gen') {
+      // Tilfældig kode på 20 tegn, lavet i browseren
+      const cs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#%+-=?@_', a = crypto.getRandomValues(new Uint32Array(20));
+      const inp = b.closest('form').querySelector('input[name=secret]'); inp.value = [...a].map(n => cs[n % cs.length]).join(''); inp.type = 'text'; return;
+    }
+    if (what === 'peek') { const inp = b.closest('form').querySelector('input[name=secret]'); inp.type = inp.type === 'password' ? 'text' : 'password'; return; }
+    const tr = b.closest('tr[data-vid]'), id = tr.dataset.vid;
+    if (what === 'view') {
+      const code = tr.querySelector('.vsec');
+      if (code.dataset.on) { clearTimeout(timers[id]); code.textContent = L.hidden; delete code.dataset.on; b.textContent = L.show; alertBox(id, ''); return; }
+      const j = await reveal(id, 'view', 'secret'); if (!j) return;
+      code.textContent = j.value; code.dataset.on = 1; b.textContent = L.hide; alertBox(id, fmt(L.hides, j.show));
+      clearTimeout(timers[id]);
+      timers[id] = setTimeout(() => { code.textContent = L.hidden; delete code.dataset.on; b.textContent = L.show; alertBox(id, ''); }, j.show * 1000);
+    } else if (what === 'copy') {
+      const j = await reveal(id, 'copy', 'secret'); if (!j) return;
+      try { await navigator.clipboard.writeText(j.value); } catch { alertBox(id, L.nocopy); return; }
+      alertBox(id, fmt(L.copied, j.clear));
+      setTimeout(async () => { try { await navigator.clipboard.writeText(''); alertBox(id, L.cleared); } catch {} }, j.clear * 1000);
+    } else if (what === 'notes') {
+      const pre = tr.querySelector('.vnotes');
+      if (!pre.hidden) { pre.hidden = true; pre.textContent = ''; return; }
+      const j = await reveal(id, 'view', 'notes'); if (!j) return;
+      pre.textContent = j.value; pre.hidden = false;
+      setTimeout(() => { pre.hidden = true; pre.textContent = ''; }, j.show * 3000);
+    }
+  });
+  // Ret: noterne hentes (og logges) først, når formularen åbnes
+  document.querySelectorAll('form.vedit').forEach((f) => {
+    const ta = f.querySelector('textarea[name=notes]'), touched = f.querySelector('input[name=notes_touched]');
+    ta.addEventListener('input', () => { touched.value = '1'; });
+    new MutationObserver(async () => {
+      if (f.hidden) { ta.value = ''; touched.value = ''; return; }
+      if (f.dataset.notes === '1' && !ta.value) { const j = await reveal(f.dataset.vid, 'edit', 'notes'); if (j) ta.value = j.value; }
+    }).observe(f, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  // Skjul alt, når fanen forlades
+  document.addEventListener('visibilitychange', () => { if (document.hidden) document.querySelectorAll('.vsec[data-on]').forEach(c => { c.textContent = L.hidden; delete c.dataset.on; }); });
+})();
+</script>

@@ -7,6 +7,8 @@ const Database = require('better-sqlite3');
 const { db, getSettings, DATA_DIR } = require('./db');
 const lib = require('./lib');
 require('./status');
+require('./recurring');
+require('./notify');
 require('./monitors');
 require('./kb');
 require('./omada');
@@ -20,6 +22,7 @@ hr.seedDemo();
 const OT = require('./overtime');
 const rbac = require('./rbac');
 require('./custcode');
+require('./vault'); // boksen med kunders adgangskoder (tabel + evt. oplåsning fra nøglefil)
 const DEV = require('./devices');
 const { is, may } = require('./auth');
 OT.seedDemo();
@@ -139,6 +142,7 @@ app.use(require('./routes/calendar'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
+app.use(require('./routes/recurring'));
 app.use(require('./routes/kb'));
 app.use(require('./routes/status'));
 app.use(require('./routes/monitors').router);
@@ -146,6 +150,7 @@ app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
 app.use(require('./routes/billing'));
+app.use(require('./routes/vault'));
 app.use(require('./routes/portal'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Ikke fundet', message: 'Siden findes ikke.' }));
@@ -162,6 +167,7 @@ async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   require('./backup').tick();
   require('./renewals').tick();
+  require('./recurring').tick();
   require('./billing').tick();
   require('./xpay').tick();
   require('./report').tick();
@@ -184,6 +190,8 @@ async function tick() {
 setInterval(tick, 60e3);
 // Overvågningens checks kører med deres eget interval (ned til 30 sekunder)
 setInterval(() => { try { require('./monitors').tick(); } catch (e) { console.error('Overvågnings-fejl:', e.message); } }, 10e3);
+// Kritiske incidents giver besked på SMS/push (tjekkes hvert 15. sekund)
+setInterval(() => require('./notify').tick(), 15e3);
 setTimeout(tick, 5000);
 
 const PORT = process.env.PORT || 3000;

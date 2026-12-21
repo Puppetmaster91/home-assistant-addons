@@ -1,9 +1,28 @@
-## 0.43.0
+## 0.46.0
 - Ny side SLA: åbne incidents tæt på eller over fristen, svar- og løsningstider (gennemsnit og median) pr. sagstype, prioritet og kunde, andel inden for SLA og overskredne sager for den valgte måned. Antallet af sager, der kræver handling, står i menuen.
 - Advarsel før en SLA-frist brydes: når en del af tiden er gået (standard 75 %), og igen når fristen er overskredet, får den tildelte (ellers support) en mail, og der sendes til webhooken. Hver frist meldes én gang.
 - Egen SLA-aftale pr. kunde (svar og løst i timer) under Rediger kunde. Faktorerne for prioritet og advarselsgrænsen kan ændres under Indstillinger. Sagen viser frister, tid tilbage og hvornår der blev svaret og løst.
 - Månedsrapporten er udvidet med lukkede sager og løsningstid, svar- og løsningstider mod aftalen, brugt tid pr. sag, klippekortenes saldo og kommende fornyelser.
 - Månedsrapporten kan sendes sammen med fakturaen: vælg det under Rediger kunde. Rapporten sendes, når fakturaen er sendt, og er fakturaen bogført i Dinero, vedhæftes den samme mail.
+
+## 0.45.0
+- Udløb: domæner og SSL-certifikater kan hente udløbsdatoen selv (sæt flueben ved "Hent udløbsdatoen automatisk", og skriv domænet eller værten i Reference). Domæner slås op via RDAP, certifikater læses direkte fra serveren, hver morgen og med knappen Hent dato.
+- Udløb: enheder kan få en garantidato (Garanti til under Ret enhed), som kommer med i udløbslisten og udløbsmailen. Har et produkt samme serienummer, bruges produktets garanti.
+- Udløb: under Indstillinger → Udløbsadvarsler kan portalen oprette en sag på kunden, når noget når advarselsgrænsen. Sagen tæller ikke i SLA, og er salgsprisen sat til fakturering, kommer fornyelsen med på næste fakturakladde som hidtil.
+- Gentagende opgaver (under Sager): faste kontroller, fx kvartalsvis firmwareopdatering eller månedligt backup-tjek, opretter automatisk en sag et antal dage før forfaldsdatoen. En opgave gælder én kunde eller alle aktive kunder (evt. kun én pakke), kan være incident, change eller projekt, og tjeklisten bliver til opgaver på projektet.
+- Notifikationer: besked på SMS (GatewayAPI eller egen SMS-adresse) eller push (ntfy eller Pushover) ved kritiske incidents, som standard kun uden for kontortid og på helligdage. SMS går til den, der har vagt, og til faste numre, med én påmindelse, hvis ingen har taget sagen. Sættes op under Indstillinger → Integrationer.
+## 0.44.0
+- Tilbud med godkendelse i kundeportalen: tryk Send til kunden på tilbuddet, så kan kunden se det under Mit netværk og godkende (med flueben for, at de må indgå aftalen) eller afvise med en kommentar. Kunden får en mail med link, og sælgeren får besked, når kunden har svaret. Navn, tidspunkt og IP-adresse gemmes. Et udløbet tilbud kan ikke godkendes.
+- Linjer har nu en type: engangsbeløb, timer (antal timer til tilbuddets timepris, som kan sættes på tilbuddet), abonnement (månedlig, kvartalsvis eller årlig) og klippekort (antal timer til en timepris).
+- Et godkendt tilbud lægges automatisk i faktureringen: abonnementer og klippekort oprettes på kunden, og engangsbeløb og timer kommer med på næste faktura (timer står som timer). Vælg "Når vi lægger dem på" på tilbuddet, hvis engangsbeløbet først skal faktureres ved levering. Driften følger fortsat kundens pakke, og en linje faktureres kun én gang.
+- Svar, der kommer pr. telefon eller mail, registreres under Registrér svar med navn og måde og giver samme fakturering. Et besvaret tilbud er låst.
+
+## 0.43.0
+- Adgangskoder pr. kunde (ny fane Adgangskoder på kunden): titel, kategori, brugernavn, adresse, kode og noter. Kode og noter krypteres med AES-256-GCM. Nøglen er låst med en hovedadgangskode, som portalen ikke gemmer, så databasen eller en backup alene ikke afslører noget. Efter genstart er boksen låst, til den låses op i portalen (eller fra en nøglefil uden for /data).
+- Kun brugere med den nye rettighed Adgangskoder (som standard kun Administrator) ser fanen. Kunder, support og salg har ikke adgang.
+- Koder er skjult. Vis og Kopiér kræver, at man har bekræftet med sin adgangskode (og to-faktor-kode) inden for 5 minutter. En vist kode skjules efter 20 sekunder, og udklipsholderen ryddes efter 30 sekunder. Højst 5 forkerte forsøg pr. kvarter.
+- Alt logges: hvem der har set, kopieret, oprettet, rettet og slettet en kode, og hvornår. Loggen står under fanen og i adgangsloggen, uden selve koden.
+- Skriver nogen en af kundens koder i en sag, et svar eller en indgående mail, erstattes den med ●●●●●●, så koder ikke havner i sager, mails eller eksport.
 
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.

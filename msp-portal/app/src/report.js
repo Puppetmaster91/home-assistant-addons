@@ -26,8 +26,8 @@ function data(c, month) {
   const fs_ = from.replace('T', ' ').slice(0, 19), ts_ = to.replace('T', ' ').slice(0, 19);
   const alerts = db.prepare('SELECT * FROM alerts WHERE customer_id=? AND created_at>=? AND created_at<? ORDER BY created_at').all(c.id, fs_, ts_);
   const tickets = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' AND created_at>=? AND created_at<? ORDER BY created_at").all(c.id, fs_, ts_).map((t) => ({ ...t, sla: lib.slaState(t) }));
-  const products = db.prepare('SELECT * FROM products WHERE customer_id=?').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state !== 'ok');
-  const renewals = require('./renewals').forCustomer(c.id).filter((r) => r.s.daysLeft <= 90);
+  // Licenser, aftaler, garantier og serviceaftaler, der udløber inden for 90 dage (eller er udløbet inden for 30)
+  const upcoming = require('./renewals').upcoming(90, { customerId: c.id });
   const maint = db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND starts_at<? AND ends_at>=? ORDER BY starts_at').all(c.id, ts_, fs_);
   // Lukket i måneden (også sager oprettet tidligere)
   const closed = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' AND COALESCE(resolved_at, closed_at)>=? AND COALESCE(resolved_at, closed_at)<? ORDER BY COALESCE(resolved_at, closed_at)").all(c.id, fs_, ts_)
@@ -49,7 +49,7 @@ function data(c, month) {
     rows: [...groups.values()].map((g) => ({ ...g, notes: [...g.notes].slice(0, 3).join(', ') })).sort((a, b) => b.minutes - a.minutes) };
   const cards = require('./hourcards').forCustomer(c.id);
   cards.active = cards.cards.filter((k) => !k.expired && k.left > 0);
-  return { c, month, label: monthLabel(month), up, perDevice, alerts, tickets, closed, products, renewals, maint, slaN, slaOk, sla, slaT: SLA.targets(c), time, cards, asOf: today() };
+  return { c, month, label: monthLabel(month), up, perDevice, alerts, tickets, closed, upcoming, maint, slaN, slaOk, sla, slaT: SLA.targets(c), time, cards, asOf: today() };
 }
 
 function pdf(d) {
@@ -126,11 +126,10 @@ function pdf(d) {
       d.cards.cards.filter((k) => !k.expired || k.left > 0).slice(0, 10).map((k) => [k.name, num(k.hours), num(k.used), k.expired ? 'udløbet' : num(k.left), k.expires_on ? fmt(k.expires_on) : '–']), '');
     if (d.cards.pending > 0) doc.moveDown(0.4).font('Helvetica').fontSize(9).fillColor(MUTED).text(`${num(d.cards.pending)} timer er endnu ikke trukket. Forventet saldo efter næste faktura: ${num(d.cards.est)} timer.`, 50, doc.y, { width: W });
   }
-  if (d.products.length || d.renewals.length) {
+  if (d.upcoming.length) {
     h2('Kommende fornyelser og udløb');
     table([{ t: 'Hvad', w: W * 0.55 }, { t: 'Type', w: W * 0.2 }, { t: 'Udløber', w: W * 0.25 }],
-      [...d.products.map((p) => [`${p.name}${p.model ? ' (' + p.model + ')' : ''}`, 'Garanti', p.w.daysLeft > 0 ? `${fmt(p.w.end)} (${p.w.daysLeft} dage)` : `udløbet ${fmt(p.w.end)}`]),
-        ...d.renewals.map((r) => [r.name, require('./renewals').KINDS[r.kind], r.s.daysLeft >= 0 ? `${fmt(r.expires_on)} (${r.s.daysLeft} dage)` : `udløbet ${fmt(r.expires_on)}`])], '');
+      d.upcoming.map((u) => [u.name, u.type, u.daysLeft >= 0 ? `${fmt(u.date)} (${u.daysLeft} dage)` : `udløbet ${fmt(u.date)}`]), '');
   }
   // Sidefod på alle sider
   const range = doc.bufferedPageRange();

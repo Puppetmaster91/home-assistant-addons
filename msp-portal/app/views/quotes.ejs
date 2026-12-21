@@ -2,7 +2,7 @@
 <h1>Tilbud</h1>
 <div class="card"><table><tr><th>Tilbud</th><th>Kunde</th><th>Status</th><th class="right">Engang</th><th class="right">Pr. måned</th><th>Sælger</th></tr>
 <% quotes.forEach(q => { %><tr><td><a href="/quotes/<%= q.id %>">#<%= q.id %> <%= q.title %></a></td><td><%= q.cname || q.prospect_name %><%= q.customer_id ? '' : ' (ny)' %></td>
-<td><span class="pill <%= {accepted:'ok',rejected:'bad',sent:'warn'}[q.status] || '' %>"><%= {draft:'kladde',sent:'sendt',accepted:'accepteret',rejected:'afvist'}[q.status] %></span></td>
+<td><span class="pill <%= (Q.STATUS[q.status] || [''])[0] %>"><%= (Q.STATUS[q.status] || [, q.status])[1] %></span><%= q.status === 'sent' && Q.expired(q) ? ' (udløbet)' : '' %></td>
 <td class="right"><%= kr(q.totals.once) %></td><td class="right"><%= kr(q.totals.monthly) %></td><td class="small"><%= q.uname %></td></tr><% }) %>
 <% if (!quotes.length) { %><tr><td class="muted">Ingen tilbud.</td></tr><% } %></table></div>
 <form class="card" method="post" action="/quotes" style="max-width:760px"><%- include('partials/csrf') %><h2>Nyt tilbud</h2>

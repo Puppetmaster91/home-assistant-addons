@@ -16,7 +16,7 @@
     <%- nav('/customers', 'Kunder') %>
     <%- nav('/renewals', 'Udløb') %>
     <% if (can('director','support')) { %><%- nav('/sites', 'UniFi-sites') %><% } %>
-    <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><%- nav('/sla', 'SLA', locals.slaBad || '') %><% } %>
+    <% if (can('director','support')) { %><%- nav('/tickets', 'Sager') %><%- nav('/sla', 'SLA', locals.slaBad || '') %><%- nav('/recurring', 'Gentagende opgaver') %><% } %>
     <%- nav('/kb', 'Vidensbase') %>
     <% } %>
     <% if (can('director','sales')) { %>

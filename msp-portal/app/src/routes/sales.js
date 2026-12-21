@@ -4,21 +4,18 @@ const lib = require('../lib');
 const { requireRole, flash } = require('../auth');
 
 const SALES = ['director', 'sales'];
-// Et accepteret tilbud kan blive til et projekt (med opgaver og budget) og/eller en ordre på udstyr
-{ const qc = db.prepare('PRAGMA table_info(quotes)').all().map((c) => c.name);
-  if (!qc.includes('project_id')) db.exec('ALTER TABLE quotes ADD COLUMN project_id INTEGER');
-  if (!qc.includes('order_id')) db.exec('ALTER TABLE quotes ADD COLUMN order_id INTEGER'); }
+// Tilbud: linjetyper, kundens godkendelse og fakturering ligger i src/quotes.js.
+// Et accepteret tilbud kan desuden blive til et projekt (med opgaver og budget) og/eller en ordre på udstyr.
+const Q = require('../quotes');
 require('../shop');
 const HOURS = /\b(timer?|time|arbejde|installation|opsætning|konfiguration|montering)\b/i;
-const quoteTotals = (lines) => ({
-  once: lines.filter((l) => !l.recurring).reduce((a, l) => a + l.qty * l.unit_price, 0),
-  monthly: lines.filter((l) => l.recurring).reduce((a, l) => a + l.qty * l.unit_price, 0),
-});
+const quoteTotals = Q.totals;
+const getQ = (id) => db.prepare('SELECT * FROM quotes WHERE id=?').get(id);
 
 router.get('/quotes', requireRole(...SALES), (req, res) => {
   const quotes = db.prepare('SELECT q.*, c.name cname, u.name uname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN users u ON u.id=q.created_by ORDER BY q.created_at DESC').all()
-    .map((q) => ({ ...q, totals: quoteTotals(db.prepare('SELECT * FROM quote_lines WHERE quote_id=?').all(q.id)) }));
-  res.render('quotes', { title: 'Tilbud', quotes, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
+    .map((q) => ({ ...q, totals: quoteTotals(Q.lines(q.id)) }));
+  res.render('quotes', { title: 'Tilbud', quotes, Q, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
 });
 
 router.post('/quotes', requireRole(...SALES), (req, res) => {
@@ -28,7 +25,7 @@ router.post('/quotes', requireRole(...SALES), (req, res) => {
   // Forslag til abonnementslinje ud fra pakke
   if (b.package === 'drift') {
     const c = { package: 'drift', network_size: b.network_size || 'small', distance_km: Number(b.distance_km || 0) };
-    db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring) VALUES (?,?,?,?,1)').run(id, `Drift, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
+    db.prepare("INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,billed) VALUES (?,?,?,?,1,'sub','package')").run(id, `Drift, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
   }
   audit(req.user.id, 'quote.created', b.customer_id || null, `#${id}`, req.ip);
   res.redirect('/quotes/' + id);
@@ -37,36 +34,80 @@ router.post('/quotes', requireRole(...SALES), (req, res) => {
 router.get('/quotes/:id', requireRole(...SALES), (req, res) => {
   const q = db.prepare('SELECT q.*, c.name cname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id WHERE q.id=?').get(req.params.id);
   if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
-  const lines = db.prepare('SELECT * FROM quote_lines WHERE quote_id=?').all(q.id);
-  res.render('quote', { title: q.title, q, lines, totals: quoteTotals(lines), print: req.query.print === '1', HOURS,
+  const lines = Q.lines(q.id);
+  res.render('quote', { title: q.title, q, lines, SUBS: require('../subscriptions'), totals: quoteTotals(lines), print: req.query.print === '1', HOURS, Q, rate: Q.rateFor(q),
+    decider: q.decided_by ? db.prepare('SELECT name FROM users WHERE id=?').get(q.decided_by) : null,
     project: q.project_id ? db.prepare('SELECT id, subject, status FROM tickets WHERE id=?').get(q.project_id) : null,
     order: q.order_id ? db.prepare('SELECT id, status FROM orders WHERE id=?').get(q.order_id) : null, SHOP: require('../shop') });
 });
 
 router.post('/quotes/:id/lines', requireRole(...SALES), (req, res) => {
-  const b = req.body;
-  if (b.description) db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring) VALUES (?,?,?,?,?)')
-    .run(req.params.id, b.description, Number(b.qty || 1), Number(b.unit_price || 0), b.recurring ? 1 : 0);
-  res.redirect('/quotes/' + req.params.id);
+  const q = getQ(req.params.id);
+  if (!q) return res.redirect('/quotes');
+  if (!Q.editable(q)) flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
+  else try { Q.addLine(q, req.body); } catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/quotes/' + q.id);
 });
 router.post('/quotes/:id/lines/:line/delete', requireRole(...SALES), (req, res) => {
-  db.prepare('DELETE FROM quote_lines WHERE id=? AND quote_id=?').run(req.params.line, req.params.id);
+  const q = getQ(req.params.id);
+  if (q && Q.editable(q)) db.prepare('DELETE FROM quote_lines WHERE id=? AND quote_id=?').run(req.params.line, q.id);
+  else flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
   res.redirect('/quotes/' + req.params.id);
 });
+// Oplysninger: titel, gyldighed, timepris, tekst til kunden og hvornår engangsbeløb faktureres
+router.post('/quotes/:id/edit', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id), b = req.body;
+  if (!q) return res.redirect('/quotes');
+  if (!Q.editable(q)) { flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.'); return res.redirect('/quotes/' + q.id); }
+  const rate = String(b.hourly_rate ?? '').trim() === '' ? null : Number(String(b.hourly_rate).replace(',', '.'));
+  db.prepare('UPDATE quotes SET title=?, valid_until=?, hourly_rate=?, notes=?, bill_once=? WHERE id=?')
+    .run(String(b.title || q.title).trim().slice(0, 200) || q.title, /^\d{4}-\d{2}-\d{2}$/.test(b.valid_until || '') ? b.valid_until : null,
+      Number.isFinite(rate) ? rate : null, String(b.notes || '').trim().slice(0, 4000) || null, Q.BILL_ONCE[b.bill_once] ? b.bill_once : 'accept', q.id);
+  flash(req, 'ok', 'Tilbuddet er gemt.');
+  res.redirect('/quotes/' + q.id);
+});
+// Send til kunden: tilbuddet vises i kundeportalen til godkendelse, og kunden får en mail
+router.post('/quotes/:id/send', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id);
+  if (!q) return res.redirect('/quotes');
+  if (!q.customer_id) { flash(req, 'error', 'Tilbud til en ny kunde kan ikke godkendes i portalen, da kunden ikke har et login endnu. Registrér svaret under Status.'); return res.redirect('/quotes/' + q.id); }
+  if (!Q.lines(q.id).length) { flash(req, 'error', 'Tilføj mindst én linje, før tilbuddet sendes.'); return res.redirect('/quotes/' + q.id); }
+  if (!Q.editable(q)) { flash(req, 'error', 'Tilbuddet er allerede besvaret.'); return res.redirect('/quotes/' + q.id); }
+  db.prepare("UPDATE quotes SET status='sent', sent_at=datetime('now') WHERE id=?").run(q.id);
+  audit(req.user.id, 'quote.sent', q.customer_id, `#${q.id}`, req.ip);
+  Q.notifySent(q).catch((e) => console.error('Tilbudsmail:', e.message));
+  flash(req, 'ok', 'Tilbuddet er sendt. Kunden kan se og godkende det i kundeportalen.');
+  res.redirect('/quotes/' + q.id);
+});
 router.post('/quotes/:id/status', requireRole(...SALES), (req, res) => {
-  const q = db.prepare('SELECT * FROM quotes WHERE id=?').get(req.params.id);
+  const q = getQ(req.params.id);
+  if (!q) return res.redirect('/quotes');
   const status = ['draft', 'sent', 'accepted', 'rejected'].includes(req.body.status) ? req.body.status : q.status;
-  db.prepare('UPDATE quotes SET status=? WHERE id=?').run(status, q.id);
-  // Accepteret tilbud til en ny kunde → opret kunden
-  if (status === 'accepted' && !q.customer_id && q.prospect_name) {
-    const cid = db.prepare('INSERT INTO customers(name,package) VALUES (?,?)').run(q.prospect_name, q.package || 'drift').lastInsertRowid;
-    require('../custcode').fill();
-    db.prepare('UPDATE quotes SET customer_id=? WHERE id=?').run(cid, q.id);
-    flash(req, 'ok', 'Tilbuddet er accepteret, og kunden er oprettet. Udfyld kundens oplysninger.');
-    audit(req.user.id, 'quote.accepted', cid, `#${q.id}`, req.ip);
-    return res.redirect(`/customers/${cid}/edit`);
+  if (status === q.status) return res.redirect('/quotes/' + q.id);
+  if (q.status === 'accepted' && q.billed_at) { flash(req, 'error', 'Tilbuddet er godkendt og lagt i faktureringen. Ret abonnementer, klippekort og materialer på kunden.'); return res.redirect('/quotes/' + q.id); }
+  const who = String(req.body.decided_name || '').trim().slice(0, 120) || 'kunden';
+  const via = `${String(req.body.how || '').trim().slice(0, 60) || 'registreret'} af ${req.user.name}`;
+  if (status === 'accepted') {
+    let r;
+    try { r = Q.accept(q, { name: who, via, note: String(req.body.note || '').trim().slice(0, 2000) || null }); }
+    catch (e) { flash(req, 'error', e.message); return res.redirect('/quotes/' + q.id); }
+    audit(req.user.id, 'quote.accepted', q.customer_id, `#${q.id}${r.done.length ? ': ' + r.done.join(', ') : ''}`, req.ip);
+    if (r.created) { flash(req, 'ok', 'Tilbuddet er accepteret, og kunden er oprettet. Udfyld kundens oplysninger.'); return res.redirect(`/customers/${q.customer_id}/edit`); }
+    flash(req, 'ok', r.done.length ? `Tilbuddet er godkendt. Oprettet: ${r.done.join(', ')}.` : 'Tilbuddet er godkendt.');
+    return res.redirect('/quotes/' + q.id);
   }
+  if (status === 'rejected') Q.reject(q, { name: who, via, note: String(req.body.note || '').trim().slice(0, 2000) || null });
+  else db.prepare('UPDATE quotes SET status=?, decided_at=NULL, decided_by=NULL, decided_name=NULL, decided_via=NULL, decision_note=NULL WHERE id=?').run(status, q.id);
   audit(req.user.id, 'quote.status', q.customer_id, `#${q.id} → ${status}`, req.ip);
+  res.redirect('/quotes/' + q.id);
+});
+// Læg engangsbeløb og timer på næste faktura (når tilbuddet er sat til at faktureres manuelt, fx ved levering)
+router.post('/quotes/:id/bill', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id);
+  if (!q || q.status !== 'accepted') { flash(req, 'error', 'Tilbuddet skal være godkendt først.'); return res.redirect('/quotes/' + req.params.id); }
+  const done = Q.bill(q, { once: true });
+  audit(req.user.id, 'quote.billed', q.customer_id, `#${q.id}: ${done.join(', ')}`, req.ip);
+  flash(req, 'ok', done.length ? `Lagt på næste faktura: ${done.join(', ')}.` : 'Alle linjer er allerede faktureret.');
   res.redirect('/quotes/' + q.id);
 });
 // Tilbud → projekt og/eller ordre
@@ -75,7 +116,7 @@ router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
   if (!q) return res.redirect('/quotes');
   if (!q.customer_id) { flash(req, 'error', 'Sæt tilbuddet til Accepteret først, så kunden bliver oprettet.'); return res.redirect('/quotes/' + q.id); }
   const b = req.body, pick = (k) => new Set([].concat(b[k] || []).map(Number));
-  const lines = db.prepare('SELECT * FROM quote_lines WHERE quote_id=?').all(q.id);
+  const lines = Q.lines(q.id);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(q.customer_id);
   const done = [];
   try { db.transaction(() => {
@@ -93,8 +134,10 @@ router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
     if (b.order && !q.order_id) {
       const ol = lines.filter((l) => pick('item').has(l.id) && !l.recurring);
       if (!ol.length) throw new Error('Vælg mindst én linje til ordren.');
-      const oid = db.prepare("INSERT INTO orders(customer_id,user_id,name,email,phone,company,address,note,pay,is_quote,quote_id,status,updated_at) VALUES (?,?,?,?,?,?,?,?,'faktura',0,?,'confirmed',datetime('now'))")
-        .run(c.id, req.user.id, c.contact_name || c.name, c.email || '', c.phone || '', c.name, c.address || '', `Fra tilbud #${q.id}: ${q.title}`, q.id).lastInsertRowid;
+      // Er linjerne allerede faktureret via tilbuddet, faktureres ordren ikke igen ved levering
+      const pay = ol.some((l) => l.billed) ? 'tilbud' : 'faktura';
+      const oid = db.prepare("INSERT INTO orders(customer_id,user_id,name,email,phone,company,address,note,pay,is_quote,quote_id,status,updated_at) VALUES (?,?,?,?,?,?,?,?,?,0,?,'confirmed',datetime('now'))")
+        .run(c.id, req.user.id, c.contact_name || c.name, c.email || '', c.phone || '', c.name, c.address || '', `Fra tilbud #${q.id}: ${q.title}`, pay, q.id).lastInsertRowid;
       for (const l of ol) {
         const it = db.prepare('SELECT * FROM shop_items WHERE lower(name)=lower(?) OR (model IS NOT NULL AND model<>\'\' AND lower(?) LIKE \'%\' || lower(model) || \'%\')').get(l.description, l.description);
         db.prepare('INSERT INTO order_lines(order_id,item_id,description,vendor,model,qty,unit_price,warranty_months) VALUES (?,?,?,?,?,?,?,?)')

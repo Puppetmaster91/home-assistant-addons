@@ -13,6 +13,7 @@ function fill() {
 fill();
 const clean = (v, n = 120) => String(v ?? '').trim().slice(0, n) || null;
 const fields = (b) => ({ name: clean(b.name, 80), vendor: clean(b.vendor, 60), model: clean(b.model, 80), type: TYPES[b.type] ? b.type : 'other', serial: clean(b.serial, 60)?.toUpperCase() || null,
-  mac: clean(b.mac, 17)?.toUpperCase() || null, ip: clean(b.ip, 60), location: clean(b.location, 80), notes: clean(b.notes, 1000) });
+  mac: clean(b.mac, 17)?.toUpperCase() || null, ip: clean(b.ip, 60), location: clean(b.location, 80), notes: clean(b.notes, 1000),
+  warranty_end: /^\d{4}-\d{2}-\d{2}$/.test(String(b.warranty_end || '')) ? b.warranty_end : null });
 
 module.exports = { TYPES, fill, fields };
