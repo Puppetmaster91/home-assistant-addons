@@ -1,3 +1,6 @@
+## 0.50.0
+- Nyt tilbud til en eksisterende kunde spørger ikke længere om pakke, netværkets størrelse og afstand. Kundens egen aftale gælder, og der kommer ingen driftslinje på. Felterne vises kun ved en ny kunde.
+
 ## 0.49.0
 - Rettet: ydelser og abonnementer blev altid gemt som skjulte/inaktive, uanset afkrydsningen "Vises på tilbud" og "Aktiv". Ydelser, der er gemt som skjulte i 0.47 og 0.48, vises igen efter opdateringen.
 - Nyt tilbud: feltet Pakke hedder nu Kundens pakke og forklarer, at klippekort, abonnementer og andre ydelser vælges fra prislisten.

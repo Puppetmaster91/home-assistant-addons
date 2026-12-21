@@ -20,11 +20,15 @@ router.get('/quotes', requireRole(...SALES), (req, res) => {
 
 router.post('/quotes', requireRole(...SALES), (req, res) => {
   const b = req.body;
+  // Eksisterende kunde: kundens egen pakke gælder, og der foreslås ingen driftslinje (kunden har allerede en aftale)
+  const cust = b.customer_id ? db.prepare('SELECT id, package FROM customers WHERE id=?').get(b.customer_id) : null;
+  if (!cust && !String(b.prospect_name || '').trim()) { flash(req, 'error', 'Vælg en kunde, eller skriv navnet på en ny kunde.'); return res.redirect('/quotes'); }
+  const pkg = cust ? cust.package : (lib.PACKAGES[b.package] ? b.package : 'drift');
   const id = db.prepare('INSERT INTO quotes(customer_id,prospect_name,title,package,valid_until,created_by) VALUES (?,?,?,?,?,?)')
-    .run(b.customer_id || null, b.prospect_name || null, b.title || 'Tilbud', b.package || 'drift', b.valid_until || null, req.user.id).lastInsertRowid;
-  // Forslag til abonnementslinje ud fra pakke
-  if (b.package === 'drift') {
-    const c = { package: 'drift', network_size: b.network_size || 'small', distance_km: Number(b.distance_km || 0) };
+    .run(cust ? cust.id : null, cust ? null : String(b.prospect_name).trim().slice(0, 200), b.title || 'Tilbud', pkg, b.valid_until || null, req.user.id).lastInsertRowid;
+  // Ny kunde med Drift: forslag til driftslinje ud fra størrelse og afstand
+  if (!cust && pkg === 'drift') {
+    const c = { package: 'drift', network_size: lib.SIZES[b.network_size] ? b.network_size : 'small', distance_km: Number(b.distance_km || 0) };
     db.prepare("INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,billed) VALUES (?,?,?,?,1,'sub','package')").run(id, `Drift, ${lib.SIZES[c.network_size].toLowerCase()} (pr. måned)`, 1, lib.driftPrice(c));
   }
   // Valgte ydelser fra prislisten

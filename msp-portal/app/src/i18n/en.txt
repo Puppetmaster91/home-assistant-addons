@@ -3045,3 +3045,5 @@ Opret din prisliste under {0}, så kan du vælge klippekort og abonnementer dire
 Kundens pakke => Customer package
 Kundens driftsaftale. Ydelser som klippekort og abonnementer vælges nedenfor. => The customer's managed service agreement. Services such as prepaid hours and subscriptions are chosen below.
 Pakken er kundens driftsaftale (Drift giver en linje med den faste månedspris). Klippekort, abonnementer og andre ydelser vælger du herunder eller på tilbuddet. => The package is the customer's managed service agreement (Managed adds a line with the fixed monthly price). Prepaid hours, subscriptions and other services are chosen below or on the quote.
+Vælg den driftsaftale, du tilbyder den nye kunde. Drift giver en linje med den faste månedspris ud fra netværkets størrelse og afstand. => Choose the managed service agreement you offer the new customer. Managed adds a line with the fixed monthly price based on network size and distance.
+Vælg en kunde, eller skriv navnet på en ny kunde. => Choose a customer, or enter the name of a new customer.
