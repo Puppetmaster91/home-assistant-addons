@@ -4,6 +4,8 @@ const billing = require('../billing');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const SUBS = require('../subscriptions');
+// Månedsrapport til kunder, der vil have den sammen med fakturaen (sendes i baggrunden, når fakturaen er sendt)
+const withReport = (ids) => { for (const id of ids) require('../report').sendWithInvoice(id).catch((e) => console.error('Rapport med faktura:', e.message)); };
 const isPeriod = (p) => /^\d{4}-\d{2}$/.test(p || '');
 router.get('/billing', requirePerm('billing'), (req, res) => {
   const period = isPeriod(req.query.p) ? req.query.p : new Date().toISOString().slice(0, 7);
@@ -52,7 +54,7 @@ router.get('/billing/export.csv', requirePerm('billing'), (req, res) => {
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="dinero-eksport-${req.query.period || 'godkendte'}.csv"`);
   res.send(billing.toCsv(ids));
-  if (req.query.mark === '1') for (const id of ids) db.prepare("UPDATE invoices SET status='exported' WHERE id=? AND status='approved'").run(id);
+  if (req.query.mark === '1') { for (const id of ids) db.prepare("UPDATE invoices SET status='exported' WHERE id=? AND status='approved'").run(id); withReport(ids); }
 });
 
 router.get('/billing/:id', requirePerm('billing'), (req, res) => {
@@ -110,13 +112,14 @@ router.post('/billing/:id/reopen', requirePerm('billing'), (req, res) => {
 router.post('/billing/:id/status', requirePerm('billing'), (req, res) => {
   const st = ['exported', 'paid'].includes(req.body.status) ? req.body.status : null;
   db.prepare("UPDATE invoices SET status=COALESCE(?, status), dinero_ref=COALESCE(?, dinero_ref) WHERE id=? AND status IN ('approved','exported','paid')").run(st, req.body.dinero_ref || null, req.params.id);
+  withReport([Number(req.params.id)]);
   res.redirect('/billing/' + req.params.id);
 });
 // Send kladder til Dinero (én eller alle)
 async function push(req, ids) {
   let ok = 0; const errs = [];
   for (const id of ids) {
-    try { const r = await billing.pushToDinero(id); ok++; audit(req.user.id, 'billing.dinero', null, `#${id}${r.booked != null ? ' bogført ' + r.booked : ''}`, req.ip); }
+    try { const r = await billing.pushToDinero(id); ok++; withReport([id]); audit(req.user.id, 'billing.dinero', null, `#${id}${r.booked != null ? ' bogført ' + r.booked : ''}`, req.ip); }
     catch (e) { errs.push(`#${id}: ${e.message}`); if (/login|sat op|for mange/.test(e.message)) break; }
   }
   flash(req, errs.length ? 'error' : 'ok', `${ok} ${ok === 1 ? 'faktura' : 'fakturaer'} sendt til Dinero${billing.cfgBook() ? ' og bogført' : ' som kladde'}.${errs.length ? ' Fejl: ' + errs.join(' · ') : ''}`);

@@ -3,18 +3,37 @@
 <div class="head noprint"><form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form><div style="display:flex;gap:.5rem"><a class="btn" href="/customers/<%= c.id %>/report.pdf?month=<%= month %>&dl=1">Hent PDF</a><button class="btn sec" onclick="print()">Udskriv</button>
 <% if (can('director','support','sales')) { %><form method="post" action="/customers/<%= c.id %>/report/send" onsubmit="return confirm('Send rapporten til <%= c.email || 'kunden' %>?')"><%- include('partials/csrf') %><input type="hidden" name="month" value="<%= month %>"><button class="btn sec" <%= c.email && mailOn ? '' : 'disabled title="Kunden har ingen e-mail, eller mail er ikke slået til"' %>>Send til kunden</button></form><% } %></div></div>
 <% if (locals.flash) { %><div class="flash <%= flash.type %> noprint"><%= flash.msg %></div><% } %>
-<h1>Driftsrapport <%= month %></h1>
+<% const H = (m) => (Math.round(m / 60 * 100) / 100).toLocaleString('da-DK') + ' t', N = (n) => (Math.round(Number(n || 0) * 100) / 100).toLocaleString('da-DK'), SL = { met: 'overholdt', ok: 'i gang', warning: 'i gang', breached: 'overskredet', none: '–' }; %>
+<h1>Driftsrapport <%= label %></h1>
 <p><strong><%= c.name %></strong><br><span class="muted"><%= settings.company_name %> · <%= PACKAGES[c.package] %><%= c.no_sla ? ' · uden SLA og oppetidsgaranti' : '' %></span></p>
 <div class="grid g4">
 <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) + ' %' : '–' %></div><div class="l">Samlet oppetid</div></div>
 <div class="card stat"><div class="n"><%= alerts.length %></div><div class="l">Hændelser</div></div>
-<div class="card stat"><div class="n"><%= tickets.length %></div><div class="l">Sager</div></div>
-<div class="card stat"><div class="n"><%= tickets.filter(t => t.sla === 'met' || t.sla === 'ok').length %>/<%= tickets.filter(t => t.sla !== 'none').length %></div><div class="l">Inden for SLA</div></div></div>
+<div class="card stat"><div class="n"><%= tickets.length %> / <%= closed.length %></div><div class="l">Sager oprettet / lukket</div></div>
+<div class="card stat"><div class="n"><%= c.no_sla ? '–' : slaOk + '/' + slaN %></div><div class="l">Inden for SLA</div></div>
+<div class="card stat"><div class="n"><%= H(time.minutes) %></div><div class="l">Brugt tid</div></div></div>
 <h2>Oppetid pr. enhed</h2><table><tr><th>Enhed</th><th>Model</th><th class="right">Oppetid</th></tr>
-<% perDevice.forEach(d => { %><tr><td><%= d.name %></td><td><%= d.model %></td><td class="right"><%= d.pct.toFixed(2) %> %</td></tr><% }) %></table>
+<% perDevice.forEach(d => { %><tr><td><%= d.name %></td><td><%= d.model %></td><td class="right"><%= d.pct.toFixed(2) %> %</td></tr><% }) %>
+<% if (!perDevice.length) { %><tr><td colspan="3" class="muted">Ingen målinger i perioden.</td></tr><% } %></table>
 <h2 style="margin-top:1.5rem">Hændelser</h2><table><% alerts.forEach(a => { %><tr><td class="nowrap"><%= fmtDate(a.created_at) %></td><td><%= a.message %></td><td><%= a.resolved_at ? 'løst ' + fmtDate(a.resolved_at) : 'aktiv' %></td></tr><% }) %>
 <% if (!alerts.length) { %><tr><td class="muted">Ingen hændelser i perioden.</td></tr><% } %></table>
-<h2 style="margin-top:1.5rem">Sager</h2><table><% tickets.forEach(t => { %><tr><td><%= CASES.ref(t) %> <%= t.subject %></td><td><%= CASES.statusLabel(t) %></td></tr><% }) %>
+<h2 style="margin-top:1.5rem">Sager oprettet i måneden</h2><table><% tickets.forEach(t => { %><tr><td><%= CASES.ref(t) %> <%= t.subject %></td><td><%= CASES.statusLabel(t) %></td><td class="small">SLA: <%= SL[t.sla] %></td></tr><% }) %>
 <% if (!tickets.length) { %><tr><td class="muted">Ingen sager i perioden.</td></tr><% } %></table>
-<% if (products.length) { %><h2 style="margin-top:1.5rem">Garanti at være opmærksom på</h2><table><% products.forEach(p => { %><tr><td><%= p.name %> (<%= p.model %>)</td><td><%= p.w.daysLeft > 0 ? 'udløber om ' + p.w.daysLeft + ' dage' : 'udløbet ' + fmtDate(p.w.end) %></td></tr><% }) %></table><% } %>
+<h2 style="margin-top:1.5rem">Lukkede sager</h2><table><tr><th>Sag</th><th>Lukket</th><th>Løsningstid</th><th>SLA</th></tr><% closed.forEach(t => { %><tr><td><%= CASES.ref(t) %> <%= t.subject %><% if (t.close_note) { %><div class="small muted"><%= String(t.close_note).split('\n')[0].slice(0, 140) %></div><% } %></td><td class="nowrap small"><%= fmtDate(t.resolved_at || t.closed_at) %></td><td class="small"><%= SLA.dur(t.d.resMin) %></td><td class="small"><%= SL[t.sla] %></td></tr><% }) %>
+<% if (!closed.length) { %><tr><td colspan="4" class="muted">Ingen sager blev lukket i perioden.</td></tr><% } %></table>
+<% if (!c.no_sla) { %><h2 style="margin-top:1.5rem">Svar- og løsningstider</h2><table><tr><th>Incidents i måneden</th><th class="right">Aftalt</th><th class="right">Gennemsnit</th><th class="right">Median</th></tr>
+<tr><td>Første svar</td><td class="right"><%= N(slaT.response) %> t</td><td class="right"><%= SLA.dur(sla.respAvg) %></td><td class="right"><%= SLA.dur(sla.respMed) %></td></tr>
+<tr><td>Løst</td><td class="right"><%= N(slaT.resolve) %> t</td><td class="right"><%= SLA.dur(sla.resAvg) %></td><td class="right"><%= SLA.dur(sla.resMed) %></td></tr></table>
+<p class="small muted">Aftalte frister gælder normal prioritet; høj og kritisk prioritet har kortere frister.</p><% } %>
+<h2 style="margin-top:1.5rem">Brugt tid</h2><table><tr><th>Sag / arbejde</th><th class="right">Timer</th><th class="right">Heraf fakturerbar</th></tr>
+<% time.rows.forEach(g => { %><tr><td><%= g.label %><% if (g.notes) { %><div class="small muted"><%= g.notes %></div><% } %></td><td class="right"><%= H(g.minutes) %></td><td class="right"><%= H(g.billable) %></td></tr><% }) %>
+<% if (time.rows.length > 1) { %><tr><th>I alt</th><th class="right"><%= H(time.minutes) %></th><th class="right"><%= H(time.billable) %></th></tr><% } %>
+<% if (!time.rows.length) { %><tr><td colspan="3" class="muted">Ingen registreret tid i perioden.</td></tr><% } %></table>
+<% if (time.card) { %><p class="small muted"><%= H(time.card) %> af tiden er trukket fra klippekort.</p><% } %>
+<% const kc = cards.cards.filter(k => !k.expired || k.left > 0); if (kc.length) { %><h2 style="margin-top:1.5rem">Klippekort (saldo pr. <%= fmtDate(asOf) %>)</h2><table><tr><th>Kort</th><th class="right">Timer</th><th class="right">Brugt</th><th class="right">Tilbage</th><th class="right">Udløber</th></tr>
+<% kc.forEach(k => { %><tr><td><%= k.name %></td><td class="right"><%= N(k.hours) %></td><td class="right"><%= N(k.used) %></td><td class="right"><strong><%= k.expired ? 'udløbet' : N(k.left) %></strong></td><td class="right"><%= k.expires_on ? fmtDate(k.expires_on) : '–' %></td></tr><% }) %></table>
+<% if (cards.pending > 0) { %><p class="small muted"><%= N(cards.pending) %> timer er endnu ikke trukket. Forventet saldo efter næste faktura: <%= N(cards.est) %> timer.</p><% } %><% } %>
+<% if (products.length || renewals.length) { %><h2 style="margin-top:1.5rem">Kommende fornyelser og udløb</h2><table>
+<% products.forEach(p => { %><tr><td><%= p.name %><%= p.model ? ' (' + p.model + ')' : '' %></td><td>Garanti</td><td><%= p.w.daysLeft > 0 ? 'udløber om ' + p.w.daysLeft + ' dage' : 'udløbet ' + fmtDate(p.w.end) %></td></tr><% }) %>
+<% renewals.forEach(r => { %><tr><td><%= r.name %></td><td><%= RNK.KINDS[r.kind] %></td><td><%= r.s.daysLeft >= 0 ? fmtDate(r.expires_on) + ' (' + r.s.daysLeft + ' dage)' : 'udløbet ' + fmtDate(r.expires_on) %></td></tr><% }) %></table><% } %>
 </div></body></html>

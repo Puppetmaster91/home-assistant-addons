@@ -170,6 +170,9 @@ const DEFAULT_SETTINGS = {
   sla_drift_response: '4', sla_drift_resolve: '24',
   sla_tm_response: '8', sla_tm_resolve: '48',
   sla_pilot_response: '24', sla_pilot_resolve: '120',
+  // Prioritet ganger fristen; advarsel, når en given del af tiden er gået
+  sla_mult_low: '1', sla_mult_normal: '1', sla_mult_high: '0.5', sla_mult_critical: '0.25',
+  sla_warn_pct: '75', sla_notify: '1',
 };
 const insSetting = db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES (?,?)');
 for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);

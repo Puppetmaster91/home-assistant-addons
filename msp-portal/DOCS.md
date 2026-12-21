@@ -62,6 +62,20 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes de godkendte faktu
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
+## SLA og svartider
+
+Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Indstillinger → SLA). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.
+
+Når en given del af tiden er gået (standard 75 %), vises sagen som "snart" og der sendes en advarsel til den, sagen er tildelt (ellers til support) på mail og til webhooken under Integrationer. Der sendes også besked, når fristen er overskredet. Hver frist meldes én gang.
+
+Siden SLA (support og ledelse) viser åbne sager tæt på eller over fristen, gennemsnit og median for første svar og løsningstid pr. sagstype, pr. prioritet og pr. kunde, andelen inden for SLA og de overskredne sager i den valgte måned. Første svar er første svar til kunden eller første statusskift.
+
+## Månedsrapport til kunden
+
+Under kunden (knappen Månedsrapport) og i kundeportalen kan rapporten ses og hentes som PDF. Den viser oppetid, hændelser, sager oprettet og lukket i måneden, svar- og løsningstider, brugt tid pr. sag, klippekortenes saldo og kommende fornyelser og udløb.
+
+Under Rediger kunde vælger du, om rapporten sendes automatisk: den 1. i hver måned (kræver også, at Månedsrapporter er slået til under Indstillinger) eller sammen med månedens faktura. Sammen med fakturaen betyder, at rapporten for fakturaens måned sendes, når fakturaen er sendt til Dinero, eksporteret som CSV med markering eller markeret som sendt. Er fakturaen bogført i Dinero, hentes den som PDF og vedhæftes samme mail. Ellers sendes rapporten alene, og fakturaen sendes fra Dinero som normalt. Rapporten sendes én gang pr. faktura.
+
 ## Proton Mail (Proton Bridge)
 
 Proton Mail kan sende direkte med et SMTP-token (smtp.protonmail.ch, port 587, brugernavnet er adressen og adgangskoden er tokenet). Proton har ingen almindelig IMAP-server, så for at portalen kan hente kundernes svar, skal Proton Bridge køre ved siden af. Brug add-on'et Proton Bridge fra dette repository.

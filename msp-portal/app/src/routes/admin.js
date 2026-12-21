@@ -125,13 +125,16 @@ function customerFields(b, user) {
   f.no_sla = b.no_sla ? 1 : 0;
   f.omada_site_id = String(b.omada_site_id || '').trim().slice(0, 64) || null;
   f.omada_cid = String(b.omada_cid || '').trim().slice(0, 64) || null;
-  f.report_mail = b.report_mail ? 1 : 0;
+  f.report_mail = [1, 2].includes(Number(b.report_mail)) ? Number(b.report_mail) : 0; // 1 = den 1. i måneden, 2 = sammen med fakturaen
+  const hrs = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+  f.sla_response = hrs(b.sla_response); f.sla_resolve = hrs(b.sla_resolve);
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
-  if (!is(user, 'director')) { for (const k of ['no_sla', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
+  if (!is(user, 'director')) { for (const k of ['no_sla', 'sla_response', 'sla_resolve', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
   return f;
 }
 const CC = require('../custcode');
+const SLA = require('../sla');
 router.get('/api/custcode', requireRole('director', 'sales'), (req, res) => {
   const id = Number(req.query.id) || null;
   res.json({ suggestion: CC.suggest(req.query.name || '', id), ...(req.query.code ? CC.check(req.query.code, id) : { ok: true, text: '' }) });
@@ -155,19 +158,26 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
     if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect(`/customers/${req.params.id}/edit`); }
     f.code = cc.code;
   }
-  const before = db.prepare('SELECT no_sla FROM customers WHERE id=?').get(req.params.id);
+  const before = db.prepare('SELECT no_sla, sla_response, sla_resolve FROM customers WHERE id=?').get(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
   NB.soon(req.params.id);
   if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
     // Åbne incidents følger kunden: uden SLA fjernes fristerne, med SLA beregnes de fra nu
     const open = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='incident' AND status NOT IN ('resolved','completed','failed','rejected','cancelled','done')").all(req.params.id);
-    const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id), sla = lib.slaFor(c.package);
+    const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
     for (const t of open) {
       if (f.no_sla) db.prepare('UPDATE tickets SET sla_excluded=1, response_due=NULL, resolve_due=NULL WHERE id=?').run(t.id);
-      else { const m = t.priority === 'critical' ? 0.25 : t.priority === 'high' ? 0.5 : 1; db.prepare('UPDATE tickets SET sla_excluded=0, response_due=?, resolve_due=? WHERE id=?').run(t.first_response_at ? t.response_due : lib.sqlNow(sla.response * m), lib.sqlNow(sla.resolve * m), t.id); }
+      else { const d = SLA.dues(c, t.priority); db.prepare('UPDATE tickets SET sla_excluded=0, response_due=?, resolve_due=? WHERE id=?').run(t.first_response_at ? t.response_due : d.response_due, d.resolve_due, t.id); SLA.resetNotified(t.id); }
     }
     audit(req.user.id, f.no_sla ? 'customer.sla_off' : 'customer.sla_on', req.params.id, `${open.length} åbne sager`, req.ip);
+  } else if (f.sla_response !== undefined && before && !f.no_sla && (f.sla_response !== before.sla_response || f.sla_resolve !== before.sla_resolve)) {
+    // Ny aftale på kunden: åbne incidents får frister regnet fra oprettelsen
+    const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
+    const open = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='incident' AND sla_excluded=0 AND status!='resolved'").all(req.params.id);
+    for (const t of open) { const d = SLA.dues(c, t.priority, SLA.ms(t.created_at)); db.prepare('UPDATE tickets SET response_due=?, resolve_due=? WHERE id=?').run(d.response_due, d.resolve_due, t.id); SLA.resetNotified(t.id); }
+    const tg = SLA.targets(c);
+    audit(req.user.id, 'customer.sla_changed', req.params.id, `svar ${tg.response} t, løst ${tg.resolve} t${tg.own ? ' (egen aftale)' : ' (pakke)'}; ${open.length} åbne sager`, req.ip);
   }
   flash(req, 'ok', 'Gemt.');
   res.redirect('/customers/' + req.params.id);

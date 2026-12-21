@@ -87,7 +87,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
-    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), siteNav: require('./website').nav(),
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), SLA: require('./sla'), siteNav: require('./website').nav(),
   });
   delete req.session.flash;
   // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
@@ -106,6 +106,7 @@ app.use((req, res, next) => {
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
     res.locals.monBad = db.prepare("SELECT COUNT(*) n FROM monitors WHERE enabled=1 AND state='crit'").get().n;
     res.locals.openStatus = db.prepare('SELECT COUNT(*) n FROM status_posts WHERE resolved_at IS NULL').get().n;
+    if (is(req.user, 'director', 'support')) res.locals.slaBad = require('./sla').badCount();
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
     const c = hr.ctx();
     res.locals.isLeader = is(req.user, 'director', 'hr') || c.below(req.user.id).length > 0;
@@ -164,6 +165,7 @@ async function tick() {
   require('./billing').tick();
   require('./xpay').tick();
   require('./report').tick();
+  try { require('./sla').tick(); } catch (e) { console.error('SLA-fejl:', e.message); }
   require('./extalerts').tick();
   require('./calsync').tick();
   require('./netbox').tick();

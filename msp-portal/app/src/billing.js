@@ -177,6 +177,15 @@ async function pushToDinero(id) {
   }
   return { guid, booked };
 }
+// Bogført faktura som PDF fra Dinero (til mail sammen med månedsrapporten). null, hvis Dinero ikke leverer en PDF.
+async function dineroPdf(guid) {
+  if (!dineroConfigured()) return null;
+  const r = await fetch(`${API()}/v1/${encodeURIComponent(C().cfg('dinero_org_id'))}/invoices/${encodeURIComponent(guid)}`, { signal: AbortSignal.timeout(30000),
+    headers: { Authorization: 'Bearer ' + (await token()), Accept: 'application/octet-stream' } });
+  if (!r.ok) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  return buf.subarray(0, 5).toString() === '%PDF-' ? buf : null;
+}
 // Hent status for sendte fakturaer: fakturanummer, når den er bogført, og betaling (Paid, Overdue m.fl.)
 const pick = (o, k) => o[k] ?? o[k[0].toLowerCase() + k.slice(1)];
 async function syncDinero() {
@@ -212,4 +221,4 @@ const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid:
 // Dineros betalingsstatus på dansk
 const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', draft: 'kladde i Dinero', partiallypaid: 'delvist betalt' };
 const payLabel = (s) => (s ? PAY[String(s).toLowerCase()] || s : '');
-module.exports = { STATUS, payLabel, syncDinero, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, testDinero, cfgBook };
+module.exports = { STATUS, payLabel, syncDinero, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };

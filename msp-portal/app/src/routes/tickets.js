@@ -30,9 +30,7 @@ function createTicket({ customerId, subject, body, priority, userId, source, kin
   let due = { response_due: null, resolve_due: null };
   if (kind === 'incident' && c.no_sla) fields = { sla_excluded: 1, ...fields };
   else if (kind === 'incident') {
-    const sla = lib.slaFor(c.package);
-    const mult = priority === 'critical' ? 0.25 : priority === 'high' ? 0.5 : 1;
-    due = { response_due: lib.sqlNow(sla.response * mult), resolve_due: lib.sqlNow(sla.resolve * mult) };
+    due = require('../sla').dues(c, lib.PRIORITIES[priority] ? priority : 'normal');
   }
   const row = { customer_id: customerId, subject, priority: lib.PRIORITIES[priority] ? priority : 'normal', created_by: userId, source: source || 'portal',
     kind, status: K.FIRST[kind], related_id: relatedId, ...due, ...fields };
@@ -64,6 +62,14 @@ router.get('/tickets', requireRole('director', 'support'), (req, res) => {
     .map((t) => ({ ...t, sla: lib.slaState(t), ps: t.kind === 'project' ? K.projectStats(t) : null }));
   const counts = Object.fromEntries(Object.keys(K.KINDS).map((k) => [k, db.prepare(`SELECT COUNT(*) n FROM tickets WHERE kind=? AND status NOT IN ${K.closedSql}`).get(k).n]));
   res.render('tickets', { title: 'Sager', tickets, kind, status, counts, f: { q: req.query.q || '', mine: !!req.query.mine }, customers: db.prepare('SELECT id,name FROM customers ORDER BY name').all() });
+});
+
+// ---------- SLA-overblik ----------
+router.get('/sla', requireRole('director', 'support'), (req, res) => {
+  const SLA = require('../sla');
+  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : new Date().toISOString().slice(0, 7);
+  const open = SLA.open();
+  res.render('sla', { title: 'SLA', ...SLA.overview(month), open, risk: open.filter((t) => t.sla === 'warning' || t.sla === 'breached') });
 });
 
 // ---------- Opret ----------

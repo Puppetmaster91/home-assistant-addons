@@ -1,0 +1,51 @@
+<%- include('partials/header') %>
+<% const D = SLA.dur, pc = (x) => x == null ? '–' : x.toFixed(1).replace('.', ',') + ' %', pcol = (x) => x == null ? '' : x >= 95 ? 'var(--ok)' : x >= 80 ? 'var(--warn)' : 'var(--bad)'; %>
+<div class="head"><div><h1>SLA</h1><div class="small muted">Svar- og løsningstider på sager. Frister gælder incidents og følger kundens pakke eller egen aftale og sagens prioritet.</div></div>
+<form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form></div>
+<div class="grid g4">
+  <div class="card stat"><div class="n"><%= open.length %></div><div class="l">Åbne incidents med frist</div></div>
+  <div class="card stat"><div class="n" style="color:<%= risk.filter(t => t.sla === 'warning').length ? 'var(--warn)' : 'inherit' %>"><%= risk.filter(t => t.sla === 'warning').length %></div><div class="l">Tæt på fristen</div></div>
+  <div class="card stat"><div class="n" style="color:<%= risk.filter(t => t.sla === 'breached').length ? 'var(--bad)' : 'var(--ok)' %>"><%= risk.filter(t => t.sla === 'breached').length %></div><div class="l">Åbne over fristen</div></div>
+  <div class="card stat"><div class="n" style="color:<%= pcol(total.slaPct) %>"><%= pc(total.slaPct) %></div><div class="l">Inden for SLA i <%= month %> (<%= total.slaOk %>/<%= total.slaN %>)</div></div>
+</div>
+
+<div class="card"><h2>Kræver handling</h2>
+<% if (!risk.length) { %><p class="muted">Ingen åbne sager er tæt på fristen eller over den.</p><% } else { %>
+<table><tr><th>Sag</th><th>Prioritet</th><th>Frist</th><th>Tid tilbage</th><th>Tildelt</th></tr>
+<% risk.forEach(t => { const over = t.d.respOk === false || t.d.resOk === false; %><tr>
+<td><span class="pill k-incident"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><a href="/customers/<%= t.customer_id %>"><%= t.cname %></a> · <%= CASES.statusLabel(t) %></div></td>
+<td class="small"><%= PRIORITIES[t.priority] %></td>
+<td class="small nowrap"><%= t.d.nextKind === 'response' ? 'Svar' : 'Løsning' %> <%= fmtDate(t.d.next) %><% if (t.d.respOk === false && t.d.nextKind !== 'response') { %><div class="muted">svarfrist overskredet</div><% } %></td>
+<td class="nowrap"><span class="pill <%= over ? 'breached' : 'warning' %>"><%= t.d.leftMin < 0 ? 'over med ' + D(t.d.leftMin) : D(t.d.leftMin) %></span></td>
+<td class="small"><%= t.aname || 'ingen' %></td></tr><% }) %></table><% } %></div>
+
+<div class="grid g2">
+<div class="card"><h2>Pr. sagstype, <%= month %></h2>
+<% if (!byKind.length) { %><p class="muted">Ingen sager oprettet i måneden.</p><% } else { %>
+<table><tr><th>Type</th><th class="right">Oprettet</th><th class="right">Lukket</th><th class="right">Første svar (gns. / median)</th><th class="right">Løsningstid (gns. / median)</th></tr>
+<% byKind.forEach(k => { %><tr><td><span class="pill k-<%= k.kind %>"><%= CASES.KINDS[k.kind].plural %></span></td><td class="right"><%= k.n %></td><td class="right"><%= k.closed %></td>
+<td class="right small"><%= D(k.respAvg) %> / <%= D(k.respMed) %></td><td class="right small"><%= D(k.resAvg) %> / <%= D(k.resMed) %></td></tr><% }) %></table>
+<p class="small muted">Første svar er første svar til kunden eller første statusskift. Løsningstid er fra oprettelse til lukning.</p><% } %></div>
+
+<div class="card"><h2>Incidents pr. prioritet</h2>
+<% if (!byPrio.length) { %><p class="muted">Ingen incidents i måneden.</p><% } else { %>
+<table><tr><th>Prioritet</th><th class="right">Antal</th><th class="right">Første svar</th><th class="right">Løsningstid</th><th class="right">Inden for SLA</th></tr>
+<% byPrio.forEach(p => { %><tr><td><%= PRIORITIES[p.p] %></td><td class="right"><%= p.n %></td><td class="right small"><%= D(p.respAvg) %></td><td class="right small"><%= D(p.resAvg) %></td><td class="right" style="color:<%= pcol(p.slaPct) %>"><%= pc(p.slaPct) %></td></tr><% }) %></table><% } %></div>
+</div>
+
+<div class="card"><h2>Incidents pr. kunde, <%= month %></h2>
+<% if (!byCust.length) { %><p class="muted">Ingen incidents i måneden.</p><% } else { %>
+<table><tr><th>Kunde</th><th>Frister (svar / løst)</th><th class="right">Antal</th><th class="right">Første svar (gns.)</th><th class="right">Løsningstid (gns.)</th><th class="right">Overskredet</th><th class="right">Inden for SLA</th></tr>
+<% byCust.forEach(c => { %><tr>
+<td><a href="/customers/<%= c.id %>"><%= c.name %></a> <span class="pill <%= c.package %>"><%= PACKAGES[c.package] %></span></td>
+<td class="small"><%= c.no_sla ? 'ingen SLA' : (c.tg.response + ' t / ' + c.tg.resolve + ' t' + (c.tg.own ? ' · egen aftale' : '')) %></td>
+<td class="right"><%= c.n %></td><td class="right small"><%= D(c.respAvg) %></td><td class="right small"><%= D(c.resAvg) %></td>
+<td class="right"><%= c.breached ? c.breached : '–' %></td><td class="right" style="color:<%= pcol(c.slaPct) %>"><%= pc(c.slaPct) %></td></tr><% }) %></table><% } %></div>
+
+<div class="card"><h2>Overskredne sager, <%= month %></h2>
+<% if (!breached.length) { %><p class="muted">Ingen sager oprettet i måneden har overskredet fristen. 👍</p><% } else { %>
+<table><tr><th>Sag</th><th>Oprettet</th><th>Første svar</th><th>Løsningstid</th><th>Overskredet</th></tr>
+<% breached.forEach(t => { %><tr><td><span class="pill k-incident"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %> · <%= PRIORITIES[t.priority] %> · <%= CASES.statusLabel(t) %></div></td>
+<td class="small nowrap"><%= fmtDate(t.created_at) %></td><td class="small"><%= D(t.d.respMin) %></td><td class="small"><%= t.d.resMin != null ? D(t.d.resMin) : 'åben' %></td>
+<td class="small"><%= [t.d.respOk === false ? 'svar' : '', t.d.resOk === false ? 'løsning' : ''].filter(Boolean).join(' og ') %></td></tr><% }) %></table><% } %></div>
+<%- include('partials/footer') %>

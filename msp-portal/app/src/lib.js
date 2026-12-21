@@ -74,16 +74,8 @@ function sqlNow(offsetHours = 0) {
 function slaFor(pkg, s = getSettings()) {
   return { response: Number(s[`sla_${pkg}_response`] || 24), resolve: Number(s[`sla_${pkg}_resolve`] || 72) };
 }
-function slaState(t) {
-  if ((t.kind && t.kind !== 'incident') || t.sla_excluded) return 'none';
-  const now = sqlNow();
-  if (t.status === 'resolved') return t.resolved_at && t.resolve_due && t.resolved_at > t.resolve_due ? 'breached' : 'met';
-  if (t.resolve_due && now > t.resolve_due) return 'breached';
-  if (!t.first_response_at && t.response_due && now > t.response_due) return 'breached';
-  const due = !t.first_response_at ? t.response_due : t.resolve_due;
-  if (due && (new Date(due.replace(' ', 'T') + 'Z') - Date.now()) < 2 * 3600e3) return 'warning';
-  return 'ok';
-}
+// Beregningen ligger i sla.js (frister, advarselsgrænse og overholdelse)
+const slaState = (t) => require('./sla').state(t);
 
 // Har brugeren adgang til kundens netværk lige nu?
 function activeGrant(user, customerId) {

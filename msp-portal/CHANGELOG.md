@@ -1,3 +1,10 @@
+## 0.43.0
+- Ny side SLA: åbne incidents tæt på eller over fristen, svar- og løsningstider (gennemsnit og median) pr. sagstype, prioritet og kunde, andel inden for SLA og overskredne sager for den valgte måned. Antallet af sager, der kræver handling, står i menuen.
+- Advarsel før en SLA-frist brydes: når en del af tiden er gået (standard 75 %), og igen når fristen er overskredet, får den tildelte (ellers support) en mail, og der sendes til webhooken. Hver frist meldes én gang.
+- Egen SLA-aftale pr. kunde (svar og løst i timer) under Rediger kunde. Faktorerne for prioritet og advarselsgrænsen kan ændres under Indstillinger. Sagen viser frister, tid tilbage og hvornår der blev svaret og løst.
+- Månedsrapporten er udvidet med lukkede sager og løsningstid, svar- og løsningstider mod aftalen, brugt tid pr. sag, klippekortenes saldo og kommende fornyelser.
+- Månedsrapporten kan sendes sammen med fakturaen: vælg det under Rediger kunde. Rapporten sendes, når fakturaen er sendt, og er fakturaen bogført i Dinero, vedhæftes den samme mail.
+
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
 - Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.

@@ -1,8 +1,13 @@
 // Månedsrapport til kunden: data, PDF (pdfkit, ingen browser) og automatisk udsendelse den 1. i måneden.
 const { db, getSettings, setSetting } = require('./db');
 const lib = require('./lib');
+const K = require('./cases');
+const SLA = require('./sla');
 
-{ const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name); if (!cc.includes('report_mail')) db.exec('ALTER TABLE customers ADD COLUMN report_mail INTEGER NOT NULL DEFAULT 0'); }
+{ const cc = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name); if (!cc.includes('report_mail')) db.exec('ALTER TABLE customers ADD COLUMN report_mail INTEGER NOT NULL DEFAULT 0');
+  // report_mail: 0 = fra, 1 = den 1. i måneden, 2 = sammen med fakturaen (invoices.report_sent_at forhindrer dobbelt udsendelse)
+  require('./billing');
+  if (!db.prepare('PRAGMA table_info(invoices)').all().some((x) => x.name === 'report_sent_at')) db.exec('ALTER TABLE invoices ADD COLUMN report_sent_at TEXT'); }
 
 const MN = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
 const monthLabel = (m) => `${MN[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
@@ -10,6 +15,8 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.e
 const prevMonth = (t = today()) => { const [y, m] = t.split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); };
 const fmt = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('.') : '');
 const pct = (x) => (x == null ? '–' : x.toFixed(2).replace('.', ',') + ' %');
+const num = (n) => (Math.round(Number(n || 0) * 100) / 100).toLocaleString('da-DK');
+const hrs = (min) => `${num(min / 60)} t`;
 
 function data(c, month) {
   const [y, m] = month.split('-').map(Number);
@@ -22,8 +29,27 @@ function data(c, month) {
   const products = db.prepare('SELECT * FROM products WHERE customer_id=?').all(c.id).map((p) => ({ ...p, w: lib.warranty(p) })).filter((p) => p.w.state !== 'ok');
   const renewals = require('./renewals').forCustomer(c.id).filter((r) => r.s.daysLeft <= 90);
   const maint = db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND starts_at<? AND ends_at>=? ORDER BY starts_at').all(c.id, ts_, fs_);
-  const slaN = tickets.filter((t) => t.sla !== 'none').length, slaOk = tickets.filter((t) => t.sla === 'met' || t.sla === 'ok').length;
-  return { c, month, label: monthLabel(month), up, perDevice, alerts, tickets, products, renewals, maint, slaN, slaOk };
+  // Lukket i måneden (også sager oprettet tidligere)
+  const closed = db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind!='problem' AND COALESCE(resolved_at, closed_at)>=? AND COALESCE(resolved_at, closed_at)<? ORDER BY COALESCE(resolved_at, closed_at)").all(c.id, fs_, ts_)
+    .map((t) => ({ ...t, sla: lib.slaState(t), d: SLA.detail(t) }));
+  const sla = SLA.stats(tickets.filter((t) => t.kind === 'incident'));
+  const slaN = sla.slaN, slaOk = sla.slaOk;
+  // Brugt tid i måneden, samlet pr. sag (problemsager er interne og vises som øvrigt arbejde)
+  const df = from.slice(0, 10), dt = to.slice(0, 10);
+  const te = db.prepare('SELECT te.*, t.kind tkind, t.subject tsubject, t.created_at tcreated FROM time_entries te LEFT JOIN tickets t ON t.id=te.ticket_id WHERE te.customer_id=? AND te.date>=? AND te.date<? ORDER BY te.date').all(c.id, df, dt);
+  const groups = new Map();
+  for (const e of te) {
+    const key = e.ticket_id && e.tkind !== 'problem' ? 't' + e.ticket_id : 'x';
+    const g = groups.get(key) || { label: key === 'x' ? 'Øvrigt arbejde' : `${K.ref({ id: e.ticket_id, kind: e.tkind, created_at: e.tcreated })} ${e.tsubject}`, minutes: 0, billable: 0, notes: new Set() };
+    g.minutes += e.minutes; if (e.billable) g.billable += e.minutes; if (key === 'x' && e.description) g.notes.add(String(e.description).split('\n')[0].slice(0, 60));
+    groups.set(key, g);
+  }
+  const time = { minutes: te.reduce((a, e) => a + e.minutes, 0), billable: te.filter((e) => e.billable).reduce((a, e) => a + e.minutes, 0),
+    card: db.prepare('SELECT COALESCE(SUM(u.minutes),0) n FROM hour_card_use u JOIN time_entries te ON te.id=u.time_entry_id WHERE te.customer_id=? AND te.date>=? AND te.date<?').get(c.id, df, dt).n,
+    rows: [...groups.values()].map((g) => ({ ...g, notes: [...g.notes].slice(0, 3).join(', ') })).sort((a, b) => b.minutes - a.minutes) };
+  const cards = require('./hourcards').forCustomer(c.id);
+  cards.active = cards.cards.filter((k) => !k.expired && k.left > 0);
+  return { c, month, label: monthLabel(month), up, perDevice, alerts, tickets, closed, products, renewals, maint, slaN, slaOk, sla, slaT: SLA.targets(c), time, cards, asOf: today() };
 }
 
 function pdf(d) {
@@ -56,12 +82,12 @@ function pdf(d) {
   doc.font('Helvetica').fontSize(12).fillColor(MUTED).text(`${d.label[0].toUpperCase() + d.label.slice(1)} · ${d.c.name}`);
   doc.fontSize(9).text(`${lib.PACKAGES[d.c.package] || ''}${d.c.no_sla ? ' · uden SLA og oppetidsgaranti' : ''}`);
   // Nøgletal
-  const kpi = [[pct(d.up), 'Samlet oppetid'], [String(d.alerts.length), 'Hændelser'], [String(d.tickets.length), 'Sager'], [d.c.no_sla ? '–' : `${d.slaOk}/${d.slaN}`, 'Inden for SLA']];
-  const y0 = doc.y + 16, bw = (W - 3 * 10) / 4;
+  const kpi = [[pct(d.up), 'Samlet oppetid'], [String(d.alerts.length), 'Hændelser'], [`${d.tickets.length} / ${d.closed.length}`, 'Sager oprettet / lukket'], [d.c.no_sla ? '–' : `${d.slaOk}/${d.slaN}`, 'Inden for SLA'], [hrs(d.time.minutes), 'Brugt tid']];
+  const y0 = doc.y + 16, bw = (W - 4 * 8) / 5;
   kpi.forEach(([n, l], i) => {
-    const x = 50 + i * (bw + 10);
+    const x = 50 + i * (bw + 8);
     doc.roundedRect(x, y0, bw, 58, 6).fillAndStroke('#f9fafb', LINE);
-    doc.font('Helvetica-Bold').fontSize(18).fillColor(i === 0 && d.up != null && d.up < 99 ? '#b45309' : INK).text(n, x + 10, y0 + 10, { width: bw - 20 });
+    doc.font('Helvetica-Bold').fontSize(15).fillColor(i === 0 && d.up != null && d.up < 99 ? '#b45309' : INK).text(n, x + 10, y0 + 10, { width: bw - 20 });
     doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(l, x + 10, y0 + 36, { width: bw - 20 });
   });
   doc.y = y0 + 70;
@@ -75,11 +101,33 @@ function pdf(d) {
   h2('Hændelser');
   table([{ t: 'Dato', w: W * 0.16 }, { t: 'Hændelse', w: W * 0.6 }, { t: 'Status', w: W * 0.24 }],
     d.alerts.map((a) => [fmt(a.created_at), a.message, a.resolved_at ? 'løst ' + fmt(a.resolved_at) : 'aktiv']), 'Ingen hændelser i perioden.');
-  h2('Sager');
-  table([{ t: 'Sag', w: W * 0.14 }, { t: 'Emne', w: W * 0.5 }, { t: 'Status', w: W * 0.2 }, { t: 'SLA', w: W * 0.16 }],
-    d.tickets.map((t) => [K.ref(t), t.subject, K.statusLabel(t), { met: 'overholdt', ok: 'overholdt', warning: 'i gang', breached: 'overskredet', none: '–' }[t.sla]]), 'Ingen sager i perioden.');
+  const SL = { met: 'overholdt', ok: 'i gang', warning: 'i gang', breached: 'overskredet', none: '–' };
+  h2('Sager oprettet i måneden');
+  table([{ t: 'Sag', w: W * 0.16 }, { t: 'Emne', w: W * 0.48 }, { t: 'Status', w: W * 0.2 }, { t: 'SLA', w: W * 0.16 }],
+    d.tickets.map((t) => [K.ref(t), t.subject, K.statusLabel(t), SL[t.sla]]), 'Ingen sager i perioden.');
+  h2('Lukkede sager');
+  table([{ t: 'Sag', w: W * 0.16 }, { t: 'Emne', w: W * 0.44 }, { t: 'Lukket', w: W * 0.14 }, { t: 'Løsningstid', w: W * 0.14 }, { t: 'SLA', w: W * 0.12 }],
+    d.closed.map((t) => [K.ref(t), t.subject + (t.close_note ? `\n${String(t.close_note).split('\n')[0].slice(0, 140)}` : ''), fmt(t.resolved_at || t.closed_at), SLA.dur(t.d.resMin), SL[t.sla]]), 'Ingen sager blev lukket i perioden.');
+  if (!d.c.no_sla) {
+    h2('Svar- og løsningstider');
+    table([{ t: 'Incidents i måneden', w: W * 0.4 }, { t: 'Aftalt', w: W * 0.2, a: 'right' }, { t: 'Gennemsnit', w: W * 0.2, a: 'right' }, { t: 'Median', w: W * 0.2, a: 'right' }], [
+      ['Første svar', `${num(d.slaT.response)} t`, SLA.dur(d.sla.respAvg), SLA.dur(d.sla.respMed)],
+      ['Løst', `${num(d.slaT.resolve)} t`, SLA.dur(d.sla.resAvg), SLA.dur(d.sla.resMed)],
+    ], '');
+    doc.moveDown(0.4).font('Helvetica').fontSize(9).fillColor(MUTED).text(`Aftalte frister gælder normal prioritet; høj og kritisk prioritet har kortere frister. ${d.sla.slaN ? `${d.sla.slaOk} af ${d.sla.slaN} afgjorte incidents blev løst inden for fristen.` : 'Ingen afgjorte incidents i perioden.'}`, 50, doc.y, { width: W });
+  }
+  h2('Brugt tid');
+  table([{ t: 'Sag / arbejde', w: W * 0.6 }, { t: 'Timer', w: W * 0.2, a: 'right', b: true }, { t: 'Fakturerbar', w: W * 0.2, a: 'right' }],
+    [...d.time.rows.map((g) => [g.label + (g.notes ? `\n${g.notes}` : ''), hrs(g.minutes), hrs(g.billable)]), ...(d.time.rows.length > 1 ? [['I alt', hrs(d.time.minutes), hrs(d.time.billable)]] : [])], 'Ingen registreret tid i perioden.');
+  if (d.time.card) doc.moveDown(0.4).font('Helvetica').fontSize(9).fillColor(MUTED).text(`${hrs(d.time.card)} af tiden er trukket fra klippekort.`, 50, doc.y, { width: W });
+  if (d.cards.cards.length) {
+    h2(`Klippekort (saldo pr. ${fmt(d.asOf)})`);
+    table([{ t: 'Kort', w: W * 0.4 }, { t: 'Timer', w: W * 0.15, a: 'right' }, { t: 'Brugt', w: W * 0.15, a: 'right' }, { t: 'Tilbage', w: W * 0.15, a: 'right', b: true }, { t: 'Udløber', w: W * 0.15, a: 'right' }],
+      d.cards.cards.filter((k) => !k.expired || k.left > 0).slice(0, 10).map((k) => [k.name, num(k.hours), num(k.used), k.expired ? 'udløbet' : num(k.left), k.expires_on ? fmt(k.expires_on) : '–']), '');
+    if (d.cards.pending > 0) doc.moveDown(0.4).font('Helvetica').fontSize(9).fillColor(MUTED).text(`${num(d.cards.pending)} timer er endnu ikke trukket. Forventet saldo efter næste faktura: ${num(d.cards.est)} timer.`, 50, doc.y, { width: W });
+  }
   if (d.products.length || d.renewals.length) {
-    h2('Udløber snart');
+    h2('Kommende fornyelser og udløb');
     table([{ t: 'Hvad', w: W * 0.55 }, { t: 'Type', w: W * 0.2 }, { t: 'Udløber', w: W * 0.25 }],
       [...d.products.map((p) => [`${p.name}${p.model ? ' (' + p.model + ')' : ''}`, 'Garanti', p.w.daysLeft > 0 ? `${fmt(p.w.end)} (${p.w.daysLeft} dage)` : `udløbet ${fmt(p.w.end)}`]),
         ...d.renewals.map((r) => [r.name, require('./renewals').KINDS[r.kind], r.s.daysLeft >= 0 ? `${fmt(r.expires_on)} (${r.s.daysLeft} dage)` : `udløbet ${fmt(r.expires_on)}`])], '');
@@ -102,8 +150,27 @@ async function sendFor(c, month) {
   if (!c.email) return { ok: false, why: 'Kunden har ingen e-mail.' };
   const buf = await pdf(data(c, month));
   const r = await mail.send({ to: c.email, subject: `Driftsrapport for ${monthLabel(month)}`, attachments: [{ filename: fileName(c, month), content: buf, contentType: 'application/pdf' }],
-    text: `Hej${c.contact_name ? ' ' + c.contact_name.split(' ')[0] : ''}\n\nHer er driftsrapporten for jeres netværk for ${monthLabel(month)}. Den viser oppetid, hændelser og sager i måneden og det, der snart udløber.\n\nHar I spørgsmål, så svar bare på denne mail.\n\nVenlig hilsen\n${s.company_name || 'Din IT-partner'}` });
+    text: `Hej${c.contact_name ? ' ' + c.contact_name.split(' ')[0] : ''}\n\nHer er driftsrapporten for jeres netværk for ${monthLabel(month)}. Den viser oppetid, hændelser og sager i måneden, svar- og løsningstider, brugt tid, klippekort og det, der snart skal fornyes.\n\nHar I spørgsmål, så svar bare på denne mail.\n\nVenlig hilsen\n${s.company_name || 'Din IT-partner'}` });
   return { ok: r !== null, why: r === null ? 'Mailen kunne ikke sendes. Se mailloggen under Indstillinger.' : '' };
+}
+// Kunder med report_mail=2 får rapporten for fakturaens måned, når fakturaen er sendt (Dinero eller markeret som sendt).
+// Er fakturaen bogført i Dinero, hentes den som PDF og vedhæftes samme mail.
+async function sendWithInvoice(invoiceId) {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(invoiceId);
+  if (!inv || inv.report_sent_at || !['exported', 'paid'].includes(inv.status) || !/^\d{4}-\d{2}$/.test(inv.period || '')) return null;
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id);
+  const mail = require('./mail'), s = getSettings();
+  if (!c || c.report_mail !== 2 || !c.email || !mail.on()) return null;
+  db.prepare("UPDATE invoices SET report_sent_at=datetime('now') WHERE id=?").run(inv.id); // før afsendelse, så to klik ikke giver to mails
+  let invPdf = null;
+  if (inv.dinero_guid && inv.dinero_ref) { try { invPdf = await require('./billing').dineroPdf(inv.dinero_guid); } catch (e) { console.error('Faktura-PDF fra Dinero:', e.message); } }
+  const att = [{ filename: fileName(c, inv.period), content: await pdf(data(c, inv.period)), contentType: 'application/pdf' }];
+  if (invPdf) att.unshift({ filename: `faktura-${inv.dinero_ref && inv.dinero_ref !== 'bogført' ? inv.dinero_ref : inv.id}.pdf`, content: invPdf, contentType: 'application/pdf' });
+  const label = monthLabel(inv.period);
+  const r = await mail.send({ to: c.email, subject: invPdf ? `Faktura og driftsrapport for ${label}` : `Driftsrapport for ${label}`, attachments: att,
+    text: `Hej${c.contact_name ? ' ' + c.contact_name.split(' ')[0] : ''}\n\n${invPdf ? `Her er fakturaen for ${label} og driftsrapporten for samme måned.` : `Her er driftsrapporten for ${label}. Fakturaen for måneden får I for sig.`} Rapporten viser oppetid, hændelser, sager, brugt tid, klippekort og det, der snart skal fornyes.\n\nHar I spørgsmål, så svar bare på denne mail.\n\nVenlig hilsen\n${s.company_name || 'Din IT-partner'}` });
+  if (r === null) db.prepare('UPDATE invoices SET report_sent_at=NULL WHERE id=?').run(inv.id);
+  return { ok: r !== null, invoice: !!invPdf };
 }
 async function runMonthly(month = prevMonth()) {
   const out = [];
@@ -120,4 +187,4 @@ function tick() {
   runMonthly().catch((e) => console.error('Rapport-fejl:', e.message));
 }
 
-module.exports = { data, pdf, fileName, sendFor, runMonthly, tick, prevMonth, monthLabel };
+module.exports = { data, pdf, fileName, sendFor, sendWithInvoice, runMonthly, tick, prevMonth, monthLabel };

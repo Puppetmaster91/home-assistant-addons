@@ -16,7 +16,12 @@
 <h2>SLA (timer)</h2>
 <table><tr><th>Pakke</th><th>Første svar</th><th>Løst</th></tr>
 <% for (const p of ['drift','tm','pilot']) { %><tr><td><%= PACKAGES[p] %></td><td><input type="number" name="sla_<%= p %>_response" value="<%= settings['sla_' + p + '_response'] %>"></td><td><input type="number" name="sla_<%= p %>_resolve" value="<%= settings['sla_' + p + '_resolve'] %>"></td></tr><% } %></table>
-<p class="small muted">Høj prioritet = halv tid, kritisk = kvart tid.</p>
+<p class="small muted">Kunder kan have deres egen aftale (Rediger kunde). Fristerne gælder incidents.</p>
+<div class="row"><% for (const p of ['low','normal','high','critical']) { %><div><label>Faktor, <%= PRIORITIES[p].toLowerCase() %></label><input type="number" step="0.05" min="0.05" name="sla_mult_<%= p %>" value="<%= settings['sla_mult_' + p] %>"></div><% } %></div>
+<p class="small muted">Prioriteten ganger fristen: 0,5 giver halv tid, 0,25 kvart tid.</p>
+<div class="row"><div><label>Advar, når så stor en del af tiden er gået (%)</label><input type="number" min="10" max="99" name="sla_warn_pct" value="<%= settings.sla_warn_pct %>"></div></div>
+<input type="hidden" name="sla_notify" value="0"><label><input type="checkbox" name="sla_notify" value="1" style="width:auto" <%= settings.sla_notify !== '0' ? 'checked' : '' %>> Send advarsel på mail (og webhook), før en frist brydes, og når den er brudt</label>
+<p class="small muted">Advarslen går til den, sagen er tildelt, ellers til support. Den sendes én gang pr. frist.</p>
 <h2>Supportadgang</h2>
 <div class="row"><div><label>Standard varighed (timer)</label><input type="number" step="0.5" name="default_access_hours" value="<%= settings.default_access_hours %>"></div><div><label>Max varighed (timer)</label><input type="number" step="0.5" name="max_access_hours" value="<%= settings.max_access_hours %>"></div></div>
 <p><button class="btn">Gem</button></p></form>
@@ -57,8 +62,9 @@
 <div class="card"><h2>Webshop</h2><p>Webshoppen er <strong><%= shopOn ? 'åben' : 'lukket' %></strong>.</p><form method="post" action="/webshop/toggle" class="row"><%- include('partials/csrf') %><button class="btn shrink <%= shopOn ? 'sec' : '' %>"><%= shopOn ? 'Luk webshoppen' : 'Åbn webshoppen' %></button><a class="btn sec shrink" href="/webshop">Varer og ordrer</a></form></div>
 <% const BK = locals.backups || [], bl = locals.backupLast; const mb = (n) => (n / 1048576).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' MB'; %>
 <form class="card" id="reports" method="post" action="/settings/reports"><%- include('partials/csrf') %><h2>Månedsrapporter</h2>
-<p class="small muted">Den 1. i hver måned kl. 8 sendes sidste måneds driftsrapport som PDF til de kunder, der har det slået til under Rediger kunde. Rapporten viser oppetid, hændelser, sager og det, der snart udløber.</p>
-<label><input type="checkbox" name="report_mail_enabled" value="1" style="width:auto" <%= settings.report_mail_enabled === '1' ? 'checked' : '' %>> Send månedsrapporter automatisk</label>
+<p class="small muted">Den 1. i hver måned kl. 8 sendes sidste måneds driftsrapport som PDF til de kunder, der har valgt "Den 1. i hver måned" under Rediger kunde. Rapporten viser oppetid, hændelser, sager, SLA, brugt tid, klippekort og det, der snart udløber.</p>
+<label><input type="checkbox" name="report_mail_enabled" value="1" style="width:auto" <%= settings.report_mail_enabled === '1' ? 'checked' : '' %>> Send månedsrapporter automatisk den 1. i måneden</label>
+<p class="small muted">Kunder med "Sammen med månedens faktura" får rapporten, når fakturaen sendes, også selv om automatisk udsendelse er slået fra her.</p>
 <% let rl = null; try { rl = JSON.parse(settings.report_last || 'null'); } catch (e) {} %><% if (rl) { %><p class="small">Seneste udsendelse <%= fmtDate(rl.at) %> (<%= rl.month %>): <%= rl.sent %> sendt<%= rl.failed ? ', ' + rl.failed + ' fejlede' : '' %>.</p><% } %>
 <p><button class="btn">Gem</button></p></form>
 <form class="card" id="caseno" method="post" action="/settings/caseno"><%- include('partials/csrf') %><h2>Sagsnumre</h2>
