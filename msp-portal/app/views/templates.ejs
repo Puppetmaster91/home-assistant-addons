@@ -1,32 +1,33 @@
 <%- include('partials/header') %>
-<% const cats = T.categories(), codes = T.codes();
-const tform = (t, px) => { t = t || {}; const cur = t.close_code ? t.kind + '|' + t.close_code : ''; let found = !cur; %>
-<div class="row"><div class="shrink"><label for="<%= px %>-type">Type</label><select id="<%= px %>-type" name="type" data-tpltype><% for (const [k, v] of Object.entries(T.TYPES)) { %><option value="<%= k %>" <%= (t.type || 'reply') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<% const cats = T.categories(), canEdit = may('templates');
+const tform = (t, px) => { t = t || {}; %>
+<div class="row"><div class="shrink"><label for="<%= px %>-type">Type</label><select id="<%= px %>-type" name="type" data-tpltype><% for (const [k, v] of Object.entries(T.TYPES)) { %><option value="<%= k %>" <%= (t.type || (tab === 'global' ? 'close' : 'reply')) === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
 <div><label for="<%= px %>-title">Titel *</label><input id="<%= px %>-title" name="title" required maxlength="120" value="<%= t.title || '' %>"></div>
 <div><label for="<%= px %>-cat">Kategori</label><input id="<%= px %>-cat" name="category" maxlength="60" list="tpl-cats" value="<%= t.category || '' %>"></div>
-<div><label for="<%= px %>-kind">Bruges på</label><select id="<%= px %>-kind" name="kind"><option value="">Alle sagstyper</option><% for (const [k, v] of Object.entries(CASES.KINDS)) { %><option value="<%= k %>" <%= t.kind === k ? 'selected' : '' %>><%= v.plural %></option><% } %></select></div></div>
+<div><label for="<%= px %>-kind">Fane</label><select id="<%= px %>-kind" name="kind"><% for (const [k, v] of Object.entries(T.TABS)) { %><option value="<%= k === 'global' ? '' : k %>" <%= tab === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
 <label for="<%= px %>-body">Tekst *</label><textarea id="<%= px %>-body" name="body" required maxlength="4000" rows="8"><%= t.body || '' %></textarea>
-<div data-tplclose <%= t.type === 'close' ? '' : 'hidden' %>><label for="<%= px %>-code">Lukkekode (valgfri)</label><select id="<%= px %>-code" name="close_code"><option value="">Vælges på sagen</option>
-<% codes.forEach(g => { %><optgroup label="<%= g.label %>"><% g.codes.forEach(c => { const v = g.kind + '|' + c; if (v === cur) found = true; %><option value="<%= v %>" <%= v === cur ? 'selected' : '' %>><%= c %></option><% }) %></optgroup><% }) %>
-<% if (!found) { %><option value="<%= cur %>" selected><%= t.close_code %></option><% } %></select>
-<p class="small muted">Vælger du en lukkekode, gælder teksten kun kodens sagstype, og koden udfyldes sammen med teksten.</p></div>
+<% if (tab !== 'global') { %><div data-tplclose><label for="<%= px %>-code">Lukkekode (valgfri)</label><select id="<%= px %>-code" name="close_code"><option value="">Vælges på sagen</option>
+<% [...codes, ...(t.close_code && !codes.includes(t.close_code) ? [t.close_code] : [])].forEach(c => { %><option <%= c === t.close_code ? 'selected' : '' %> value="<%= c %>"><%= c %></option><% }) %></select></div><% } %>
 <% }; %>
 <div class="head"><div><h1>Svarbibliotek</h1><div class="muted small">Faste svar og løsningstekster, der kan sættes ind på sagerne med ét klik og rettes, før de sendes.</div></div>
-<div class="acts"><button class="btn" data-open="new-tpl">+ Ny skabelon</button></div></div>
+<% if (canEdit) { %><div class="acts"><button class="btn" data-open="new-tpl">+ Ny skabelon</button></div><% } %></div>
+<nav class="tabs"><% for (const [k, v] of Object.entries(T.TABS)) { %><a class="<%= tab === k ? 'on' : '' %>" href="/templates?tab=<%= k %>"><span><%= v %></span> (<%= counts[k] %>)</a><% } %></nav>
+<p class="small muted"><%= tab === 'global' ? 'Teksterne her kan bruges på alle sagstyper. Skriv {din_sagstype} i teksten, så står der fx "dit incident" eller "din change" på sagen.' : 'Teksterne her vises kun på denne sagstype. De globale tekster vises også på sagen.' %><% if (tab === 'problem') { %> <span>Problemsager er interne, så kunden får hverken svar eller mail herfra.</span><% } %></p>
+<% if (!canEdit) { %><p class="flash info small">Du kan bruge teksterne på sagerne. Det kræver rettigheden Svarbibliotek at rette dem.</p><% } else { %>
 <datalist id="tpl-cats"><% cats.forEach(c => { %><option value="<%= c %>"></option><% }) %></datalist>
 <form class="card formcard" id="new-tpl" <%= draft ? '' : 'hidden' %> method="post" action="/templates"><%- include('partials/csrf') %><h2>Ny skabelon</h2>
 <% if (draft) { %><p class="small muted">Teksten er hentet fra sagen. Fjern navne og andre oplysninger om kunden, før du gemmer.</p><% } %><% tform(draft, 'nt') %>
-<p><button class="btn">Gem</button> <button type="button" class="btn sec" data-open="new-tpl">Annullér</button></p></form>
+<p><button class="btn">Gem</button> <button type="button" class="btn sec" data-open="new-tpl">Annullér</button></p></form><% } %>
 <details class="card small"><summary>Felter, der udfyldes automatisk</summary><table class="small"><% for (const [k, v] of Object.entries(T.FIELDS)) { %><tr><td class="mono" translate="no">{<%= k %>}</td><td><%= v %></td></tr><% } %></table></details>
-<% for (const [type, head] of [['reply', 'Faste svar'], ['close', 'Løsningstekster']]) { const rows = T.list(type); %>
+<% for (const [type, head] of [['reply', 'Faste svar'], ['close', 'Løsningstekster']]) { const rows = T.list(type, tab); %>
 <div class="card"><h2><%= head %></h2>
-<% if (!rows.length) { %><p class="muted">Ingen skabeloner endnu.</p><% } else { %><table><tr><th>Titel</th><th>Kategori</th><th>Bruges på</th><th></th></tr>
+<% if (!rows.length) { %><p class="muted">Ingen skabeloner endnu.</p><% } else { %><table><tr><th>Titel</th><th>Kategori</th><% if (type === 'close' && tab !== 'global') { %><th>Lukkekode</th><% } %><% if (canEdit) { %><th></th><% } %></tr>
 <% rows.forEach(t => { %><tr id="tpl-<%= t.id %>"><td><details <%= edit === t.id ? 'open' : '' %>><summary><strong translate="no"><%= t.title %></strong><% if (!t.active) { %> <span class="pill">skjult</span><% } %></summary>
-<form method="post" action="/templates"><%- include('partials/csrf') %><input type="hidden" name="id" value="<%= t.id %>"><% tform(t, 't' + t.id) %><p><button class="btn sm">Gem</button></p></form></details>
+<% if (canEdit) { %><form method="post" action="/templates"><%- include('partials/csrf') %><input type="hidden" name="id" value="<%= t.id %>"><% tform(t, 't' + t.id) %><p><button class="btn sm">Gem</button></p></form><% } else { %><div class="small" translate="no" style="white-space:pre-wrap;margin:.4rem 0"><%= t.body %></div><% } %></details>
 <div class="small muted" translate="no"><%= t.body.replace(/\s+/g, ' ').slice(0, 110) %><%= t.body.length > 110 ? '…' : '' %></div></td>
 <td class="small" translate="no"><%= t.category || '–' %></td>
-<td class="small"><%= t.kind ? CASES.KINDS[t.kind].plural : 'Alle sagstyper' %><% if (t.close_code) { %><div class="muted"><%= t.close_code %></div><% } %></td>
-<td class="right nowrap"><form class="inline" method="post" action="/templates/<%= t.id %>/toggle"><%- include('partials/csrf') %><button class="btn sm sec"><%= t.active ? 'Skjul' : 'Vis' %></button></form>
-<form class="inline" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet skabelonen?"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form></td></tr><% }) %></table><% } %></div><% } %>
-<script>document.querySelectorAll('[data-tpltype]').forEach((s) => { const box = s.form.querySelector('[data-tplclose]'), set = () => { box.hidden = s.value !== 'close'; }; s.addEventListener('change', set); set(); });</script>
+<% if (type === 'close' && tab !== 'global') { %><td class="small"><%= t.close_code || '–' %></td><% } %>
+<% if (canEdit) { %><td class="right nowrap"><form class="inline" method="post" action="/templates/<%= t.id %>/toggle"><%- include('partials/csrf') %><button class="btn sm sec"><%= t.active ? 'Skjul' : 'Vis' %></button></form>
+<form class="inline" method="post" action="/templates/<%= t.id %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet skabelonen?"><%- include('partials/csrf') %><button class="btn sm sec">Slet</button></form></td><% } %></tr><% }) %></table><% } %></div><% } %>
+<script>document.querySelectorAll('[data-tpltype]').forEach((s) => { const box = s.form.querySelector('[data-tplclose]'), set = () => { if (box) box.hidden = s.value !== 'close'; }; s.addEventListener('change', set); set(); });</script>
 <%- include('partials/footer') %>

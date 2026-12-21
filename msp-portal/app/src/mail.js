@@ -98,7 +98,7 @@ function footer(t, forCustomer = true) {
 
 async function notifyCustomer(ticketId, body, { intro = '', must = false } = {}) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(ticketId);
-  if (!t || !on()) return null;
+  if (!t || !on() || t.kind === 'problem') return null; // problemsager er interne
   const r = threadRefs(t.id);
   return send({ to: customerRecipients(t, { must }), subject: subjectFor(t), text: `${intro ? intro + '\n\n' : ''}${body}${footer(t)}`, ticketId: t.id, inReplyTo: r.last, references: r.refs });
 }

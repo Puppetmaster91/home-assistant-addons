@@ -21,6 +21,7 @@ const PERMS = {
   'time.delete': ['Slette tid', 'Slette tidsregistreringer og materialer'],
   payroll: ['Løn', 'Se og rette løn og markere udbetalinger'],
   vault: ['Adgangskoder', 'Se, kopiere og rette kunders adgangskoder i den krypterede boks'],
+  templates: ['Svarbibliotek', 'Oprette, rette og slette faste svar og løsningstekster til sager'],
   website: ['Hjemmeside', 'Rette den offentlige hjemmeside: sider, menu, tekster og billeder'],
 };
 const AREA_ORDER = ['director', 'hr', 'support', 'sales'];

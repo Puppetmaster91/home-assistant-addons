@@ -1,8 +1,8 @@
-<%# Vælger til svarbiblioteket: list = skabeloner fra forTicket, target = id på tekstfeltet, code = id på lukkekoden (valgfri) %>
-<% const groups = [...new Set(list.map(x => x.category || ''))]; %>
+<%# Vælger til svarbiblioteket: list = skabeloner fra forTicket, kind = sagstypen, target = id på tekstfeltet, code = id på lukkekoden (valgfri) %>
+<% const groups = [...new Set(list.map(x => x.group))]; %>
 <div class="row" style="align-items:center"><select data-tplfor="<%= target %>" data-tplcode="<%= locals.code || '' %>" aria-label="<%= label %>"><option value=""><%= label %></option>
-<% groups.forEach(g => { const items = list.filter(x => (x.category || '') === g); if (g) { %><optgroup label="<%= g %>"><% } items.forEach(x => { %><option value="<%= x.id %>" data-body="<%= x.text %>" data-code="<%= x.close_code || '' %>" translate="no"><%= x.title %></option><% }); if (g) { %></optgroup><% } }) %></select>
-<a class="small shrink" href="/templates">Ret biblioteket</a></div>
+<% groups.forEach(g => { const items = list.filter(x => x.group === g); if (g) { %><optgroup label="<%= g %>"><% } items.forEach(x => { %><option value="<%= x.id %>" data-body="<%= x.text %>" data-code="<%= x.close_code || '' %>" translate="no"><%= x.title %></option><% }); if (g) { %></optgroup><% } }) %></select>
+<% if (may('templates')) { %><a class="small shrink" href="/templates?tab=<%= kind %>">Ret biblioteket</a><% } %></div>
 <script>(() => { const s = document.currentScript.previousElementSibling.querySelector('select'); s.addEventListener('change', () => {
   const o = s.selectedOptions[0], ta = document.getElementById(s.dataset.tplfor), code = document.getElementById(s.dataset.tplcode); if (!o.value) return;
   ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' + o.dataset.body : o.dataset.body; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 4, 420) + 'px';

@@ -1,3 +1,10 @@
+## 0.60.0
+- Svarbiblioteket kan kun rettes af brugere med den nye rettighed Svarbibliotek. Administratorer har den; andre roller får den under Roller og AD. Support kan stadig se og bruge teksterne på sagerne.
+- Svarbiblioteket er delt op i fanerne Global, Incident, Change, Projekt og Problem. Teksterne fra før ligger nu på hver sin fane. På sagen vises sagstypens egne tekster først og derefter de globale.
+- Nye felter til teksterne: {sagstype} giver fx "incident", og {din_sagstype} giver "dit incident", "din change", "dit projekt" eller "dit problem". Med stort D ({Din_sagstype}) starter det med stort.
+- Fire nye tekster, bl.a. den globale løsningstekst "Løst", som passer til alle sagstyper.
+- Rettet: et svar på en problemsag kunne blive sendt som mail til kunden. Problemsager er interne og sender nu aldrig mail til kunden.
+
 ## 0.59.0
 - Backup-tjek: Indstillinger → Sikkerhed og backup viser, hvor gammel den nyeste backup er. Er den for gammel (standard 36 timer), eller fejler en backup, kopien eller en test, vises en advarsel øverst i portalen for brugere med rettigheden Indstillinger, og der sendes mail og webhook, højst én gang i døgnet for samme problem.
 - Test af gendannelse med ét klik ud for hver backup, og automatisk én gang om ugen. Backuppen pakkes ud i en midlertidig mappe, databasen kontrolleres, og det tjekkes, at filerne er med. De rigtige data røres ikke.
