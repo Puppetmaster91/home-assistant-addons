@@ -77,6 +77,8 @@ function all() {
     .map((s) => ({ ...s, n: count(s), q: quantity(s), mrr: Math.round(quantity(s) * s.unit_price * 100) / 100 }));
 }
 
+// Skjult felt (0) efterfulgt af afkrydsningsfelt (1) sendes som en liste; den sidste værdi gælder
+const on = (v) => { if (v === undefined) return 1; const x = [].concat(v).pop(); return x === '1' || x === 'on' ? 1 : 0; };
 const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 const date = (v) => (/^\d{4}-\d{2}(-\d{2})?$/.test(String(v || '')) ? (v.length === 7 ? v + '-01' : v) : null);
 // Felter fra formularen. Kaster en fejl med dansk tekst ved ugyldige værdier.
@@ -88,7 +90,7 @@ function fields(b) {
   if (![unit_price, qty, min_qty].every(Number.isFinite) || qty < 0 || min_qty < 0) throw new Error('Ugyldigt tal.');
   const T = require('./devices').TYPES;
   return { name, basis, device_type: basis === 'devices' && T[b.device_type] ? b.device_type : null, qty, min_qty, unit_price,
-    period_months: PERIODS[b.period_months] ? Number(b.period_months) : 1, start_on: date(b.start_on), end_on: date(b.end_on), active: b.active === undefined || b.active === '1' || b.active === 'on' ? 1 : 0 };
+    period_months: PERIODS[b.period_months] ? Number(b.period_months) : 1, start_on: date(b.start_on), end_on: date(b.end_on), active: on(b.active) };
 }
 function create(customerId, b) {
   const f = fields(b);

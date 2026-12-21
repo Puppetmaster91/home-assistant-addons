@@ -1,3 +1,7 @@
+## 0.49.0
+- Rettet: ydelser og abonnementer blev altid gemt som skjulte/inaktive, uanset afkrydsningen "Vises på tilbud" og "Aktiv". Ydelser, der er gemt som skjulte i 0.47 og 0.48, vises igen efter opdateringen.
+- Nyt tilbud: feltet Pakke hedder nu Kundens pakke og forklarer, at klippekort, abonnementer og andre ydelser vælges fra prislisten.
+
 ## 0.48.0
 - Tilbud: ydelser fra prislisten kan vælges direkte, når et nyt tilbud oprettes, og vælgeren "Tilføj fra prislisten" står nu lige under tilbuddets linjer. Er tilbuddet besvaret, står der, at det ikke længere kan rettes.
 

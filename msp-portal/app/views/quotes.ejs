@@ -8,9 +8,10 @@
 <form class="card" method="post" action="/quotes" style="max-width:760px"><%- include('partials/csrf') %><h2>Nyt tilbud</h2>
 <div class="row"><div><label>Eksisterende kunde</label><select name="customer_id"><option value="">– ny kunde –</option><% customers.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %></select></div><div><label>…eller navn på ny kunde</label><input name="prospect_name"></div></div>
 <label>Titel</label><input name="title" required placeholder="fx Nyt netværk til kontoret">
-<div class="row"><div><label>Pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+<div class="row"><div><label title="Kundens driftsaftale. Ydelser som klippekort og abonnementer vælges nedenfor.">Kundens pakke</label><select name="package"><% for (const [k,v] of Object.entries(PACKAGES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
 <div><label>Størrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
 <div><label>Afstand km</label><input type="number" name="distance_km" value="10"></div><div><label>Gyldig til</label><input type="date" name="valid_until"></div></div>
+<p class="small muted">Pakken er kundens driftsaftale (Drift giver en linje med den faste månedspris). Klippekort, abonnementer og andre ydelser vælger du herunder eller på tilbuddet.</p>
 <% if (services.length) { %><label>Ydelser fra prislisten (valgfri)</label><div class="small">
 <% services.forEach(s => { %><label style="font-weight:normal"><input type="checkbox" name="service" value="<%= s.id %>" style="width:auto"> <%= s.name %> <span class="muted">(<%= SV.priceLabel(s) %>)</span></label><% }) %></div>
 <% } else { %><p class="small muted">Opret din prisliste under <a href="/services">Ydelser</a>, så kan du vælge klippekort og abonnementer direkte her.</p><% } %>

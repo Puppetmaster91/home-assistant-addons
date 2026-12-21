@@ -14,8 +14,13 @@ CREATE TABLE IF NOT EXISTS services (
 { const has = (c) => db.prepare('PRAGMA table_info(quote_lines)').all().some((x) => x.name === c);
   for (const [c, d] of [['basis', "TEXT NOT NULL DEFAULT 'fixed'"], ['device_type', 'TEXT'], ['service_id', 'INTEGER']]) if (!has(c)) db.exec(`ALTER TABLE quote_lines ADD COLUMN ${c} ${d}`); }
 
+// Engangsrettelse: i 0.47–0.48 blev alle ydelser gemt som skjulte (afkrydsningsfeltet blev læst forkert)
+{ const { getSettings, setSetting } = require('./db');
+  if (!getSettings()['services.fix_active']) { db.exec('UPDATE services SET active=1'); setSetting('services.fix_active', '1'); } }
 const KINDS = { once: 'Engangsbeløb', hours: 'Timer', sub: 'Abonnement', card: 'Klippekort' };
 const r2 = (n) => Math.round(n * 100) / 100;
+// Skjult felt (0) efterfulgt af afkrydsningsfelt (1) sendes som en liste; den sidste værdi gælder
+const on = (v) => { if (v === undefined) return 1; const x = [].concat(v).pop(); return x === '1' || x === 'on' ? 1 : 0; };
 const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 
 const list = (all = false) => db.prepare(`SELECT * FROM services ${all ? '' : 'WHERE active=1'} ORDER BY sort, kind, name`).all();
@@ -39,7 +44,7 @@ function fields(b) {
   const T = require('./devices').TYPES;
   return { name, kind, description: String(b.description || '').trim().slice(0, 500) || null, qty, unit_price,
     period_months: kind === 'sub' && SUBS.PERIODS[b.period_months] ? Number(b.period_months) : 1, basis,
-    device_type: basis === 'devices' && T[b.device_type] ? b.device_type : null, active: b.active === undefined || b.active === '1' || b.active === 'on' ? 1 : 0 };
+    device_type: basis === 'devices' && T[b.device_type] ? b.device_type : null, active: on(b.active) };
 }
 function create(b) {
   const f = fields(b), sort = db.prepare('SELECT COALESCE(MAX(sort),0)+1 n FROM services').get().n;
