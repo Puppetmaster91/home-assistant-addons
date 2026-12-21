@@ -1,3 +1,9 @@
+## 0.54.0
+- Indstillinger er delt op i emner med en menu til venstre: Firma, Fakturering og moms, Sager og SLA, Rapporter og udløb, Integrationer, Sikkerhed og backup samt Hjemmeside og webshop. Hvert kort gemmes for sig.
+- Søgefelt i Indstillinger, som finder en indstilling på tværs af emnerne, også enkelte felter i integrationerne og det, der er flyttet andre steder hen.
+- Helligdage og firmaets fridage har fået deres egen side under Personale → Helligdage og fridage med en liste over de kommende dage. HR og ledelsen kan rette dem uden adgang til Indstillinger.
+- SLA-siden har et link direkte til frister og advarsler.
+
 ## 0.53.0
 - Pakker er flyttet fra Indstillinger til Salg → Ydelser. Du kan selv oprette, rette, skjule og slette pakker med navn, beskrivelse, afregning (fast månedspris, efter forbrug eller gratis), priser, timepris og SLA-frister. Drift, Time and material og Pilot ligger der fra start med de priser og frister, du har i dag. En pakke, der er i brug, kan skjules, men ikke slettes.
 - Hjemmesidens "Pakker og priser" viser nu de pakker, du har valgt skal vises på hjemmesiden, med prisberegner for pakker med fast månedspris.

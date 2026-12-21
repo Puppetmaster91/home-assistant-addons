@@ -62,7 +62,7 @@ router.post('/webshop/toggle', requirePerm('settings'), (req, res) => {
   const on = shop.on(); setSetting('shop_enabled', on ? '0' : '1');
   audit(req.user.id, on ? 'shop.closed' : 'shop.opened', null, null, req.ip);
   flash(req, 'ok', on ? 'Webshoppen er lukket.' : 'Webshoppen er åben.');
-  res.redirect(req.get('referer')?.includes('/settings') ? '/settings' : '/webshop');
+  res.redirect(req.get('referer')?.includes('/settings') ? '/settings#webshop' : '/webshop');
 });
 const itemFields = (b) => [b.name, b.vendor || null, b.model || null, b.category || null, b.description || null, Number(b.price || 0), b.stock === '' || b.stock == null ? null : Math.max(0, Number(b.stock)), Number(b.warranty_months || 0), b.active ? 1 : 0];
 router.post('/webshop/items', requireRole(...SALES), (req, res) => {

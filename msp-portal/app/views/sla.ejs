@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <% const D = SLA.dur, pc = (x) => x == null ? '–' : x.toFixed(1).replace('.', ',') + ' %', pcol = (x) => x == null ? '' : x >= 95 ? 'var(--ok)' : x >= 80 ? 'var(--warn)' : 'var(--bad)'; %>
-<div class="head"><div><h1>SLA</h1><div class="small muted">Svar- og løsningstider på sager. Frister gælder incidents og følger kundens pakke eller egen aftale og sagens prioritet.</div></div>
+<div class="head"><div><h1>SLA</h1><div class="small muted">Svar- og løsningstider på sager. Frister gælder incidents og følger kundens pakke eller egen aftale og sagens prioritet.</div><% if (may('settings')) { %><div class="small"><a href="/settings#sla">Ret frister og advarsler</a></div><% } %></div>
 <form><input type="month" name="month" value="<%= month %>" onchange="this.form.submit()"></form></div>
 <div class="grid g4">
   <div class="card stat"><div class="n"><%= open.length %></div><div class="l">Åbne incidents med frist</div></div>

@@ -34,6 +34,7 @@
     <% if (locals.isLeader) { %><%- nav('/stats', 'Statistik') %><% } %>
     <%- nav('/departments', 'Afdelinger', locals.hrRequests || '') %>
     <%- nav('/org', 'Organisation') %>
+    <% if (can('director','hr') || may('settings')) { %><%- nav('/daysoff', 'Helligdage og fridage') %><% } %>
     <% if (can('director','support','hr') || may('payroll')) { %>
       <div class="sec">Brugere</div>
       <% if (can('director','hr')) { %><%- nav('/staff', 'Medarbejdere') %><% } %><% if (may('payroll')) { %><%- nav('/payroll', 'Lønudbetaling', locals.payrollTodo || '') %><% } %>

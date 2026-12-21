@@ -70,7 +70,7 @@ const monthLabel = (k) => MONTHS[Number(k.slice(5, 7)) - 1] + (k.slice(5, 7) ===
 const fmtDay = (s) => `${WD[dow(s)]} ${Number(s.slice(8, 10))}/${Number(s.slice(5, 7))}`;
 
 // Danske helligdage (Store Bededag er afskaffet fra 2024)
-// Firmaets ekstra fridage (ikke officielle helligdage), slås til og fra under Indstillinger
+// Firmaets ekstra fridage (ikke officielle helligdage), slås til og fra under Personale → Helligdage og fridage
 const DAYS_OFF = { grundlovsdag: ['06-05', 'Grundlovsdag'], juleaften: ['12-24', 'Juleaftensdag'], nytaarsaften: ['12-31', 'Nytårsaftensdag'] };
 db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('days_off','grundlovsdag,juleaften,nytaarsaften')").run();
 let holidayCache = {}, offRead = 0, offVal = null;

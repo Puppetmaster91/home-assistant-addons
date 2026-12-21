@@ -161,3 +161,9 @@ pre.kbcode{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;ove
 @media print{.topo-bar,.topo-legend,.topo-panel{display:none}.topo-wrap{height:auto;min-height:0;border:0}}
 .sender{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-direction:row-reverse;margin-bottom:1rem}.sender img{max-height:60px;max-width:220px}
 details.cc{border-top:1px solid var(--line);padding:.5rem 0}.ccren{display:flex;gap:.4rem;align-items:center}.ccren input{padding:.2rem .45rem;font-size:.85rem}
+/* Indstillinger: emner til venstre og søgning på tværs */
+.setwrap{display:grid;grid-template-columns:210px minmax(0,860px);gap:1.5rem;align-items:start}.setsearch{flex:0 1 320px}
+.setnav{position:sticky;top:1rem;display:flex;flex-direction:column;gap:2px}.setnav a{padding:.45rem .7rem;border-radius:6px;color:var(--ink)}.setnav a:hover{background:#e8edf5;text-decoration:none}.setnav a.on{background:var(--brand);color:var(--brand-ink)}
+.setnav .sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:1rem .7rem .3rem}.setmain .card{scroll-margin-top:1rem}.sth{margin:.2rem 0 .75rem}
+.setlink{display:flex;flex-direction:column;color:var(--ink)}.sethit{background:#fff4d6;color:var(--ink);border-radius:4px}
+@media (max-width:900px){.setwrap{grid-template-columns:minmax(0,1fr)}.setnav{position:static;flex-direction:row;flex-wrap:wrap}.setnav .sec{display:none}.setsearch{flex:1 1 100%}}

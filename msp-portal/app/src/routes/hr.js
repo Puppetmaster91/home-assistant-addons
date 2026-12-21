@@ -203,14 +203,20 @@ router.post('/leave/:id/cancel', ANY, (req, res) => {
   res.redirect(r.user_id === req.user.id ? '/calendar#ferie' : '/leave');
 });
 
-router.post('/settings/daysoff', requirePerm('settings'), (req, res) => {
+// Helligdage og firmaets fridage: HR, ledelsen og brugere med rettigheden "settings"
+const DAYS = (req, res, next) => (is(req.user, 'director', 'hr') ? next() : requirePerm('settings')(req, res, next));
+router.get('/daysoff', DAYS, (req, res) => {
+  const t = U.today(), y = Number(t.slice(0, 4));
+  res.render('daysoff', { title: 'Helligdage og fridage', H, hols: [y, y + 1].flatMap((n) => Object.entries(H.holidays(n))).filter(([d]) => d >= t).sort() });
+});
+router.post('/daysoff', DAYS, (req, res) => {
   const v = [].concat(req.body.off || []).filter((k) => H.DAYS_OFF[k]).join(',');
   db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('days_off',?)").run(v);
   db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('extra_days_period',?)").run(req.body.extra_days_period === 'kalender' ? 'kalender' : 'feriear');
   { const n = Number(String(req.body.extra_day_divisor || '').replace(',', '.')); if (n >= 1 && n <= 31) db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('extra_day_divisor',?)").run(String(n)); }
   H.resetHolidays();
   U.log(req.user.id, null, 'settings.days_off', v || 'ingen', req.ip);
-  flash(req, 'ok', 'Fridagene er gemt.'); res.redirect('/settings');
+  flash(req, 'ok', 'Fridagene er gemt.'); res.redirect('/daysoff');
 });
 
 // ---------- Vagtplan ----------

@@ -30,7 +30,7 @@ Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" 
 Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx Proxy Manager også.
 
 ## Lukkekoder på sager
-Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Koderne rettes under Indstillinger → Lukkekoder: tilføj, ret, skjul eller slet én ad gangen pr. sagstype. En kode, der er brugt på sager, kan kun skjules, og omdøber du den, følger sagerne med.
+Når en sag lukkes (Løst, Gennemført, Afsluttet osv.), skal der vælges en lukkekode og skrives en lukketekst. Lukketeksten er synlig for kunden som "Løsning" og kommer med i mailen; på problemsager er den intern. Koderne rettes under Indstillinger → Sager og SLA → Lukkekoder: tilføj, ret, skjul eller slet én ad gangen pr. sagstype. En kode, der er brugt på sager, kan kun skjules, og omdøber du den, følger sagerne med.
 
 ## Overvågning og prober
 
@@ -44,14 +44,14 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
   node:22-alpine sh -c 'wget -qO /tmp/i.sh "$PORTAL/probe/install.sh" && sh /tmp/i.sh'
 ```
 
-- Proben laver kun udgående HTTPS-forbindelser til portalen. Portalen skal derfor kunne nås udefra på adressen under Indstillinger → Portalens offentlige adresse, og stierne `/api/probe/` og `/probe/` skal være åbne i din reverse proxy.
+- Proben laver kun udgående HTTPS-forbindelser til portalen. Portalen skal derfor kunne nås udefra på adressen under Indstillinger → Firma → Portalens offentlige adresse, og stierne `/api/probe/` og `/probe/` skal være åbne i din reverse proxy.
 - Proben henter den nyeste version fra portalen, hver gang den starter.
 - **Overlappende IP-net:** hvert check hører til én kunde og én probe. Proben henter kun sine egne checks og rapporterer på checkets id, så to kunder med samme net (fx 10.1.0.0/24) blandes aldrig sammen.
 - Når et check er kritisk det valgte antal gange i træk, kommer der en alarm og en incident. Udstyr i planlagt vedligehold (PME) giver ingen alarm. Svarer en probe ikke i 5 minutter, kommer der også en alarm.
 
 ## Udløb, gentagende opgaver og notifikationer
 - **Automatisk udløbsdato**: opret et domæne eller SSL-certifikat under kunden → Garanti og licenser, skriv domænet eller værten i Reference (fx `firma.dk` eller `www.firma.dk:8443`), og sæt flueben ved "Hent udløbsdatoen automatisk". Domæner slås op via RDAP (rdap.org sender videre til registret). Har en endelse ingen RDAP, står fejlen ved posten, og datoen skal skrives selv.
-- **Sag ved udløb**: Indstillinger → Udløbsadvarsler → "Opret en sag på kunden". Første gang oprettes sager for alt, der allerede er inden for advarselsgrænsen.
+- **Sag ved udløb**: Indstillinger → Rapporter og udløb → Udløbsadvarsler → "Opret en sag på kunden". Første gang oprettes sager for alt, der allerede er inden for advarselsgrænsen.
 - **Gentagende opgaver**: menuen Sager → Gentagende opgaver. Sagen oprettes det valgte antal dage før forfaldsdatoen (tjekkes hvert 5. minut). Var portalen slukket længe, laves kun én sag, og datoen springer frem.
 - **Notifikationer**: Indstillinger → Integrationer → Notifikationer. Læg telefonnummer på medarbejderne og en vagtplan (afdeling med vagtordning), eller skriv faste numre. Til push er ntfy nemmest: installér ntfy-appen, abonnér på et langt, hemmeligt emne, og skriv `https://ntfy.sh/<emne>` i feltet. Brug Send testbesked for at prøve. Helligdage følger portalens helligdagskalender.
 
@@ -80,13 +80,13 @@ Med Dineros API (kræver et abonnement med API-adgang) sendes de godkendte faktu
 3. Udfyld Dinero under Indstillinger → Integrationer i portalen sammen med organisations-ID'et (står i Dineros adresse efter login), og tryk Test forbindelsen.
 4. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme eller lægges som kladder i Dinero.
 
-Er du momsfritaget (Indstillinger → Moms), så vælg en salgskonto uden moms i Dinero, da Dinero beregner moms ud fra kontoen.
+Er du momsfritaget (Indstillinger → Fakturering og moms), så vælg en salgskonto uden moms i Dinero, da Dinero beregner moms ud fra kontoen.
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
 ## SLA og svartider
 
-Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Salg → Ydelser → Pakker). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.
+Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Salg → Ydelser → Pakker). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger → Sager og SLA. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.
 
 Når en given del af tiden er gået (standard 75 %), vises sagen som "snart" og der sendes en advarsel til den, sagen er tildelt (ellers til support) på mail og til webhooken under Integrationer. Der sendes også besked, når fristen er overskredet. Hver frist meldes én gang.
 
@@ -96,7 +96,7 @@ Siden SLA (support og ledelse) viser åbne sager tæt på eller over fristen, ge
 
 Under kunden (knappen Månedsrapport) og i kundeportalen kan rapporten ses og hentes som PDF. Den viser oppetid, hændelser, sager oprettet og lukket i måneden, svar- og løsningstider, brugt tid pr. sag, klippekortenes saldo og kommende fornyelser og udløb.
 
-Under Rediger kunde vælger du, om rapporten sendes automatisk: den 1. i hver måned (kræver også, at Månedsrapporter er slået til under Indstillinger) eller sammen med månedens faktura. Sammen med fakturaen betyder, at rapporten for fakturaens måned sendes, når fakturaen er sendt til Dinero, eksporteret som CSV med markering eller markeret som sendt. Er fakturaen bogført i Dinero, hentes den som PDF og vedhæftes samme mail. Ellers sendes rapporten alene, og fakturaen sendes fra Dinero som normalt. Rapporten sendes én gang pr. faktura.
+Under Rediger kunde vælger du, om rapporten sendes automatisk: den 1. i hver måned (kræver også, at Månedsrapporter er slået til under Indstillinger → Rapporter og udløb) eller sammen med månedens faktura. Sammen med fakturaen betyder, at rapporten for fakturaens måned sendes, når fakturaen er sendt til Dinero, eksporteret som CSV med markering eller markeret som sendt. Er fakturaen bogført i Dinero, hentes den som PDF og vedhæftes samme mail. Ellers sendes rapporten alene, og fakturaen sendes fra Dinero som normalt. Rapporten sendes én gang pr. faktura.
 
 ## Proton Mail (Proton Bridge)
 

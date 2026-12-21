@@ -8,11 +8,11 @@ const AREAS = {
   director: ['Ledelse', 'Alle kunder, sager, alarmer, medarbejdere og statistik'],
   support: ['Support', 'Kunder, sager, alarmer, UniFi-sites og kundelogins. Netværk kun i tidsvindue.'],
   sales: ['Salg', 'Kunder, tilbud, henvendelser og webshop'],
-  hr: ['HR', 'Medarbejdere, afdelinger, fravær, ugesedler og vagter. Ingen kunder.'],
+  hr: ['HR', 'Medarbejdere, afdelinger, fravær, ugesedler, vagter og fridage. Ingen kunder.'],
 };
 // Rettigheder: følsomme handlinger, som ikke følger med et område
 const PERMS = {
-  settings: ['Indstillinger og integrationer', 'Firma, priser, SLA, UniFi, e-mail, AI, webshop og fridage'],
+  settings: ['Indstillinger og integrationer', 'Firma, moms, pakker, SLA, UniFi, e-mail, AI, webshop og fridage'],
   billing: ['Fakturering', 'Fakturakladder og eksport til Dinero'],
   audit: ['Adgangslog', 'Se hvem der har gjort hvad'],
   roles: ['Roller og LDAP', 'Oprette og rette roller, tildele alle roller og opsætte AD/LDAP'],

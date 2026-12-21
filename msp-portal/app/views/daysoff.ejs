@@ -1,0 +1,14 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1>Helligdage og fridage</h1><div class="muted small">Gælder ferie, fravær, ugesedler og vagter for alle medarbejdere.</div></div></div>
+<div class="grid g2"><div>
+<% const offOn = (settings.days_off || '').split(','); %>
+<form class="card" method="post" action="/daysoff"><%- include('partials/csrf') %><h2>Fridage ud over helligdagene</h2>
+<p class="small muted">Danske helligdage er altid fri. Vælg firmaets ekstra fridage. De trækker ikke feriedage og tæller som udfyldt på ugesedlen.</p>
+<p><% for (const [k, [md, n]] of Object.entries(DAYS_OFF)) { %><label class="small" style="margin-right:1rem"><input type="checkbox" name="off" value="<%= k %>" style="width:auto" <%= offOn.includes(k) ? 'checked' : '' %>> <%= n %> (<%= Number(md.slice(3)) %>/<%= Number(md.slice(0, 2)) %>)</label><% } %></p>
+<label for="xdp">Feriefridage følger</label><select id="xdp" name="extra_days_period" style="max-width:22rem"><option value="feriear" <%= settings.extra_days_period !== 'kalender' ? 'selected' : '' %>>Ferieåret (1/9–31/8)</option><option value="kalender" <%= settings.extra_days_period === 'kalender' ? 'selected' : '' %>>Kalenderåret (1/1–31/12)</option></select>
+<p class="small muted">Feriefridage er ikke en del af ferieloven men følger overenskomsten eller personalepolitikken. De kan ikke overføres. Ubrugte feriefridage lægges automatisk i lønkørslen, når perioden slutter, eller når medarbejderen fratræder, for medarbejdere med månedsløn.</p>
+<label for="xdd">En feriefridag er værd: månedsløn divideret med</label><input id="xdd" name="extra_day_divisor" inputmode="decimal" value="<%= String(settings.extra_day_divisor || '21.67').replace('.', ',') %>" style="max-width:8rem">
+<p class="small muted">21,67 giver dagslønnen for en fuldtidsansat (gennemsnitligt antal arbejdsdage pr. måned). Tjek jeres overenskomst.</p>
+<p><button class="btn">Gem fridage</button></p></form>
+</div><div class="card"><h2>Kommende helligdage og fridage</h2><table class="small"><% hols.forEach(([d, n]) => { %><tr><td class="nowrap"><%= H.fmtDay(d) %> <span class="muted"><%= d.slice(0, 4) %></span></td><td><%= n %></td></tr><% }) %></table></div></div>
+<%- include('partials/footer') %>

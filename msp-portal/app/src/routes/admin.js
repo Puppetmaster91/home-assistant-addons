@@ -810,18 +810,18 @@ router.get('/settings/backup/:file', requirePerm('settings'), (req, res) => {
   res.download(f);
 });
 router.post('/settings/security', requirePerm('settings'), (req, res) => {
-  if (req.body.require_2fa && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings'); }
+  if (req.body.require_2fa && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings#security'); }
   setSetting('require_2fa', req.body.require_2fa ? '1' : '0');
   audit(req.user.id, 'settings.security', null, req.body.require_2fa ? '2FA påkrævet' : '2FA frivillig', req.ip);
   flash(req, 'ok', req.body.require_2fa ? 'To-faktor er nu påkrævet for medarbejdere.' : 'To-faktor er frivillig.');
-  res.redirect('/settings');
+  res.redirect('/settings#security');
 });
 router.post('/settings', requirePerm('settings'), (req, res) => {
   const s = getSettings();
   for (const k of Object.keys(s)) if (k in req.body && !k.startsWith('integ.') && k !== 'shop_enabled' && k !== 'shop_seeded') { const v = req.body[k]; setSetting(k, Array.isArray(v) ? v[v.length - 1] : v); }
   audit(req.user.id, 'settings.updated', null, null, req.ip);
   flash(req, 'ok', 'Indstillinger gemt.');
-  res.redirect('/settings');
+  res.redirect('/settings' + (/^[a-z]+$/.test(req.body.back || '') ? '#' + req.body.back : ''));
 });
 router.post('/settings/mail/poll', requirePerm('settings'), async (req, res) => {
   const C = require('../config');
