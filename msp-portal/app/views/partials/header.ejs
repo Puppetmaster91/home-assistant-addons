@@ -22,6 +22,7 @@
     <% if (can('director','sales')) { %>
       <div class="sec">Salg</div>
       <%- nav('/quotes', 'Tilbud') %>
+      <%- nav('/services', 'Ydelser') %>
       <%- nav('/contacts', 'Henvendelser', locals.newContacts || '') %>
       <% if (shopOn || may('settings')) { %><%- nav('/webshop', 'Webshop', locals.newOrders || '') %><% } %>
     <% } %>

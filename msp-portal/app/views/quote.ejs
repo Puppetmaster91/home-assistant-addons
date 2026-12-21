@@ -31,15 +31,22 @@
 <p class="small muted">Abonnementer og klippekort fra tilbuddet oprettes på kunden, når tilbuddet godkendes. Driften følger kundens pakke.</p><% } %>
 </div>
 <div class="grid g2 noprint">
-<% if (ed) { %><form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
+<% if (ed) { %><form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Fra prislisten</h2>
+<% if (services.length) { %><label>Ydelse</label><select name="service_id" required><% services.forEach(s => { %><option value="<%= s.id %>"><%= s.name %> (<%= SV.priceLabel(s) %>)</option><% }) %></select>
+<div class="row"><div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div></div>
+<p class="small muted">Abonnementer pr. enhed eller bruger: skriv det forventede antal. Efter godkendelse faktureres efter kundens faktiske antal.</p>
+<p><button class="btn">Tilføj</button></p>
+<% } else { %><p class="small muted">Du har ingen ydelser endnu. Opret din prisliste under <a href="/services">Ydelser</a>, så kan du tilføje klippekort, abonnementer og faste opgaver med ét klik.</p><% } %></form>
+<form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
 <label>Type</label><select name="kind" id="ql-kind"><% for (const [k, v] of Object.entries(Q.KINDS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
 <label>Beskrivelse</label><input name="description" required>
 <div class="row"><div><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div><label>Stykpris</label><input type="number" step="0.01" name="unit_price" id="ql-price"></div>
+<div id="ql-total" style="display:none"><label>Eller fast pris for kortet</label><input type="number" step="0.01" name="total"></div>
 <div id="ql-period" style="display:none"><label>Fakturering</label><select name="period_months"><% for (const [k, v] of Object.entries(SUBS.PERIODS)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div></div>
 <p class="small muted">Timer og klippekort: antal er timer, og stykprisen er timeprisen (tom = tilbuddets timepris, <%= kr(rate) %>). Abonnement: pris pr. måned; det oprettes på kunden, når tilbuddet godkendes. Klippekort oprettes på kunden og faktureres ved næste kørsel.</p>
 <p><button class="btn">Tilføj</button></p></form>
 <script>{ const k = document.getElementById('ql-kind'), p = document.getElementById('ql-period'), pr = document.getElementById('ql-price');
-  const up = () => { p.style.display = k.value === 'sub' ? '' : 'none'; pr.placeholder = (k.value === 'hours' || k.value === 'card') ? '<%= rate %>' : ''; };
+  const t = document.getElementById('ql-total'); const up = () => { p.style.display = k.value === 'sub' ? '' : 'none'; t.style.display = k.value === 'card' ? '' : 'none'; pr.placeholder = (k.value === 'hours' || k.value === 'card') ? '<%= rate %>' : ''; };
   k.addEventListener('change', up); up(); }</script>
 <form class="card" method="post" action="/quotes/<%= q.id %>/edit"><%- include('partials/csrf') %><h2>Oplysninger</h2>
 <label>Titel</label><input name="title" value="<%= q.title %>" required>

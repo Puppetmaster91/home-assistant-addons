@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<h1>Ydelser</h1>
+<p class="small muted">Din prisliste over faste ydelser. På et tilbud vælger du en ydelse under "Fra prislisten", så udfyldes type, tekst, antal og pris. Godkender kunden tilbuddet, bliver abonnementer og klippekort oprettet på kunden.</p>
+<% const form = (s, act) => { %><form method="post" action="<%= act %>" class="svc-form"><%- include('partials/csrf') %>
+<div class="row"><div><label>Navn</label><input name="name" required value="<%= s.name || '' %>" placeholder="Fx Klippekort 10 timer"></div>
+<div style="max-width:170px"><label>Type</label><select name="kind" class="svc-kind"><% for (const [k,v] of Object.entries(SV.KINDS)) { %><option value="<%= k %>" <%= (s.kind || 'once') === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
+<label>Tekst på tilbuddet (valgfri)</label><input name="description" value="<%= s.description || '' %>">
+<div class="row"><div style="max-width:120px"><label><span class="svc-la">Antal</span><span class="svc-lh">Timer</span></label><input name="qty" inputmode="decimal" value="<%= s.qty ?? 1 %>"></div>
+<div style="max-width:150px" class="svc-unit"><label class="svc-price-l">Pris</label><input name="unit_price" inputmode="decimal" value="<%= s.id && s.kind !== 'card' ? s.unit_price : '' %>"></div>
+<div style="max-width:150px" class="svc-card"><label>Fast pris for kortet</label><input name="total" inputmode="decimal" value="<%= s.id && s.kind === 'card' ? SV.total(s) : '' %>"></div>
+<div class="svc-sub"><label>Grundlag</label><select name="basis"><% for (const [k,v] of Object.entries(SUBS.BASES)) { %><option value="<%= k %>" <%= (s.basis || 'fixed') === k ? 'selected' : '' %>><%= v.label %></option><% } %></select></div>
+<div class="svc-sub"><label>Enhedstype</label><select name="device_type"><option value="">Alle enheder</option><% for (const [k,v] of Object.entries(DTYPES)) { %><option value="<%= k %>" <%= s.device_type === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div class="svc-sub" style="max-width:150px"><label>Fakturering</label><select name="period_months"><% for (const [k,v] of Object.entries(SUBS.PERIODS)) { %><option value="<%= k %>" <%= String(s.period_months || 1) === k ? 'selected' : '' %>><%= v %></option><% } %></select></div></div>
+<input type="hidden" name="active" value="0"><label><input type="checkbox" name="active" value="1" <%= s.active === 0 ? '' : 'checked' %> style="width:auto"> Vises på tilbud</label>
+<p><button class="btn shrink">Gem</button></p></form><% } %>
+<div class="card"><h2>Prisliste</h2>
+<% if (services.length) { %><table><tr><th>Ydelse</th><th>Type</th><th>Pris</th><th></th></tr>
+<% services.forEach(s => { %><tr><td><%= s.name %><% if (!s.active) { %> <span class="pill">skjult</span><% } %><% if (s.description) { %><div class="small muted"><%= s.description %></div><% } %></td><td><%= SV.KINDS[s.kind] %></td><td class="small"><%= SV.priceLabel(s) %></td>
+<td class="nowrap"><details><summary class="small">Ret</summary><% form(s, '/services/' + s.id) %>
+<form method="post" action="/services/<%= s.id %>/delete" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Slet ydelsen?"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form></details></td></tr><% }) %></table>
+<% } else { %><p class="muted">Ingen ydelser endnu. Opret fx et klippekort, en driftsaftale pr. enhed eller en fast opsætning.</p><% } %></div>
+<div class="card"><h2>Ny ydelse</h2><% form({}, '/services') %>
+<p class="small muted">Timer: antal timer og timepris. Klippekort: antal timer og den faste pris for hele kortet. Abonnement: pris pr. måned, evt. pr. enhed eller bruger, så antallet følger kunden, når tilbuddet er godkendt.</p></div>
+<script>document.querySelectorAll('.svc-form').forEach(f => { const k = f.querySelector('.svc-kind');
+  const up = () => { const v = k.value; f.querySelectorAll('.svc-sub').forEach(e => e.style.display = v === 'sub' ? '' : 'none');
+    f.querySelector('.svc-card').style.display = v === 'card' ? '' : 'none'; f.querySelector('.svc-unit').style.display = v === 'card' ? 'none' : '';
+    const h = v === 'card' || v === 'hours'; f.querySelector('.svc-lh').style.display = h ? '' : 'none'; f.querySelector('.svc-la').style.display = h ? 'none' : ''; };
+  k.addEventListener('change', up); up(); });</script>
+<%- include('partials/footer') %>

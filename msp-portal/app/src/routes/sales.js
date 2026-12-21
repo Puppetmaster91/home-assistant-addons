@@ -35,7 +35,7 @@ router.get('/quotes/:id', requireRole(...SALES), (req, res) => {
   const q = db.prepare('SELECT q.*, c.name cname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id WHERE q.id=?').get(req.params.id);
   if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
   const lines = Q.lines(q.id);
-  res.render('quote', { title: q.title, q, lines, SUBS: require('../subscriptions'), totals: quoteTotals(lines), print: req.query.print === '1', HOURS, Q, rate: Q.rateFor(q),
+  res.render('quote', { title: q.title, q, lines, services: require('../services').list(), SV: require('../services'), SUBS: require('../subscriptions'), totals: quoteTotals(lines), print: req.query.print === '1', HOURS, Q, rate: Q.rateFor(q),
     decider: q.decided_by ? db.prepare('SELECT name FROM users WHERE id=?').get(q.decided_by) : null,
     project: q.project_id ? db.prepare('SELECT id, subject, status FROM tickets WHERE id=?').get(q.project_id) : null,
     order: q.order_id ? db.prepare('SELECT id, status FROM orders WHERE id=?').get(q.order_id) : null, SHOP: require('../shop') });
@@ -156,6 +156,29 @@ router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
 router.post('/quotes/:id/delete', requireRole(...SALES), (req, res) => {
   db.prepare('DELETE FROM quotes WHERE id=?').run(req.params.id);
   res.redirect('/quotes');
+});
+
+// ---------- Prisliste over ydelser ----------
+const SV = require('../services');
+router.get('/services', requireRole(...SALES), (req, res) => {
+  res.render('services', { title: 'Ydelser', services: SV.list(true), SV, SUBS: require('../subscriptions'), DTYPES: require('../devices').TYPES });
+});
+router.post('/services', requireRole(...SALES), (req, res) => {
+  try { const id = SV.create(req.body); audit(req.user.id, 'service.created', null, `#${id} ${req.body.name}`, req.ip); flash(req, 'ok', 'Ydelsen er oprettet.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/services');
+});
+router.post('/services/:id', requireRole(...SALES), (req, res) => {
+  if (!SV.get(req.params.id)) return res.status(404).end();
+  try { SV.update(req.params.id, req.body); audit(req.user.id, 'service.updated', null, `#${req.params.id} ${req.body.name}`, req.ip); flash(req, 'ok', 'Ydelsen er gemt.'); }
+  catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/services');
+});
+// Sletning påvirker ikke tilbud, hvor ydelsen allerede står
+router.post('/services/:id/delete', requireRole(...SALES), (req, res) => {
+  const sv = SV.get(req.params.id);
+  if (sv) { db.prepare('DELETE FROM services WHERE id=?').run(sv.id); audit(req.user.id, 'service.deleted', null, `#${sv.id} ${sv.name}`, req.ip); flash(req, 'ok', 'Ydelsen er slettet. Tilbud, den står på, er uændrede.'); }
+  res.redirect('/services');
 });
 
 module.exports = router;

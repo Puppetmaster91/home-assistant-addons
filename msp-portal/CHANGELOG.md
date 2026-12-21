@@ -1,3 +1,8 @@
+## 0.47.0
+- Ny prisliste under Salg → Ydelser: dine faste ydelser som engangsbeløb, timer, abonnementer (evt. pr. enhed, overvåget enhed, check eller bruger) og klippekort til en fast pris.
+- På tilbuddet vælges en ydelse under Fra prislisten, så type, tekst, antal og pris udfyldes. Godkender kunden tilbuddet, oprettes klippekortet og abonnementet på kunden. Et abonnement pr. enhed eller bruger faktureres derefter efter kundens faktiske antal.
+- Klippekort på tilbud kan angives med en fast pris for hele kortet i stedet for en timepris, og tilbuddet viser "10 timer for 5.500 kr.".
+
 ## 0.46.0
 - Ny side SLA: åbne incidents tæt på eller over fristen, svar- og løsningstider (gennemsnit og median) pr. sagstype, prioritet og kunde, andel inden for SLA og overskredne sager for den valgte måned. Antallet af sager, der kræver handling, står i menuen.
 - Advarsel før en SLA-frist brydes: når en del af tiden er gået (standard 75 %), og igen når fristen er overskredet, får den tildelte (ellers support) en mail, og der sendes til webhooken. Hver frist meldes én gang.
