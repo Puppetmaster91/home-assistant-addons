@@ -137,3 +137,25 @@ pre.kbcode{background:#0f172a;color:#e2e8f0;padding:.75rem;border-radius:6px;ove
 .attdel{width:100%}.attdel form{display:inline}
 .kbimg{margin:.75rem 0}.kbimg img{max-width:100%;border-radius:6px;border:1px solid var(--line,#e5e7eb)}.kbimg figcaption{font-size:.8rem;color:var(--muted)}
 .pill.k-problem{background:#fff4d6;color:#8a5a00}
+/* Topologi (views/partials/topo.ejs). Regler, der starter med #topo-svg, kommer også med i SVG-eksporten. */
+.topo-bar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin-bottom:.6rem}.topo-bar input[type=search]{width:auto;flex:1;min-width:220px;max-width:360px}
+.topo-grp{display:inline-flex;gap:.3rem;align-items:center}.topo-chk{display:inline-flex;gap:.3rem;align-items:center;margin:0 0 0 .4rem;color:var(--ink)}.topo-chk input{width:auto}
+.topo-wrap{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;height:calc(100vh - 260px);min-height:420px;overflow:hidden;margin-bottom:1rem}
+.topo-wrap:fullscreen{height:100vh;border-radius:0}
+.topo-wrap svg{width:100%;height:100%;display:block;cursor:default;touch-action:none;user-select:none;background-image:radial-gradient(#e3e7ee 1px,transparent 1px);background-size:20px 20px}.topo-wrap svg.grab{cursor:grabbing}
+.topo-empty{position:absolute;inset:1rem auto auto 1rem}
+.topo-tip{position:absolute;z-index:3;max-width:340px;background:#151b26;color:#e8edf5;border-radius:8px;padding:.55rem .75rem;font-size:.8rem;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.topo-tip .tp-path{color:#9fb0cc;margin:.15rem 0 .35rem}.topo-tip dl{display:grid;grid-template-columns:auto 1fr;gap:.05rem .6rem;margin:0}.topo-tip dt{color:#9fb0cc}.topo-tip dd{margin:0;word-break:break-all}
+.topo-legend{position:absolute;left:.75rem;bottom:.5rem;display:flex;gap:.9rem;flex-wrap:wrap;background:rgba(255,255,255,.9);padding:.2rem .5rem;border-radius:6px}.topo-legend .lg{display:inline-block;width:.7rem;height:.7rem;border-radius:3px;margin-right:.3rem;vertical-align:-1px}
+.lg.online{background:var(--ok)}.lg.offline{background:var(--bad)}.lg.pme{background:var(--warn)}.lg.unknown{background:#8b94a7}
+.topo-panel{position:absolute;top:.75rem;right:.75rem;width:330px;max-height:calc(100% - 1.5rem);overflow:auto;z-index:2;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.topo-dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem .75rem;margin:0 0 .5rem;font-size:.85rem}.topo-dl dt{color:var(--muted)}.topo-dl dd{margin:0;word-break:break-word}
+#topo-svg .tn{cursor:pointer}#topo-svg .tn .box{fill:#fff;stroke:#cfd6e2;stroke-width:1}#topo-svg .tn:hover .box,#topo-svg .tn:focus .box{stroke:#1f6feb;stroke-width:1.5;outline:none}#topo-svg .tn:focus{outline:none}
+#topo-svg .tn .st{fill:#8b94a7}#topo-svg .s-online .st{fill:#1a7f37}#topo-svg .s-offline .st{fill:#cf222e}#topo-svg .s-offline .box{stroke:#cf222e}#topo-svg .s-pme .st{fill:#b7791f}#topo-svg .s-inet .st{fill:#1f6feb}#topo-svg .inet .box{stroke:#1f6feb;fill:#f2f7ff}
+#topo-svg text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#1d2433}#topo-svg .t1{font-size:10px;fill:#6b7385;text-transform:uppercase;letter-spacing:.03em}#topo-svg .t2{font-weight:600;font-size:12.5px}#topo-svg .t3{font-size:11px;fill:#6b7385}
+#topo-svg .tl{font-size:12px;font-weight:600;fill:#6b7385;text-transform:uppercase;letter-spacing:.05em}
+#topo-svg .tg rect{fill:#fff;stroke:#9aa4b5}#topo-svg .tg text{font-size:11px;font-weight:700;fill:#1d2433;text-anchor:middle}#topo-svg .tg:hover rect{stroke:#1f6feb;fill:#eef4ff}
+#topo-svg .te path{fill:none;stroke:#9aa4b5;stroke-width:1.5}#topo-svg .te.off path{stroke:#cf222e;stroke-dasharray:5 4}#topo-svg .te text{font-size:10px;fill:#6b7385}
+#topo-svg .te.hl path{stroke:#1f6feb;stroke-width:2.5}#topo-svg .tn.hl .box{stroke:#1f6feb;stroke-width:2}#topo-svg .dim{opacity:.3}
+#topo-svg .tn.match .box{stroke:#b7791f;stroke-width:2;fill:#fff8e6}#topo-svg .tn.cur .box{stroke:#b7791f;stroke-width:3}
+@media print{.topo-bar,.topo-legend,.topo-panel{display:none}.topo-wrap{height:auto;min-height:0;border:0}}

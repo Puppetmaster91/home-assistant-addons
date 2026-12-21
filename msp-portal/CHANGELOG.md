@@ -1,3 +1,10 @@
+## 0.39.0
+- Ny fane Topologi på kunden: en tegning af kundens netværk fra Internet og gateway ned til switche, access points, kameraer og manuelle enheder. Den bygges ud fra "Forbundet via", som hentes fra UniFi, fra kabler i NetBox eller vælges manuelt. Farven viser status (online, offline, PME, ikke overvåget).
+- I tegningen kan man trække rundt, zoome (scroll eller + og −), folde grene sammen og ud, søge på navn, IP, MAC, model og serienummer og holde musen over en enhed for at se dens oplysninger og stien op til Internet. Fuld skærm og Tilpas.
+- Klik på en enhed for detaljer. Support og ledere kan rette "Forbundet via" og skrive port eller forbindelse direkte fra tegningen, og flytte enheder rundt og gemme placeringen.
+- Eksport som SVG, PDF og Visio (.vsdx). I Visio er enhederne figurer med IP, MAC, model og serienummer som figurdata, og linjerne følger med, når figurerne flyttes.
+- NetBox: kabler mellem kundens enheder hentes ved synkroniseringen og giver "Forbundet via" og porte, også for manuelle og NetBox-enheder. Forbindelser fra UniFi og manuelle valg bevares.
+
 ## 0.38.0
 - Alarmer samles efter netværkets opbygning: går en switch ned, og enhederne bag den (fx en anden switch og fem kameraer) går ned samtidig, laves der kun én incident for switchen. De underliggende enheder listes i sagen under "Underliggende enheder", og emnet viser "+N enheder bag".
 - Nyt felt "Forbundet via" på enhederne (fanerne Netværk og Kameraer). Det hentes automatisk fra UniFi Network (enhedernes uplink og kablede klienter, så Protect-kameraer findes via switchen) en gang i timen og kan altid sættes manuelt, også for Omada og manuelle enheder. Knappen "Hent forbundet via" henter med det samme.

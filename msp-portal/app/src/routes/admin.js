@@ -176,6 +176,7 @@ router.post('/customers/:id/delete', requireRole('director'), (req, res) => {
   const c = getCustomer(req.params.id);
   NB.retireCustomer(c); // NetBox-ID'erne læses før sletningen; i NetBox udfases kunden kun
   db.prepare('DELETE FROM customers WHERE id=?').run(req.params.id);
+  db.prepare('DELETE FROM settings WHERE key IN (?,?)').run(`topolayout.${req.params.id}`, `topology.${req.params.id}`);
   audit(req.user.id, 'customer.deleted', null, c?.name, req.ip);
   flash(req, 'ok', 'Kunden er slettet.');
   res.redirect('/customers');
@@ -272,6 +273,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     const hours = { '6': 6, '24': 24, '168': 168 }[req.query.h] || 24;
     data.net = { target: mtr.target(c), hours, hist: mtr.history(c.id, hours), run: mtr.get(c.id, Number(req.query.run) || null), every: Number(require('../config').cfg('mtr_interval_minutes')) || 0 };
   }
+  if (tab === 'topo') data.graph = TOPO.graph(c);
   if (tab === 'cctv') {
     try { data.protect = await unifi.protectCameras(c); } catch (e) { data.protectError = e.message; }
   }
@@ -341,6 +343,40 @@ router.post('/customers/:id/topology', requireRole('director', 'support'), async
   if (st?.error) flash(req, 'error', `Kunne ikke hente forbindelserne fra UniFi: ${st.error}`);
   else flash(req, 'ok', `Forbindelserne er hentet fra UniFi. ${st?.linked || 0} enheder har fået "forbundet via".`);
   res.redirect(`/customers/${c.id}?tab=devices`);
+});
+// ---------- Topologitegningen ----------
+// Manuel placering af knuderne (træk i tegningen) eller nulstilling
+router.post('/customers/:id/topology/layout', requireRole('director', 'support'), (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).json({ ok: false });
+  const TOPO = require('../topology');
+  if (req.body.reset) { TOPO.saveLayout(c.id, null); audit(req.user.id, 'topology.layout_reset', c.id, null, req.ip); return res.json({ ok: true }); }
+  const pos = TOPO.saveLayout(c.id, req.body.pos && typeof req.body.pos === 'object' ? req.body.pos : {});
+  res.json({ ok: true, n: Object.keys(pos).length });
+});
+// Eksport som PDF eller Visio. Tegningen sender placeringen af de synlige knuder; resten læses fra databasen.
+router.post('/customers/:id/topology/export', requireRole(...STAFF), async (req, res) => {
+  const c = getCustomer(req.params.id); if (!c) return res.status(404).end();
+  const X = require('../topoexport'), fmt = req.body.fmt === 'vsdx' ? 'vsdx' : 'pdf';
+  const g = require('../topology').graph(c), head = `${c.name} · Netværkstopologi`;
+  const pos = req.body.pos && typeof req.body.pos === 'object' ? req.body.pos : {}, hidden = req.body.hidden && typeof req.body.hidden === 'object' ? req.body.hidden : {};
+  try {
+    const routes = req.body.routes && typeof req.body.routes === 'object' ? req.body.routes : {};
+    const buf = fmt === 'vsdx' ? X.vsdx(g, pos, hidden, head) : await X.pdf(g, pos, hidden, routes, head);
+    const name = `topologi-${(c.code || NB.slugify(c.name)).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'kunde'}-${new Date().toISOString().slice(0, 10)}.${fmt}`;
+    res.set('Content-Type', fmt === 'vsdx' ? 'application/vnd.ms-visio.drawing' : 'application/pdf').set('Content-Disposition', `attachment; filename="${name}"`).send(buf);
+  } catch (e) { res.status(400).type('text').send(e.message); }
+});
+// Forbundet via og port fra tegningen
+router.post('/devices/:id/link', requireRole('director', 'support'), (req, res) => {
+  const d = db.prepare('SELECT * FROM devices WHERE id=?').get(req.params.id); if (!d) return res.status(404).end();
+  const err = setParent(d, req.body.parent);
+  if (err) flash(req, 'error', err);
+  else {
+    db.prepare('UPDATE devices SET link_label=? WHERE id=?').run(String(req.body.link_label || '').trim().slice(0, 80) || null, d.id);
+    audit(req.user.id, 'device.parent', d.customer_id, `${d.name}: ${req.body.parent}${req.body.link_label ? ' · ' + req.body.link_label : ''}`, req.ip);
+    flash(req, 'ok', `${d.name} er gemt.`);
+  }
+  res.redirect(`/customers/${d.customer_id}?tab=topo&sel=${d.id}`);
 });
 router.post('/devices/:id/delete', requireRole('director', 'support'), (req, res) => {
   const d = db.prepare("SELECT * FROM devices WHERE id=? AND source='manual'").get(req.params.id); if (!d) return res.status(404).end();

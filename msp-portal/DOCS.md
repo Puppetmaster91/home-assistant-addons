@@ -82,7 +82,17 @@ Portalen ved, hvilken enhed hver enhed får forbindelse igennem (feltet "Forbund
 
 - UniFi: hentes automatisk en gang i timen via UniFi Site Managers connector til consolens Network-API (`/network/integration/v1/...`). Det kræver en console med UniFi Network 9 eller nyere og den samme API-nøgle, som bruges til synkroniseringen. Netværksenheder får deres uplink, og kablede klienter (fx Protect-kameraer) findes ud fra deres MAC-adresse. Knappen "Hent forbundet via" på fanen Netværk henter med det samme.
 - Manuelt: vælg en enhed under Ret → Forbundet via. Et manuelt valg overskrives ikke af UniFi. "Ingen" betyder, at enheden er øverst (fx gatewayen). Vælg "Automatisk" for at gå tilbage til det, UniFi siger.
-- Omada og manuelle enheder sættes manuelt.
+- NetBox: kabler mellem kundens enheder på kundens site i NetBox giver "forbundet via" og porte (se NetBox herunder).
+- Omada og manuelle enheder sættes manuelt, eller via kabler i NetBox.
+
+## Topologi under kunden
+Fanen Topologi på kunden tegner netværket ud fra "Forbundet via": Internet øverst (med kundens WAN-IP), så gateway eller firewall og alt bag dem. Enheder uden forbindelse står for sig under "Ikke forbundet". Farven i kanten viser status: grøn online, rød offline, gul i PME og grå for manuelle og NetBox-enheder, der ikke overvåges.
+
+- Træk i baggrunden for at flytte rundt, og scroll eller brug + og − for at zoome. Tilpas viser hele tegningen, og Fuld skærm giver mere plads.
+- Hold musen over en enhed for at se dens oplysninger og stien op til Internet. Klik for at se detaljerne i et panel, hvor support og ledere kan rette "Forbundet via" og skrive port eller forbindelse (fx "port 24 ↔ uplink"). Porten står på linjen i tegningen.
+- Knappen under en enhed folder alt bag den sammen eller ud. Hvad der er foldet sammen, huskes i browseren. Søgefeltet finder enheder på navn, IP, MAC, model og serienummer, folder dem ud og centrerer på dem. Enter går til næste træf.
+- Support og ledere kan trække en enhed (og alt under den) et andet sted hen og trykke Gem placering. Nulstil placering lægger tegningen automatisk igen.
+- Eksportér som SVG, PDF eller Visio (.vsdx). Eksporten viser det, der er foldet ud. I Visio er enhederne figurer med IP, MAC, model og serienummer som figurdata, og linjerne sidder fast på figurerne, så de følger med, når du flytter dem.
 
 ## Nye UniFi-fabrics
 
@@ -110,6 +120,8 @@ Portalen og NetBox (4.0 eller nyere) holdes synkroniseret begge veje.
 **Ophør og sletning.** Markér en kunde som ophørt på kundens side under Kontakt. Så sættes sitet til retired, enhederne til decommissioning og prefixes, VLAN'er og IP-adresser til deprecated. Genaktiverer du kunden, sættes det hele aktivt igen. Portalen sletter aldrig noget i NetBox: sletter du en enhed, et scope eller en hel kunde i portalen, bliver det kun udfaset i NetBox, og du sletter det selv, når du er klar.
 
 **Fra NetBox til portalen.** Enheder og prefixes, du selv opretter i NetBox på kundens tenant (eller site) og giver tagget `msp-portal`, hentes ind i portalen. De står med mærket NetBox, rettes i NetBox og overvåges ikke af sig selv (du kan lægge et check på dem under Overvågning). Fjerner du tagget eller sletter dem i NetBox, forsvinder de fra portalen ved næste synkronisering. Det, portalen selv har oprettet, hentes aldrig ind igen.
+
+**Kabler.** Kabler mellem interfaces på enheder, portalen kender (både dem, portalen har oprettet i NetBox, og dem med tagget), hentes ved hver synkronisering og bruges i topologien: fra gateway eller firewall og nedad får hver enhed den enhed, den er kablet til, som "Forbundet via", og interfacenavnene står som port på linjen. Har en enhed allerede en forbindelse fra UniFi eller Omada, beholder den den. Et manuelt valg vinder altid.
 
 ## Kalendersynk med Microsoft 365 og Google Workspace
 

@@ -15,7 +15,8 @@
 
 <% const cams = protDevices.filter(d => ['camera','doorbell'].includes(d.type));
    const tabs = { overview: 'Overblik', devices: 'Netværk (' + netDevices.length + ')' };
-   if (protDevices.length) tabs.cctv = 'Kameraer (' + cams.length + ')';
+   tabs.topo = 'Topologi';
+  if (protDevices.length) tabs.cctv = 'Kameraer (' + cams.length + ')';
    if (can('director','support')) { const bad = monitors.filter(m => m.enabled && ['crit','warn'].includes(m.state)).length; tabs.checks = 'Overvågning' + (monitors.length ? ' (' + (bad ? bad + ' fejl' : monitors.length) + ')' : ''); }
    if (can('director','support')) tabs.net = 'Internet';
    if (can('director','support')) tabs.scopes = 'IP-scopes' + (scopes.length ? ' (' + scopes.length + ')' : '');
@@ -82,6 +83,8 @@
 <p class="row"><button class="btn shrink">Gem</button><button type="button" class="btn sec shrink" data-open="ed-<%= d.id %>">Annullér</button><% if (man) { %><button class="btn bad shrink" formaction="/devices/<%= d.id %>/delete" formnovalidate onclick="return confirm('Slet <%= d.name.replace(/'/g, '') %>?')">Slet</button><% } %></p></form></td></tr><% } %><% }) %>
 </table></div>
 <% } %>
+
+<% if (tab === 'topo' && locals.graph) { %><%- include('partials/topo', { graph, c }) %><% } %>
 
 <% if (tab === 'scopes' && can('director','support')) { %>
 <div class="tbar"><span class="small muted">Kundens IP-net og VLAN'er.<%= NB.enabled() ? ' De oprettes som prefixes og VLAN\'er i NetBox, og prefixes med NetBox-tagget hentes herind.' : '' %></span>

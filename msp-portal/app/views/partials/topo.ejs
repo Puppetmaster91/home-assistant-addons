@@ -1,0 +1,306 @@
+<%# Topologitegning under kunden: træ fra "forbundet via" (UniFi, Omada, NetBox-kabler eller manuelt). Layout, zoom, søgning og eksport i JS herunder. %>
+<% const edit = can('director','support'), TYPES = Object.assign({}, DEVTYPES, PROTECT_TYPES), GL = graph;
+   const cand = GL.nodes.filter(n => !['camera','doorbell','sensor','chime','viewer','light','printer','phone'].includes(n.type)); %>
+<div class="tbar"><span class="small muted">Bygget ud fra "Forbundet via" på enhederne: hentet fra UniFi og Omada, fra kabler i NetBox eller valgt manuelt. Klik på en enhed for detaljer<%= edit ? ' og for at rette forbindelsen' : '' %>.</span>
+<div class="acts"><% if (edit) { %><a class="btn sec" href="?tab=devices">+ Tilføj enhed</a><% } %></div></div>
+<div class="topo-bar">
+  <input type="search" id="topo-q" placeholder="Søg navn, IP, MAC, model eller serienummer" aria-label="Søg i topologien"><span class="small muted" id="topo-hits"></span>
+  <span class="topo-grp"><button type="button" class="btn sm sec" data-act="zout" title="Zoom ud">−</button><button type="button" class="btn sm sec" data-act="zin" title="Zoom ind">+</button><button type="button" class="btn sm sec" data-act="fit">Tilpas</button><button type="button" class="btn sm sec" data-act="full">Fuld skærm</button></span>
+  <span class="topo-grp"><button type="button" class="btn sm sec" data-act="expand">Fold alt ud</button><button type="button" class="btn sm sec" data-act="collapse">Fold alt sammen</button>
+  <% if (GL.nodes.some(n => n.line === 'protect')) { %><label class="topo-chk"><input type="checkbox" id="topo-cams" checked> Vis kameraer</label><% } %></span>
+  <% if (edit) { %><span class="topo-grp"><button type="button" class="btn sm" data-act="save" id="topo-save" hidden>Gem placering</button><button type="button" class="btn sm sec" data-act="reset">Nulstil placering</button></span><% } %>
+  <span class="topo-grp"><span class="small muted">Eksportér:</span><button type="button" class="btn sm sec" data-act="svg">SVG</button><button type="button" class="btn sm sec" data-act="pdf">PDF</button><button type="button" class="btn sm sec" data-act="vsdx">Visio</button></span>
+</div>
+<div class="topo-wrap" id="topo-wrap">
+  <% if (!GL.nodes.length) { %><p class="muted topo-empty">Kunden har ingen enheder endnu. Tilføj dem under fanen Netværk, eller knyt kunden til UniFi, Omada eller NetBox.</p><% } %>
+  <svg id="topo-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Netværkstopologi"><g id="topo-vp"><g id="topo-edges"></g><g id="topo-nodes"></g></g></svg>
+  <div class="topo-tip" id="topo-tip" hidden></div>
+  <div class="topo-legend small"><span><i class="lg online"></i>online</span><span><i class="lg offline"></i>offline</span><span><i class="lg pme"></i>i PME</span><span><i class="lg unknown"></i>ikke overvåget</span><span class="muted">Træk for at flytte rundt · scroll for at zoome<%= edit ? ' · træk i en enhed for at flytte den og alt under den' : '' %></span></div>
+  <div class="topo-panel card" id="topo-panel" hidden>
+    <div class="tbar"><h2 id="tp-name"></h2><button type="button" class="btn sm sec" id="tp-close">Luk</button></div>
+    <dl class="topo-dl" id="tp-info"></dl>
+    <% if (edit) { %><form method="post" id="tp-form"><%- include('csrf') %>
+      <label for="tp-parent">Forbundet via</label>
+      <select id="tp-parent" name="parent"><option value="auto">Automatisk (UniFi, Omada eller NetBox)</option><option value="none">Ingen (øverst i netværket)</option>
+      <% cand.forEach(x => { %><option value="<%= x.id %>"><%= x.name %><%= x.model ? ' (' + x.model + ')' : '' %></option><% }) %></select>
+      <label for="tp-link">Port / forbindelse</label><input id="tp-link" name="link_label" maxlength="80" placeholder="fx port 24 ↔ uplink">
+      <p class="row"><button class="btn shrink">Gem</button><a class="btn sec shrink" id="tp-edit" href="#">Ret enheden</a></p></form><% } %>
+  </div>
+</div>
+<div hidden id="topo-l"><span data-l="internet">Internet</span><span data-l="loose">Ikke forbundet</span><span data-l="path">Sti</span><span data-l="type">Type</span><span data-l="status">Status</span>
+<span data-l="ip">IP</span><span data-l="mac">MAC</span><span data-l="model">Model</span><span data-l="vendor">Producent</span><span data-l="serial">Serienummer</span><span data-l="fw">Firmware</span><span data-l="loc">Placering</span>
+<span data-l="seen">Sidst set</span><span data-l="link">Forbindelse</span><span data-l="src">Kilde</span><span data-l="via">Forbundet via</span><span data-l="hidden">Skjulte enheder</span>
+<span data-l="s_online">online</span><span data-l="s_offline">offline</span><span data-l="s_unknown">ikke overvåget</span><span data-l="s_pme">i PME</span>
+<span data-l="src_unifi">UniFi</span><span data-l="src_mock">UniFi (demo)</span><span data-l="src_omada">Omada</span><span data-l="src_manual">Manuel</span><span data-l="src_netbox">NetBox</span>
+<span data-l="m_auto">automatisk</span><span data-l="m_netbox">kabel i NetBox</span><span data-l="m_manual">valgt manuelt</span><span data-l="m_none">øverst i netværket</span>
+<span data-l="nohits">Ingen fundet</span><span data-l="saved">Placeringen er gemt.</span><span data-l="failed">Det lykkedes ikke. Prøv igen.</span>
+<span data-l="reset">Nulstil placeringen, så tegningen lægges automatisk igen?</span><span data-l="wan">WAN-IP</span>
+<% for (const [k, v] of Object.entries(TYPES)) { %><span data-l="t_<%= k %>"><%= v %></span><% } %></div>
+<script type="application/json" id="topo-data"><%- JSON.stringify({ cid: c.id, edit, csrf, sel: Number(query.sel) || null, g: GL }).replace(/</g, '\\u003c') %></script>
+<script>(() => {
+  const D = JSON.parse(document.getElementById('topo-data').textContent), G = D.g;
+  const L = Object.fromEntries([...document.querySelectorAll('#topo-l [data-l]')].map((e) => [e.dataset.l, e.textContent]));
+  const NS = 'http://www.w3.org/2000/svg', W = 176, H = 56, GX = 22, GY = 64, GRID = 6;
+  const svg = document.getElementById('topo-svg'), vp = document.getElementById('topo-vp'), gE = document.getElementById('topo-edges'), gN = document.getElementById('topo-nodes');
+  const wrap = document.getElementById('topo-wrap'), tip = document.getElementById('topo-tip'), q = document.getElementById('topo-q'), hitsEl = document.getElementById('topo-hits');
+  const RANK = { gateway: 0, firewall: 0, switch: 1, ap: 2, nvr: 2, server: 3, nas: 3, ups: 3 };
+  const inet = { ...G.inet, type: 'inet', status: 'inet', parent: null };
+  const all = [inet, ...G.nodes], byId = new Map(all.map((n) => [String(n.id), n]));
+  const kidsAll = new Map();
+  for (const n of G.nodes) if (n.parent != null && byId.has(String(n.parent))) { const k = String(n.parent); if (!kidsAll.has(k)) kidsAll.set(k, []); kidsAll.get(k).push(n); }
+  // Løkker i "forbundet via" (A via B, B via A) brydes, så tegningen altid er et træ
+  { const seen = new Set(), walk = (id) => { const q = [String(id)]; seen.add(String(id)); while (q.length) for (const k of kidsAll.get(q.shift()) || []) if (!seen.has(String(k.id))) { seen.add(String(k.id)); q.push(String(k.id)); } };
+    walk('inet'); G.nodes.filter((n) => n.parent == null).forEach((n) => walk(n.id));
+    for (const n of G.nodes) if (!seen.has(String(n.id))) { const l = kidsAll.get(String(n.parent)); l.splice(l.indexOf(n), 1); n.parent = null; walk(n.id); } }
+  for (const l of kidsAll.values()) l.sort((a, b) => (RANK[a.type] ?? 4) - (RANK[b.type] ?? 4) || a.name.localeCompare(b.name, 'da'));
+  const KEY = 'topo-collapsed-' + D.cid;
+  let collapsed = new Set(JSON.parse(localStorage.getItem(KEY) || '[]').map(String));
+  let pos = Object.fromEntries(Object.entries(G.pos || {}).map(([k, v]) => [k, v.slice()])); // gemt manuel placering
+  let showCams = true, matches = [], mi = -1, place = new Map(), routes = new Map(), dirty = false;
+  const camHidden = (n) => !showCams && n.line === 'protect';
+  const kids = (id) => (kidsAll.get(String(id)) || []).filter((n) => !camHidden(n));
+  const vkids = (id) => (collapsed.has(String(id)) ? [] : kids(id));
+  const countBelow = (id) => kids(id).reduce((s, k) => s + 1 + countBelow(k.id), 0);
+  const pathOf = (n) => { const out = [n], seen = new Set([String(n.id)]); let p = n.parent; while (p != null && byId.has(String(p)) && !seen.has(String(p))) { const x = byId.get(String(p)); out.unshift(x); seen.add(String(p)); p = x.parent; } return out; };
+
+  // ---------- Layout ----------
+  const size = new Map();
+  function measure(id) {
+    const ks = vkids(id);
+    if (!ks.length) { size.set(id, { w: W, h: H }); return size.get(id); }
+    ks.forEach((k) => measure(String(k.id)));
+    const leaves = ks.filter((k) => !vkids(k.id).length), grid = leaves.length > GRID ? leaves : [], row = grid.length ? ks.filter((k) => vkids(k.id).length) : ks;
+    const rw = row.reduce((s, k) => s + size.get(String(k.id)).w, 0) + GX * Math.max(0, row.length - 1), rh = Math.max(0, ...row.map((k) => size.get(String(k.id)).h));
+    const cols = Math.min(GRID, grid.length), rows = Math.ceil(grid.length / GRID) || 0;
+    const gw = cols ? cols * W + (cols - 1) * GX : 0, gh = rows ? rows * H + (rows - 1) * (GX + 8) : 0;
+    const cw = rw + (rw && gw ? GX * 2 : 0) + gw;
+    const s = { w: Math.max(W, cw), h: H + GY + Math.max(rh, gh), cw, row, grid, rw, gw };
+    size.set(id, s); return s;
+  }
+  function placeTree(id, x, y) {
+    const s = size.get(id);
+    place.set(id, [x + s.w / 2 - W / 2, y]);
+    if (!s.row && !s.grid) return;
+    let cx = x + (s.w - s.cw) / 2; const cy = y + H + GY;
+    for (const k of s.row) { placeTree(String(k.id), cx, cy); cx += size.get(String(k.id)).w + GX; }
+    if (s.grid.length) {
+      if (s.rw) cx += GX;
+      const left = cx, bus = y + H + GY / 2;
+      s.grid.forEach((k, i) => {
+        const gx = left + (i % GRID) * (W + GX), gy = cy + Math.floor(i / GRID) * (H + GX + 8);
+        placeTree(String(k.id), gx, gy);
+        routes.set(String(k.id), { trunk: left - GX / 2, bus });
+      });
+    }
+  }
+  function layout() {
+    size.clear(); place = new Map(); routes = new Map();
+    const root = measure('inet');
+    placeTree('inet', 0, 0);
+    // Enheder uden forbindelse til Internet-knuden lægges under hovedtræet
+    const loose = G.nodes.filter((n) => n.parent == null && !camHidden(n));
+    let x = 0, y = root.h + GY * 1.4, rowH = 0; const maxW = Math.max(root.w, 1200);
+    looseY = loose.length ? y - 26 : null;
+    for (const n of loose) {
+      const s = measure(String(n.id));
+      if (x && x + s.w > maxW) { x = 0; y += rowH + GY; rowH = 0; }
+      placeTree(String(n.id), x, y); x += s.w + GX; rowH = Math.max(rowH, s.h);
+    }
+    // Manuel placering vinder; kanten til en flyttet enhed tegnes som almindeligt knæk
+    for (const [k, v] of Object.entries(pos)) if (place.has(k)) { place.set(k, v.slice()); routes.delete(k); }
+    for (const k of [...routes.keys()]) { const p = byId.get(k).parent; if (pos[String(p)]) routes.delete(k); }
+  }
+  let looseY = null;
+  function edgePts(n) {
+    const a = place.get(String(n.parent)), b = place.get(String(n.id));
+    const x1 = a[0] + W / 2, y1 = a[1] + H, x2 = b[0] + W / 2, y2 = b[1], r = routes.get(String(n.id));
+    if (r) return [[x1, y1], [x1, r.bus], [r.trunk, r.bus], [r.trunk, y2 - 14], [x2, y2 - 14], [x2, y2]];
+    const my = y2 > y1 ? y1 + Math.min(GY / 2, (y2 - y1) / 2) : (y1 + y2) / 2;
+    return [[x1, y1], [x1, my], [x2, my], [x2, y2]];
+  }
+
+  // ---------- Tegning ----------
+  const el = (t, a = {}, txt) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (txt != null) e.textContent = txt; return e; };
+  const cut = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
+  const stat = (n) => (n.type === 'inet' ? 'inet' : n.pme ? 'pme' : n.status === 'online' || n.status === 'offline' ? n.status : 'unknown');
+  const sub = (n) => (n.type === 'inet' ? (n.ip ? L.wan + ' ' + n.ip : '') : [n.ip, n.model].filter(Boolean).join(' · '));
+  function draw() {
+    layout();
+    gE.textContent = ''; gN.textContent = '';
+    if (looseY != null) gN.appendChild(el('text', { class: 'tl', x: 0, y: looseY }, L.loose));
+    for (const [id, p] of place) {
+      const n = byId.get(id);
+      if (n.parent != null && place.has(String(n.parent))) {
+        const pts = edgePts(n), g = el('g', { class: 'te' + (n.status === 'offline' ? ' off' : ''), 'data-id': id });
+        g.appendChild(el('path', { d: 'M' + pts.map((x) => x.join(',')).join('L') }));
+        if (n.link) { const e = pts[pts.length - 1]; g.appendChild(el('text', { x: e[0] + 5, y: e[1] - 4 }, cut(n.link, 34))); }
+        gE.appendChild(g);
+      }
+      const g = el('g', { class: 'tn s-' + stat(n) + (n.type === 'inet' ? ' inet' : ''), transform: `translate(${p[0]},${p[1]})`, 'data-id': id, tabindex: 0 });
+      g.appendChild(el('rect', { class: 'box', width: W, height: H, rx: 7 }));
+      g.appendChild(el('rect', { class: 'st', x: 0, y: 7, width: 4, height: H - 14, rx: 2 }));
+      g.appendChild(el('text', { class: 't1', x: 13, y: 16 }, cut(n.type === 'inet' ? '' : L['t_' + n.type] || n.type, 30)));
+      g.appendChild(el('text', { class: 't2', x: 13, y: 32 }, cut(n.type === 'inet' ? L.internet : n.name, 22)));
+      g.appendChild(el('text', { class: 't3', x: 13, y: 47 }, cut(sub(n), 30)));
+      if (kids(id).length) {
+        const c = collapsed.has(id), t = el('g', { class: 'tg', transform: `translate(${W / 2},${H})`, 'data-tg': id });
+        t.appendChild(el('rect', { x: c ? -20 : -9, y: -9, width: c ? 40 : 18, height: 18, rx: 9 }));
+        t.appendChild(el('text', { x: 0, y: 4 }, c ? '+' + countBelow(id) : '−'));
+        g.appendChild(t);
+      }
+      gN.appendChild(g);
+    }
+    mark();
+  }
+  // Søgetræf og sti-fremhævning
+  function mark(hl) {
+    const on = new Set(hl || []), hit = new Set(matches.map((n) => String(n.id)));
+    for (const g of gN.querySelectorAll('.tn')) { const id = g.dataset.id; g.classList.toggle('match', hit.has(id)); g.classList.toggle('cur', matches[mi] && String(matches[mi].id) === id); g.classList.toggle('hl', on.has(id)); g.classList.toggle('dim', (on.size && !on.has(id)) || (!on.size && hit.size > 0 && !hit.has(id))); }
+    for (const g of gE.querySelectorAll('.te')) { const id = g.dataset.id; g.classList.toggle('hl', on.has(id) && on.has(String(byId.get(id).parent))); g.classList.toggle('dim', (on.size && !on.has(id)) || (!on.size && hit.size > 0)); }
+  }
+
+  // ---------- Zoom og panorering ----------
+  let view = { x: 20, y: 20, k: 1 };
+  const apply = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+  const bounds = () => { const ps = [...place.values()]; if (!ps.length) return { x: 0, y: 0, w: W, h: H }; const x0 = Math.min(...ps.map((p) => p[0])), y0 = Math.min(...ps.map((p) => p[1]), looseY ?? Infinity) - (looseY != null ? 16 : 0); return { x: x0, y: y0, w: Math.max(...ps.map((p) => p[0])) + W - x0, h: Math.max(...ps.map((p) => p[1])) + H - y0 }; };
+  function fit() { const b = bounds(), r = svg.getBoundingClientRect(), k = Math.min(1.4, Math.max(0.15, Math.min((r.width - 40) / b.w, (r.height - 40) / b.h))); view = { k, x: (r.width - b.w * k) / 2 - b.x * k, y: 20 - b.y * k }; apply(); }
+  function zoomAt(f, cx, cy) { const k = Math.min(3, Math.max(0.1, view.k * f)); view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; apply(); }
+  function center(id) { const p = place.get(String(id)); if (!p) return; const r = svg.getBoundingClientRect(); if (view.k < 0.8) view.k = 1; view.x = r.width / 2 - (p[0] + W / 2) * view.k; view.y = r.height / 2 - (p[1] + H / 2) * view.k; apply(); }
+  svg.addEventListener('wheel', (e) => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  const local = (e) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.k, (e.clientY - r.top - view.y) / view.k]; };
+  let drag = null;
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const tg = e.target.closest('[data-tg]'); if (tg) return;
+    const ng = e.target.closest('.tn');
+    drag = { sx: e.clientX, sy: e.clientY, moved: false, node: ng ? ng.dataset.id : null, vx: view.x, vy: view.y, start: local(e) };
+    if (drag.node && D.edit) { const ids = [drag.node]; for (let i = 0; i < ids.length; i++) for (const k of vkids(ids[i])) ids.push(String(k.id)); drag.ids = ids; drag.orig = new Map(ids.filter((i) => place.has(i)).map((i) => [i, place.get(i).slice()])); }
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag) return hover(e);
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    drag.moved = true; tip.hidden = true; svg.classList.add('grab');
+    if (drag.ids) { // flyt enheden og alt synligt under den
+      const p = local(e), dx = Math.round((p[0] - drag.start[0]) / 8) * 8, dy = Math.round((p[1] - drag.start[1]) / 8) * 8;
+      for (const [i, o] of drag.orig) pos[i] = [o[0] + dx, o[1] + dy];
+      draw();
+    } else { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; apply(); }
+  });
+  svg.addEventListener('pointerup', (e) => {
+    const d = drag; drag = null; svg.classList.remove('grab');
+    if (!d) return;
+    if (d.moved && d.ids) { dirty = true; const b = document.getElementById('topo-save'); if (b) b.hidden = false; }
+    if (!d.moved) { const tg = e.target.closest('[data-tg]'); if (!tg && d.node) select(d.node); else if (!tg) panel.hidden = true; }
+  });
+  svg.addEventListener('click', (e) => { const tg = e.target.closest('[data-tg]'); if (tg) toggle(tg.dataset.tg); });
+  svg.addEventListener('keydown', (e) => { const g = e.target.closest('.tn'); if (g && e.key === 'Enter') select(g.dataset.id); if (g && (e.key === ' ' || e.key === '+' || e.key === '-') && kids(g.dataset.id).length) { e.preventDefault(); toggle(g.dataset.id); } });
+  function toggle(id) { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); localStorage.setItem(KEY, JSON.stringify([...collapsed])); draw(); }
+
+  // ---------- Hover: info og sti ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmtTime = (s) => { const d = new Date(s); return isNaN(d) ? s : d.toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'da-DK', { dateStyle: 'short', timeStyle: 'short' }); };
+  function facts(n) {
+    if (n.type === 'inet') return [[L.wan, n.ip]];
+    return [[L.type, L['t_' + n.type] || n.type], [L.status, L['s_' + stat(n)]], [L.ip, n.ip], [L.mac, n.mac], [L.model, n.model], [L.vendor, n.vendor], [L.serial, n.serial], [L.fw, n.fw], [L.loc, n.location],
+      [L.seen, n.status === 'offline' && n.last_seen ? fmtTime(n.last_seen) : null], [L.link, n.link], [L.via, n.parent == null ? null : L[n.mode === 'manual' ? 'm_manual' : n.mode === 'none' ? 'm_none' : n.psrc === 'netbox' ? 'm_netbox' : 'm_auto']], [L.src, L['src_' + n.source] || n.source],
+      [L.hidden, collapsed.has(String(n.id)) ? countBelow(n.id) : null]].filter((x) => x[1] != null && x[1] !== '');
+  }
+  let hovered = null;
+  function hover(e) {
+    const g = e.target.closest('.tn'), id = g ? g.dataset.id : null;
+    if (id !== hovered) { hovered = id; mark(id ? pathOf(byId.get(id)).map((x) => String(x.id)) : null); }
+    if (!id) { tip.hidden = true; return; }
+    const n = byId.get(id), p = pathOf(n);
+    tip.innerHTML = `<strong>${esc(n.type === 'inet' ? L.internet : n.name)}</strong><div class="tp-path">${p.map((x) => esc(x.type === 'inet' ? L.internet : x.name)).join(' › ')}</div><dl>${facts(n).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+    tip.hidden = false;
+    const r = wrap.getBoundingClientRect(); let x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+    if (x + tip.offsetWidth > r.width - 8) x = e.clientX - r.left - tip.offsetWidth - 16;
+    if (y + tip.offsetHeight > r.height - 8) y = Math.max(8, e.clientY - r.top - tip.offsetHeight - 16);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  svg.addEventListener('pointerleave', () => { tip.hidden = true; hovered = null; mark(); });
+
+  // ---------- Panel med detaljer og rettelse ----------
+  const panel = document.getElementById('topo-panel');
+  document.getElementById('tp-close').addEventListener('click', () => { panel.hidden = true; });
+  function select(id) {
+    const n = byId.get(String(id)); if (!n) return;
+    document.getElementById('tp-name').textContent = n.type === 'inet' ? L.internet : n.name;
+    document.getElementById('tp-info').innerHTML = `<dt>${esc(L.path)}</dt><dd>${pathOf(n).map((x) => esc(x.type === 'inet' ? L.internet : x.name)).join(' › ')}</dd>` + facts(n).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    const f = document.getElementById('tp-form');
+    if (f) {
+      f.hidden = n.type === 'inet';
+      if (n.type !== 'inet') {
+        f.action = `/devices/${n.id}/link`;
+        const s = f.querySelector('select');
+        for (const o of s.options) o.disabled = o.value === String(n.id);
+        s.value = n.mode === 'manual' && n.parent != null && n.parent !== 'inet' ? String(n.parent) : n.mode === 'none' ? 'none' : 'auto';
+        f.querySelector('[name=link_label]').value = n.link_label || '';
+        document.getElementById('tp-edit').href = `?tab=${n.line === 'protect' ? 'cctv' : 'devices'}#dev-${n.id}`;
+      }
+    }
+    panel.hidden = false;
+  }
+
+  // ---------- Søgning ----------
+  function search() {
+    const s = q.value.trim().toLowerCase(), norm = (v) => String(v || '').toLowerCase();
+    matches = !s ? [] : G.nodes.filter((n) => !camHidden(n) && [n.name, n.ip, n.mac, n.mac && n.mac.replace(/[^0-9a-f]/gi, ''), n.model, n.serial, n.vendor, n.location].some((v) => norm(v).includes(s)));
+    // Fold grenene ud, så træffene kan ses
+    for (const n of matches) for (const a of pathOf(n).slice(0, -1)) collapsed.delete(String(a.id));
+    mi = matches.length ? 0 : -1;
+    draw();
+    hitsEl.textContent = !s ? '' : matches.length ? `${mi + 1}/${matches.length}` : L.nohits;
+    if (matches.length) center(matches[0].id);
+  }
+  q.addEventListener('input', search);
+  q.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !matches.length) return; e.preventDefault(); mi = (mi + (e.shiftKey ? matches.length - 1 : 1)) % matches.length; hitsEl.textContent = `${mi + 1}/${matches.length}`; mark(); center(matches[mi].id); });
+  const cams = document.getElementById('topo-cams');
+  if (cams) cams.addEventListener('change', () => { showCams = cams.checked; draw(); });
+
+  // ---------- Knapper og eksport ----------
+  const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'x-csrf-token': D.csrf }, body: JSON.stringify(body) });
+  const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  const visible = () => { const p = {}, hid = {}, rt = {}; for (const [k, v] of place) { p[k] = v; if (collapsed.has(k) && kids(k).length) hid[k] = countBelow(k); const n = byId.get(k); if (n.parent != null && place.has(String(n.parent))) rt[k] = edgePts(n); } return { pos: p, hidden: hid, routes: rt }; };
+  function svgText() {
+    const b = bounds(), pad = 24, c = svg.cloneNode(true);
+    c.removeAttribute('class'); c.removeAttribute('role');
+    c.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.w + 2 * pad} ${b.h + 2 * pad}`); c.setAttribute('width', b.w + 2 * pad); c.setAttribute('height', b.h + 2 * pad);
+    c.querySelector('#topo-vp').removeAttribute('transform');
+    c.querySelectorAll('.dim,.hl,.match,.cur').forEach((x) => x.classList.remove('dim', 'hl', 'match', 'cur'));
+    c.querySelectorAll('[tabindex]').forEach((x) => x.removeAttribute('tabindex'));
+    const st = document.createElementNS(NS, 'style');
+    st.textContent = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } }).map((r) => r.cssText).filter((t) => t.startsWith('#topo-svg')).join('\n');
+    c.insertBefore(st, c.firstChild);
+    c.insertBefore(el('rect', { x: b.x - pad, y: b.y - pad, width: b.w + 2 * pad, height: b.h + 2 * pad, fill: '#ffffff' }), st.nextSibling);
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c);
+  }
+  const fname = (ext) => `topologi-${D.cid}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  document.querySelector('.topo-bar').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = svg.getBoundingClientRect(), a = b.dataset.act;
+    if (a === 'zin') zoomAt(1.25, r.width / 2, r.height / 2);
+    if (a === 'zout') zoomAt(1 / 1.25, r.width / 2, r.height / 2);
+    if (a === 'fit') fit();
+    if (a === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen?.().then(() => setTimeout(fit, 100)); }
+    if (a === 'expand') { collapsed.clear(); localStorage.setItem(KEY, '[]'); draw(); fit(); }
+    if (a === 'collapse') { collapsed = new Set(G.nodes.filter((n) => kids(n.id).length).map((n) => String(n.id))); localStorage.setItem(KEY, JSON.stringify([...collapsed])); draw(); fit(); }
+    if (a === 'save') { const p = {}; for (const [k, v] of Object.entries(pos)) if (byId.has(k)) p[k] = v; const res = await post(`/customers/${D.cid}/topology/layout`, { pos: p }).catch(() => null); if (res && res.ok) { dirty = false; b.hidden = true; hitsEl.textContent = L.saved; } else alert(L.failed); }
+    if (a === 'reset') { if (!confirm(L.reset)) return; const res = await post(`/customers/${D.cid}/topology/layout`, { reset: 1 }).catch(() => null); if (res && res.ok) { pos = {}; dirty = false; const s = document.getElementById('topo-save'); if (s) s.hidden = true; draw(); fit(); } else alert(L.failed); }
+    if (a === 'svg') save(new Blob([svgText()], { type: 'image/svg+xml' }), fname('svg'));
+    if (a === 'pdf' || a === 'vsdx') {
+      b.disabled = true;
+      const res = await post(`/customers/${D.cid}/topology/export`, { fmt: a, ...visible() }).catch(() => null);
+      b.disabled = false;
+      if (!res || !res.ok) return alert(L.failed);
+      const cd = res.headers.get('Content-Disposition') || '', m = cd.match(/filename="([^"]+)"/);
+      save(await res.blob(), m ? m[1] : fname(a));
+    }
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('fullscreenchange', () => setTimeout(fit, 100));
+
+  draw(); fit();
+  if (D.sel && byId.has(String(D.sel))) { for (const a of pathOf(byId.get(String(D.sel))).slice(0, -1)) collapsed.delete(String(a.id)); draw(); center(D.sel); select(D.sel); }
+})();</script>

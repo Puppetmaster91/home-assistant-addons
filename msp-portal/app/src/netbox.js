@@ -270,6 +270,18 @@ async function pull(customers) {
   return { devices: nd, scopes: np };
 }
 
+// Kabler på kundens site → "forbundet via" og porte i topologien (kun enheder, portalen kender)
+async function pullCables(c) {
+  if (cfg('netbox_import') === '0' || !c.netbox_site_id) return 0;
+  const end = (t) => (t || []).find((x) => x.object_type === 'dcim.interface' && x.object?.device?.id);
+  const cables = [];
+  for (const k of await all('/api/dcim/cables/', { site_id: c.netbox_site_id })) {
+    const a = end(k.a_terminations), b = end(k.b_terminations);
+    if (a && b) cables.push({ a: a.object.device.id, ai: a.object.name || null, b: b.object.device.id, bi: b.object.name || null });
+  }
+  return require('./topology').fromNetboxCables(c.id, cables);
+}
+
 // ---------- Kørsel ----------
 let last = null, running = null;
 async function syncOne(c, force) {
@@ -298,6 +310,10 @@ async function sync({ force = false, only = null } = {}) {
         try { res.devices += await syncOne(c, force); res.customers++; } catch (e) { res.errors.push(`${c.name}: ${e.message}`); console.error('NetBox:', c.name, e.message); }
       }
       if (!only) res.imported = await pull(db.prepare('SELECT * FROM customers').all());
+      // Kablerne efter importen, så NetBox-enhederne findes
+      for (const c of db.prepare(`SELECT * FROM customers WHERE netbox_site_id IS NOT NULL${only ? ' AND id=?' : ''}`).all(...(only ? [only] : []))) {
+        try { await pullCables(c); } catch (e) { res.errors.push(`${c.name} (kabler): ${e.message}`); console.error('NetBox-kabler:', c.name, e.message); }
+      }
     } catch (e) { res.ok = false; res.errors.unshift(e.message); console.error('NetBox:', e.message); }
     res.created = stats.created; res.updated = stats.updated; res.version = ver?.text || null;
     if (!only) last = res;
