@@ -1,11 +1,13 @@
 const router = require('express').Router();
-const { db, audit } = require('../db');
+const { db, audit, setSetting } = require('../db');
 const billing = require('../billing');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const SUBS = require('../subscriptions');
+const E = require('../economy');
 // Månedsrapport til kunder, der vil have den sammen med fakturaen (sendes i baggrunden, når fakturaen er sendt)
 const withReport = (ids) => { for (const id of ids) require('../report').sendWithInvoice(id).catch((e) => console.error('Rapport med faktura:', e.message)); };
+const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 const isPeriod = (p) => /^\d{4}-\d{2}$/.test(p || '');
 router.get('/billing', requirePerm('billing'), (req, res) => {
   const period = isPeriod(req.query.p) ? req.query.p : new Date().toISOString().slice(0, 7);
@@ -17,12 +19,8 @@ router.get('/billing', requirePerm('billing'), (req, res) => {
     total: sum(['draft', 'approved', 'exported', 'paid']), open: sum(['draft']), locked: sum(['approved', 'exported', 'paid']) };
   const subs = SUBS.all();
   const cards = require('../hourcards').overview();
-  const overdue = invoices.filter((i) => i.status !== 'paid' && /overdue/i.test(i.dinero_status || ''));
-  const unbilled = db.prepare(`SELECT c.id, c.name, c.package,
-      (SELECT COALESCE(SUM(minutes),0) FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL) minutes,
-      (SELECT COALESCE(SUM(qty*unit_price),0) FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL) mat
-    FROM customers c WHERE c.package NOT IN ${require('../lib').PKG.FREE_SQL}`).all().filter((r) => r.minutes || r.mat);
-  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
+  const overdue = E.overdue(), unbilled = E.unbilled();
+  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, E, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
     toSend: db.prepare("SELECT COUNT(*) n FROM invoices WHERE status='approved' AND dinero_guid IS NULL").get().n, period });
 });
 
@@ -57,11 +55,53 @@ router.get('/billing/export.csv', requirePerm('billing'), (req, res) => {
   if (req.query.mark === '1') { for (const id of ids) db.prepare("UPDATE invoices SET status='exported' WHERE id=? AND status='approved'").run(id); withReport(ids); }
 });
 
+// ---------- Fortjeneste pr. kunde ----------
+router.get('/billing/profit', requirePerm('billing'), (req, res) => {
+  const months = [3, 6, 12].includes(Number(req.query.m)) ? Number(req.query.m) : 12;
+  res.render('profit', { title: 'Fortjeneste pr. kunde', ...E.profit(months) });
+});
+router.post('/billing/profit/cost', requirePerm('billing'), (req, res) => {
+  const raw = String(req.body.cost_rate || '').trim(), n = num(raw);
+  if (raw && (!Number.isFinite(n) || n < 0)) flash(req, 'error', 'Ugyldigt tal.');
+  else { setSetting('cost_rate', raw && n ? n : ''); audit(req.user.id, 'billing.cost_rate', null, raw || 'fjernet', req.ip); flash(req, 'ok', 'Kostprisen er gemt.'); }
+  res.redirect('/billing/profit');
+});
+
+// ---------- Rykkere på forfaldne fakturaer ----------
+router.get('/billing/:id/reminder', requirePerm('billing'), (req, res) => {
+  const inv = E.overdue(Number(req.params.id))[0];
+  if (!inv) { flash(req, 'error', 'Fakturaen er ikke forfalden.'); return res.redirect('/billing'); }
+  const level = E.LEVELS[req.query.level] ? Number(req.query.level) : inv.next;
+  res.render('reminder', { title: `Rykker for faktura #${inv.id}`, inv, level, E, txt: E.reminderText(inv, level) });
+});
+router.post('/billing/:id/reminder', requirePerm('billing'), async (req, res) => {
+  const id = Number(req.params.id), b = req.body, back = `/billing/${id}/reminder`, level = E.LEVELS[b.level] ? Number(b.level) : 1;
+  let inv = E.overdue(id)[0];
+  if (!inv) { flash(req, 'error', 'Fakturaen er ikke forfalden.'); return res.redirect('/billing'); }
+  let to = null;
+  if (b.via === 'mail') {
+    to = String(b.to || '').trim();
+    const subject = String(b.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200), text = String(b.body || '').trim().slice(0, 10000);
+    if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to) || !subject || !text) { flash(req, 'error', 'Udfyld modtager, emne og tekst.'); return res.redirect(back); }
+    // Er den betalt siden sidste synk, skal kunden ikke rykkes
+    if (inv.dinero_guid && billing.dineroConfigured()) {
+      try { await billing.syncOne(inv); } catch (e) { flash(req, 'error', `Rykkeren er ikke sendt, fordi betalingen ikke kunne tjekkes i Dinero: ${e.message}`); return res.redirect(back); }
+      inv = E.overdue(id)[0];
+      if (!inv) { flash(req, 'ok', 'Rykkeren er ikke sendt: fakturaen er ikke længere forfalden i Dinero.'); return res.redirect('/billing/' + id); }
+    }
+    if (!(await require('../mail').send({ to, subject, text }))) { flash(req, 'error', 'Mailen kunne ikke sendes. Se E-mail under Indstillinger.'); return res.redirect(back); }
+  }
+  E.logReminder(id, level, to ? 'mail' : 'manual', to, req.user.id);
+  audit(req.user.id, 'billing.reminder', inv.customer_id, `#${id}: ${E.LEVELS[level]}${to ? ' til ' + to : ' (sendt uden for portalen)'}`, req.ip);
+  flash(req, 'ok', to ? 'Rykkeren er sendt.' : 'Rykkeren er noteret som sendt.');
+  res.redirect('/billing/' + id);
+});
+
 router.get('/billing/:id', requirePerm('billing'), (req, res) => {
   const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
   if (!inv) return res.status(404).end();
   inv.approver = inv.approved_by ? db.prepare('SELECT name FROM users WHERE id=?').get(inv.approved_by)?.name : null;
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, dinero: billing.dineroConfigured(), lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id), B: billing });
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, rem: E.reminders(inv.id), isOverdue: E.overdue(inv.id).length > 0, E, dinero: billing.dineroConfigured(), lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id), B: billing });
 });
 // Ret stykpris og rabat på en linje, så længe fakturaen er en kladde i portalen
 router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
@@ -69,7 +109,6 @@ router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
   const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND status='draft' AND dinero_guid IS NULL").get(req.params.id);
   const l = inv && db.prepare('SELECT * FROM invoice_lines WHERE id=? AND invoice_id=?').get(req.params.lid, inv.id);
   if (!l) { flash(req, 'error', 'Kun linjer på kladder, der ikke er sendt, kan rettes.'); return res.redirect(back); }
-  const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
   const price = req.body.unit_price === undefined || req.body.unit_price === '' ? l.unit_price : num(req.body.unit_price);
   const type = req.body.discount_type === 'kr' ? 'kr' : 'pct';
   const disc = req.body.discount === undefined || req.body.discount === '' ? 0 : num(req.body.discount);
@@ -82,7 +121,6 @@ router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
   flash(req, 'ok', 'Linjen er opdateret.');
   res.redirect(back);
 });
-const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 // Tilføj en linje på en kladde (fx engangsydelse eller kørsel)
 router.post('/billing/:id/lines', requirePerm('billing'), (req, res) => {
   const back = '/billing/' + req.params.id;

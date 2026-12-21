@@ -1,8 +1,13 @@
 <%- include('partials/header') %>
-<h1>Fakturering</h1>
+<div class="head"><h1>Fakturering</h1><a class="btn sec" href="/billing/profit">Fortjeneste pr. kunde</a></div>
 <% const pill = (i) => ({paid:'ok',exported:'warn',approved:'warn'}[i.status] || ''); %>
-<% if (overdue.length) { %><div class="card"><h2>Forfaldne fakturaer (fra Dinero)</h2><table>
-<% overdue.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a><%= i.dinero_ref ? ' · Dinero ' + i.dinero_ref : '' %></td><td><%= i.cname %></td><td><%= i.due_date ? 'forfald ' + i.due_date : '' %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %></table></div><% } %>
+<% const lateRows = unbilled.filter(u => u.late.length), hrs = (m) => (m / 60).toFixed(2).replace('.', ','); %>
+<% if (overdue.length) { %><div class="card" id="overdue"><h2>Forfaldne fakturaer</h2><%- include('partials/overdue', { list: overdue }) %></div><% } %>
+<% if (lateRows.length) { %><div class="card" id="late"><h2>Tid, der mangler på en faktura</h2>
+<p class="small muted">Tiden er over <%= E.LATE_DAYS %> dage gammel eller fra en måned, som kunden allerede har fået en faktura for. Lav kladder for den aktuelle måned, så kommer den med. Skal den ikke faktureres, så slet den eller registrér den uden Fakturerbar.</p>
+<% lateRows.forEach(u => { %><details><summary><strong translate="no"><%= u.name %></strong> · <%= hrs(u.lateMinutes) %> timer · <%= kr(u.lateValue) %></summary><table class="small">
+<% u.late.forEach(t => { %><tr><td class="nowrap"><%= fmtDate(t.date) %></td><td><% if (t.ticket_id) { %><a href="/tickets/<%= t.ticket_id %>"><%= CASES.ref({ kind: t.tkind, id: t.ticket_id, created_at: t.tcreated }) %></a> <% } %><%= t.description || t.tsubject || 'Arbejde' %><div class="muted"><%= t.uname || '' %></div></td><td class="right nowrap"><%= hrs(t.minutes) %> timer</td><td class="right nowrap"><%= kr(t.value) %><% if (t.covered) { %><div class="muted">klippekort</div><% } %></td></tr><% }) %></table>
+<p class="small"><a href="/customers/<%= u.id %>?tab=time">Se kundens tid</a></p></details><% }) %></div><% } %>
 <div class="grid g2">
 <div class="card"><h2>Fakturakørsel</h2>
 <p class="small muted">Kørslen samler månedens fakturerbare tid (med sagens nummer), materialer, faste abonnementer, driftsaftaler og licenser, der skal fornyes, i én kladde pr. kunde. Se kladderne igennem, godkend dem (så låses de), og send dem til Dinero. Kører du den igen, kommer kun det nye med, og intet faktureres to gange. Pilotkunder faktureres ikke.</p>
@@ -34,8 +39,9 @@
 
 <% if (cards.length) { %><div class="card"><h2>Klippekort</h2><table><tr><th>Kunde</th><th class="right">Timer tilbage</th><th class="right">Ikke-faktureret tid</th><th class="right">Efter næste kørsel</th></tr>
 <% cards.forEach(k => { %><tr><td><a href="/customers/<%= k.id %>?tab=subs"><%= k.name %></a><% if (k.cards.some(x => !x.invoice_id)) { %> <span class="pill">køb ikke faktureret</span><% } %></td><td class="right"><%= k.left %></td><td class="right"><%= k.pending %></td><td class="right"><span class="<%= k.est <= 1 ? 'pill warn' : '' %>"><%= k.est %></span></td></tr><% }) %></table></div><% } %>
-<% if (unbilled.length) { %><div class="card"><h2>Ikke-faktureret tid og materialer</h2><table>
-<% unbilled.forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a></td><td><%= (u.minutes/60).toFixed(2) %> timer</td><td><%= kr(u.mat) %> materialer</td></tr><% }) %></table></div><% } %>
+<% if (unbilled.length) { %><div class="card" id="unbilled"><h2>Ikke-faktureret tid og materialer</h2><table><tr><th>Kunde</th><th class="right">Timer</th><th class="right">Heraf på klippekort</th><th class="right">Tid<%= exVat(settings) %></th><th class="right">Materialer</th></tr>
+<% unbilled.forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a></td><td class="right"><%= hrs(u.minutes) %></td><td class="right"><%= u.covered ? hrs(u.covered) : '–' %></td><td class="right"><%= kr(u.timeValue) %></td><td class="right"><%= kr(u.mat) %></td></tr><% }) %>
+<tr><td colspan="3" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(unbilled.reduce((a, u) => a + u.timeValue, 0)) %></strong></td><td class="right"><strong><%= kr(unbilled.reduce((a, u) => a + u.mat, 0)) %></strong></td></tr></table></div><% } %>
 <div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
 <% invoices.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a></td><td><%= i.period %></td><td><%= i.cname %></td>
 <td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %>

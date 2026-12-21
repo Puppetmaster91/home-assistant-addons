@@ -8,7 +8,7 @@ const { db, audit, getSettings, setSetting, DATA_DIR } = require('../db');
 const lib = require('../lib');
 const unifi = require('../unifi');
 const preview = require('../preview');
-const { requireRole, requirePerm, is, STAFF, flash } = require('../auth');
+const { requireRole, requirePerm, is, may, STAFF, flash } = require('../auth');
 
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 const upload = multer({
@@ -34,6 +34,13 @@ router.get('/dashboard', requireRole(...STAFF), (req, res) => {
   const expiring = require('../renewals').upcoming(90).filter((x) => x.state !== 'ok');
   const grants = db.prepare(`SELECT g.*, c.name cname, u.name uname FROM access_grants g JOIN customers c ON c.id=g.customer_id JOIN users u ON u.id=g.support_user_id WHERE g.status='active' AND g.expires_at > ?`).all(lib.sqlNow());
   res.render('dashboard', { title: 'Overblik', customers, alerts, tickets, mrr, expiring, grants, noAccess: require('../fabricwatch').list().length });
+});
+
+// ---------- Dagen i dag ----------
+router.get('/today', requireRole(...STAFF), (req, res) => {
+  const E = require('../economy'), mine = req.query.mine === '1';
+  const eco = may(req.user, 'billing') ? { unbilled: E.unbilled(), overdue: E.overdue() } : null;
+  res.render('today', { title: 'Dagen i dag', mine, day: is(req.user, 'director', 'support') ? E.day(req.user, mine) : null, eco, expiring: require('../renewals').upcoming(30) });
 });
 
 router.post('/alerts/:id/ack', requireRole('director', 'support'), (req, res) => {

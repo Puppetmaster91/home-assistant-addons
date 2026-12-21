@@ -1,0 +1,179 @@
+// Økonomisk overblik: tid og materialer, der ikke er faktureret (med klippekort regnet fra), forfaldne fakturaer
+// med rykkertekst, og fortjeneste pr. kunde. Læser kun; fakturaerne laves i billing.js. Beløb er uden moms, undtagen i rykkere.
+const { db, getSettings } = require('./db');
+const lib = require('./lib');
+const B = require('./billing');
+const HC = require('./hourcards');
+const COMPANY = require('./company');
+
+db.exec(`CREATE TABLE IF NOT EXISTS invoice_reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  level INTEGER NOT NULL, via TEXT NOT NULL, to_addr TEXT, user_id INTEGER, created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_invrem ON invoice_reminders(invoice_id);`);
+
+const r2 = (n) => Math.round(n * 100) / 100;
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
+const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const addMonth = (p, n) => { const [y, m] = p.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+const lines = (id) => db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id);
+
+// ---------- Ikke-faktureret ----------
+// Glemt tid: ældre end LATE_DAYS, eller fra en tidligere måned, som kunden allerede har fået en faktura for
+const LATE_DAYS = 45;
+const lateSql = "(t.date<@old OR (t.date<@month AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=t.customer_id AND i.period>=substr(t.date,1,7))))";
+const lateArgs = () => { const d = today(); return { old: addDays(d, -LATE_DAYS), month: d.slice(0, 8) + '01' }; };
+const FREE = lib.PKG.FREE_SQL;
+
+// Kundens ufakturerede tid og materialer, regnet som i billing.generate: klippekort bruges først (ældste kort først).
+// value er det beløb, der vil blive faktureret; cardValue er den del af klippekortenes pris, tiden bruger.
+function pending(c, s = getSettings()) {
+  const left = new Map();
+  const cards = db.prepare('SELECT * FROM hour_cards WHERE customer_id=? ORDER BY bought_on, id').all(c.id);
+  for (const h of cards) left.set(h.id, Math.max(0, Math.round(h.hours * 60) - HC.usedMin(h.id)));
+  const times = db.prepare(`SELECT t.*, k.kind tkind, k.subject tsubject, k.created_at tcreated, u.name uname, ${lateSql} late FROM time_entries t
+    LEFT JOIN tickets k ON k.id=t.ticket_id LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=@cid AND t.billable=1 AND t.invoice_id IS NULL ORDER BY t.date`).all({ cid: c.id, ...lateArgs() })
+    .map((t) => {
+      let rest = t.minutes; const used = [];
+      for (const h of cards) {
+        if (rest <= 0) break;
+        if (h.bought_on > t.date || (h.expires_on && h.expires_on < t.date)) continue;
+        const m = Math.min(left.get(h.id), rest); if (m <= 0) continue;
+        left.set(h.id, left.get(h.id) - m); rest -= m; used.push({ id: h.id, minutes: m });
+      }
+      return { ...t, late: !!t.late, used, covered: t.minutes - rest, value: r2(r2(rest / 60) * B.rateOf(t, c, s)) };
+    });
+  const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL ORDER BY date').all(c.id).map((m) => ({ ...m, value: r2(m.qty * m.unit_price) }));
+  return { times, mats, left };
+}
+const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+// Alle betalende kunder med noget ufaktureret, glemt tid øverst
+function unbilled() {
+  const s = getSettings();
+  return db.prepare(`SELECT * FROM customers c WHERE package NOT IN ${FREE} AND (EXISTS (SELECT 1 FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL)
+    OR EXISTS (SELECT 1 FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL)) ORDER BY name`).all().map((c) => {
+    const p = pending(c, s), late = p.times.filter((t) => t.late);
+    return { id: c.id, name: c.name, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)),
+      late, lateMinutes: sum(late, (t) => t.minutes), lateValue: r2(sum(late, (t) => t.value)) };
+  }).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat - a.timeValue - a.mat);
+}
+// Til menuen: forfaldne fakturaer plus kunder med glemt tid
+const badCount = () => overdue().length + db.prepare(`SELECT COUNT(DISTINCT t.customer_id) n FROM time_entries t JOIN customers c ON c.id=t.customer_id
+  WHERE t.billable=1 AND t.invoice_id IS NULL AND c.package NOT IN ${FREE} AND ${lateSql}`).get(lateArgs()).n;
+
+// ---------- Forfaldne fakturaer og rykkere ----------
+// Forfalden ifølge Dinero, eller sendt med en forfaldsdato, der er passeret. Kladder i Dinero er ikke sendt til kunden.
+const OVERDUE = "i.status='exported' AND lower(COALESCE(i.dinero_status,''))!='draft' AND (lower(COALESCE(i.dinero_status,''))='overdue' OR substr(i.due_date,1,10)<@d)";
+const LEVELS = { 1: 'Venlig påmindelse', 2: 'Rykker', 3: 'Sidste rykker før inkasso' };
+const reminders = (id) => db.prepare('SELECT r.*, u.name uname FROM invoice_reminders r LEFT JOIN users u ON u.id=r.user_id WHERE r.invoice_id=? ORDER BY r.id').all(id);
+// Beløbet, kunden skal betale: Dineros eget tal, ellers fakturaens total med moms
+const gross = (i, s = getSettings()) => i.dinero_total ?? r2(i.total * (1 + lib.vatRate(s) / 100));
+function overdue(id = null) {
+  const s = getSettings(), d = today();
+  return db.prepare(`SELECT i.*, c.name cname, c.email cemail, c.contact_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE ${OVERDUE}${id ? ' AND i.id=@id' : ''} ORDER BY i.due_date`).all(id ? { d, id } : { d })
+    .map((i) => ({ ...i, due_date: i.due_date ? i.due_date.slice(0, 10) : null, gross: gross(i, s), rem: reminders(i.id) }))
+    .map((i) => ({ ...i, days: i.due_date ? Math.max(0, Math.round((Date.parse(d) - Date.parse(i.due_date)) / 864e5)) : null, next: Math.min(3, Math.max(0, ...i.rem.map((r) => r.level)) + 1) }));
+}
+const dk = (d) => `${Number(d.slice(8))}.${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
+// Færdig tekst på dansk (til kunden, uanset portalens sprog). Gebyr og renter lægges ikke på.
+function reminderText(i, level, s = getSettings()) {
+  const no = /\d/.test(i.dinero_ref || '') ? i.dinero_ref : `#${i.id}`, amount = lib.kr(i.gross), co = COMPANY.info(s);
+  const due = i.due_date ? `, som forfaldt den ${dk(i.due_date)}` : '';
+  const pay = co.bank ? `Beløbet kan overføres til ${co.bank}. Skriv fakturanummer ${no} ved betalingen.` : 'Brug betalingsoplysningerne på fakturaen.';
+  const by = dk(addDays(today(), level === 1 ? 8 : 10));
+  const body = {
+    1: [`Vi kan ikke se, at faktura ${no} på ${amount}${due}, er betalt. Den er måske bare blevet overset.`, `Vi beder dig betale senest den ${by}. ${pay}`],
+    2: [`Vi har tidligere skrevet om faktura ${no} på ${amount}${due}. Vi har stadig ikke registreret betalingen.`, `Vi beder dig betale senest den ${by}. ${pay}`, 'Er der noget galt med fakturaen, eller har du brug for en betalingsaftale, så kontakt os.'],
+    3: [`Trods tidligere henvendelser er faktura ${no} på ${amount}${due}, stadig ikke betalt.`, `Betaler du ikke senest den ${by}, kan vi sende kravet til inkasso uden yderligere varsel. Det kan give ekstra omkostninger for dig.`, pay],
+  }[level].map((t) => (due ? t : t.replace(`${amount}, `, `${amount} `)).replace('kr..', 'kr.'));
+  return { subject: `${level === 1 ? 'Påmindelse' : level === 2 ? 'Rykker' : 'Sidste rykker'}: faktura ${no}`,
+    body: [`Hej${i.contact_name ? ' ' + i.contact_name.split(' ')[0] : ''}`, ...body, 'Har du betalt inden for de seneste dage, kan du se bort fra denne besked.', `Venlig hilsen\n${[co.name, co.contact].filter(Boolean).join('\n')}`].join('\n\n') };
+}
+const logReminder = (id, level, via, to, userId) => db.prepare('INSERT INTO invoice_reminders(invoice_id,level,via,to_addr,user_id) VALUES (?,?,?,?,?)').run(id, level, via, to, userId);
+
+// ---------- Fortjeneste pr. kunde ----------
+// De seneste `months` hele måneder. Indtægten er det, kunden betaler for aftale og arbejde:
+//  - fakturalinjer i perioden (kladder tæller med) og ufaktureret tid fra perioden
+//  - faste abonnementer fordeles på de måneder, de dækker
+//  - klippekort tæller, når timerne bruges (og resten, når kortet udløber), ikke når de købes
+// Varer (materialer pr. stk.) og licenser står for sig, fordi indkøbsprisen ikke kendes.
+function profit(months = 12) {
+  const s = getSettings(), cur = today().slice(0, 7), from = addMonth(cur, -months), to = addMonth(cur, -1), keys = Array.from({ length: months }, (_, k) => addMonth(from, k));
+  const inWin = (d) => d.slice(0, 7) >= from && d.slice(0, 7) <= to;
+  const cost = Number(s.cost_rate) > 0 ? Number(s.cost_rate) : null;
+  const rows = [];
+  for (const c of db.prepare('SELECT * FROM customers ORDER BY name').all()) {
+    const billing = lib.PKG.billing(c.package), p = pending(c, s);
+    let work = 0, goods = 0;
+    const cardPrice = new Map();
+    // Kvartals- og årsabonnementer fra før perioden kan dække måneder i den
+    const invs = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period>=? AND period<=?').all(c.id, addMonth(from, -11), to);
+    for (const i of invs) for (const l of lines(i.id)) {
+      const net = B.net(l), here = i.period >= from;
+      if (l.subscription_id) {
+        const pm = Number((l.description.match(/\((\d+) mdr\.\)/) || [])[1]) || 1;
+        for (let k = 0; k < pm; k++) { const m = addMonth(i.period, k); if (m >= from && m <= to) work += net / pm; }
+      } else if (l.hour_card_id || !here) continue;
+      else if (l.renewal_id || (l.material_id && l.unit !== 'timer')) goods += net;
+      else work += net;
+    }
+    for (const h of db.prepare('SELECT * FROM hour_cards WHERE customer_id=?').all(c.id)) {
+      const l = h.invoice_id && db.prepare('SELECT * FROM invoice_lines WHERE hour_card_id=? AND invoice_id=?').get(h.id, h.invoice_id);
+      const price = l ? B.net(l) : h.price; cardPrice.set(h.id, price / (h.hours * 60));
+      const used = db.prepare('SELECT u.minutes, t.date FROM hour_card_use u JOIN time_entries t ON t.id=u.time_entry_id WHERE u.card_id=?').all(h.id);
+      work += sum(used.filter((u) => inWin(u.date)), (u) => u.minutes) * cardPrice.get(h.id);
+      if (h.expires_on && h.expires_on < today() && inWin(h.expires_on)) work += p.left.get(h.id) * cardPrice.get(h.id);
+    }
+    if (billing !== 'free') {
+      for (const t of p.times.filter((x) => inWin(x.date))) work += t.value + sum(t.used, (u) => u.minutes * cardPrice.get(u.id));
+      for (const m of p.mats.filter((x) => inWin(x.date))) if (m.unit === 'timer') work += m.value; else goods += m.value;
+    }
+    const tm = db.prepare('SELECT COALESCE(SUM(minutes),0) n, COALESCE(SUM(CASE WHEN billable=1 THEN 0 ELSE minutes END),0) nb FROM time_entries WHERE customer_id=? AND substr(date,1,7)>=? AND substr(date,1,7)<=?').get(c.id, from, to);
+    if (!tm.n && Math.abs(work) < 0.005 && Math.abs(goods) < 0.005) continue;
+    const hours = tm.n / 60, rate = lib.hourlyRate(c, s), perHour = hours ? work / hours : null;
+    // Måneder, hvor driften burde være faktureret, men hvor der ingen faktura er
+    const since = (c.created_at || '').slice(0, 7), until = c.active === 0 && c.ended_at ? c.ended_at.slice(0, 7) : to;
+    const live = keys.filter((k) => k >= since && k <= until);
+    const missing = billing === 'monthly' && lib.driftPrice(c) > 0 ? live.filter((k) => !invs.some((i) => i.period === k)).length : 0;
+    const result = cost ? work - hours * cost : null;
+    const low = billing !== 'free' && perHour != null && perHour < rate - 0.5;
+    rows.push({ id: c.id, name: c.name, package: c.package, billing, active: c.active !== 0, hours, nonBillable: tm.nb / 60, work: r2(work), goods: r2(goods), rate, perHour, cost: cost ? r2(hours * cost) : null, result: result == null ? null : r2(result),
+      margin: result != null && work > 0 ? Math.round((result / work) * 100) : null, missing, state: billing === 'free' ? 'free' : result != null && result < 0 ? 'loss' : low ? 'low' : 'ok',
+      // Så meget skal den faste månedspris op, før timerne er betalt til kundens timepris. Vises ikke, når der mangler fakturaer.
+      raise: billing === 'monthly' && low && !missing && c.active !== 0 ? Math.ceil((hours * rate - work) / Math.max(1, live.length)) : null });
+  }
+  // Uden kostpris sorteres efter, hvor langt kunden ligger fra sin timepris
+  const key = (r) => (r.state === 'free' ? 1e12 : r.result ?? (r.perHour == null ? 1e9 : r.work - r.hours * r.rate));
+  rows.sort((a, b) => key(a) - key(b));
+  return { rows, from, to, months, cost, total: { work: r2(sum(rows, (r) => r.work)), hours: sum(rows, (r) => r.hours), result: cost ? r2(sum(rows, (r) => r.result)) : null } };
+}
+
+// ---------- Dagen i dag ----------
+const localDay = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
+// Frister og sager, der skal ske noget med i dag. mine: kun egne og dem, ingen har taget.
+function day(user, mine) {
+  const K = require('./cases'), SLA = require('./sla'), d = today();
+  const own = (t) => !mine || !t.assigned_to || t.assigned_to === user.id;
+  const dl = SLA.open().filter((t) => own(t) && (t.sla === 'breached' || t.sla === 'warning' || (t.d.next && localDay(SLA.ms(t.d.next)) <= d)));
+  const seen = new Set(dl.map((t) => t.id));
+  const tasks = db.prepare(`SELECT p.*, u.name aname FROM project_tasks p LEFT JOIN users u ON u.id=p.assigned_to WHERE p.done=0 AND p.due_date<=? ORDER BY p.due_date`).all(d);
+  const cases = db.prepare(`SELECT t.*, c.name cname, u.name aname FROM tickets t JOIN customers c ON c.id=t.customer_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.status NOT IN ${K.closedSql}`).all()
+    .filter((t) => !seen.has(t.id)).map((t) => {
+      const why = [], tk = tasks.filter((x) => x.ticket_id === t.id && (!mine || own(t) || x.assigned_to === user.id));
+      const start = t.kind === 'change' && t.planned_start ? localDay(t.planned_start) : null;
+      if (start && start < d) why.push(['bad', 'skulle være udført']);
+      if (start === d) why.push(['warn', 'planlagt i dag']);
+      if (t.kind === 'project' && t.due_date) { if (t.due_date < d) why.push(['bad', 'deadline overskredet']); else if (t.due_date === d) why.push(['warn', 'deadline i dag']); }
+      if (tk.length) why.push([tk.some((x) => x.due_date < d) ? 'bad' : 'warn', tk.length === 1 ? '1 opgave forfalder' : `${tk.length} opgaver forfalder`]);
+      if (localDay(SLA.ms(t.created_at)) === d) why.push(['info', 'ny i dag']);
+      if (!t.assigned_to && t.kind === 'incident') why.push(['info', 'ikke tildelt']);
+      if (t.assigned_to === user.id && ['in_progress', 'investigating', 'active'].includes(t.status)) why.push(['info', 'du er i gang']);
+      return { ...t, why, keep: own(t) || tk.length };
+    }).filter((t) => t.why.length && t.keep);
+  const w = (t) => (t.why.some((x) => x[0] === 'bad') ? 0 : t.why.some((x) => x[0] === 'warn') ? 1 : 2), P = { critical: 0, high: 1, normal: 2, low: 3 };
+  cases.sort((a, b) => w(a) - w(b) || P[a.priority] - P[b.priority] || a.id - b.id);
+  const pme = db.prepare('SELECT m.*, c.name cname FROM maintenance m JOIN customers c ON c.id=m.customer_id WHERE m.ends_at>=? ORDER BY m.starts_at').all(new Date().toISOString()).filter((m) => localDay(m.starts_at) <= d);
+  return { deadlines: dl, cases, pme };
+}
+
+module.exports = { LATE_DAYS, LEVELS, pending, unbilled, badCount, overdue, reminders, reminderText, logReminder, profit, day };

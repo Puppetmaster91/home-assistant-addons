@@ -84,6 +84,12 @@ Er du momsfritaget (Indstillinger → Fakturering og moms), så vælg en salgsko
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
+Glemt tid: Fakturering viser fakturerbar tid, der er over 45 dage gammel, eller som ligger i en tidligere måned, kunden allerede har fået en faktura for. Lav kladder for den aktuelle måned, så kommer tiden med. Beløbene er regnet som i fakturakørslen, så tid på et klippekort koster 0 kr.
+
+Rykkere: en faktura er forfalden, når Dinero siger det, eller når forfaldsdatoen fra Dinero er passeret. Fakturaer, der kun er eksporteret som CSV, har ingen forfaldsdato i portalen og kommer ikke med. Tryk Skriv rykker, ret teksten, og vælg Send på mail, Kopiér teksten eller Notér som sendt. Før en mail sendes, hentes betalingsstatus fra Dinero, og er fakturaen betalt, sendes den ikke. Der lægges ikke gebyr eller renter på.
+
+Fortjeneste pr. kunde (knappen øverst under Fakturering) dækker de seneste 3, 6 eller 12 hele måneder. Indtægten er fakturaer, også kladder, og ufaktureret tid fra perioden. Kvartals- og årsabonnementer fordeles på månederne, og klippekort tæller, når timerne bruges. Varer, licenser og engangsbeløb fra tilbud, der ikke er solgt som timer, står for sig og tæller ikke med. Timerne er al tid registreret på kunden, også den, der ikke er fakturerbar. Udfyld Kostpris pr. time nederst på siden for at se fortjenesten i kroner.
+
 ## SLA og svartider
 
 Incidents får en svarfrist og en løsningsfrist ud fra kundens pakke (Salg → Ydelser → Pakker). En kunde kan have sin egen aftale: skriv timerne under Rediger kunde (kun direktøren). Prioriteten ganger fristen; standard er høj = 0,5 og kritisk = 0,25, og faktorerne kan ændres under Indstillinger → Sager og SLA. Ændres aftalen, får kundens åbne incidents nye frister regnet fra oprettelsen.

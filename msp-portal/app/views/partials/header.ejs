@@ -11,6 +11,7 @@
     <% if (shopOn) { %><%- nav('/shop', 'Køb udstyr') %><% } %>
   <% } else { %>
     <% if (can('director','sales','support')) { %>
+    <%- nav('/today', 'Dagen i dag') %>
     <%- nav('/dashboard', 'Overblik') %>
     <% if (can('director','support')) { %><%- nav('/alarms', 'Alarmer og PME', locals.openAlerts || '') %><%- nav('/monitors', 'Overvågning', locals.monBad || '') %><%- nav('/status-posts', 'Statusbeskeder', locals.openStatus || '') %><% } %>
     <%- nav('/customers', 'Kunder') %>
@@ -42,7 +43,7 @@
     <% } %>
     <% if (['billing','audit','settings','roles','website'].some(p => may(p))) { %>
       <div class="sec">Admin</div>
-      <% if (may('billing')) { %><%- nav('/billing', 'Fakturering') %><% } %>
+      <% if (may('billing')) { %><%- nav('/billing', 'Fakturering', locals.ecoBad || '') %><% } %>
       <% if (may('audit')) { %><%- nav('/audit', 'Adgangslog') %><% } %>
       <% if (may('website')) { %><%- nav('/website', 'Hjemmeside') %><% } %>
       <% if (may('roles')) { %><%- nav('/roles', 'Roller og AD') %><% } %>

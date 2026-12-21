@@ -110,6 +110,7 @@ app.use((req, res, next) => {
     res.locals.monBad = db.prepare("SELECT COUNT(*) n FROM monitors WHERE enabled=1 AND state='crit'").get().n;
     res.locals.openStatus = db.prepare('SELECT COUNT(*) n FROM status_posts WHERE resolved_at IS NULL').get().n;
     if (is(req.user, 'director', 'support')) res.locals.slaBad = require('./sla').badCount();
+    if (may(req.user, 'billing')) res.locals.ecoBad = require('./economy').badCount();
     res.locals.newOrders = db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c;
     const c = hr.ctx();
     res.locals.isLeader = is(req.user, 'director', 'hr') || c.below(req.user.id).length > 0;

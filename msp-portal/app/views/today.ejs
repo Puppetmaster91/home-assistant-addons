@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+<% const hrs = (m) => (m / 60).toFixed(2).replace('.', ','), soon = expiring.filter(x => !x.auto); %>
+<div class="head"><h1>Dagen i dag</h1><% if (day) { %><nav class="tabs" style="margin:0;border:0"><a class="<%= mine ? '' : 'on' %>" href="/today">Alle</a><a class="<%= mine ? 'on' : '' %>" href="/today?mine=1">Mine og ikke tildelte</a></nav><% } %></div>
+<div class="grid g4">
+<% if (day) { const br = day.deadlines.filter(t => t.sla === 'breached').length; %>
+<div class="card stat"><div class="n" style="color:var(<%= br ? '--bad' : '--ok' %>)"><%= br %></div><div class="l">frister overskredet</div></div>
+<div class="card stat"><div class="n"><%= day.cases.length + day.deadlines.length %></div><div class="l">sager i dag</div></div><% } %>
+<% if (eco) { %><div class="card stat"><div class="n"><%= kr(eco.unbilled.reduce((a, u) => a + u.timeValue, 0)) %></div><div class="l">ufaktureret tid<%= exVat(settings) %></div></div><% } %>
+<div class="card stat"><div class="n"><%= soon.length %></div><div class="l">skal fornyes inden 30 dage</div></div></div>
+<div class="grid g2"><div>
+<% if (day) { %>
+<div class="card"><div class="tbar"><h2>Frister</h2><a class="small" href="/sla">Se SLA</a></div><table>
+<% day.deadlines.forEach(t => { %><tr><td><span class="pill k-incident"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %> · <%= t.aname || 'ikke tildelt' %></div></td>
+<td class="right nowrap"><span class="pill <%= t.sla === 'ok' ? 'info' : t.sla %>"><%= t.d.leftMin < 0 ? SLA.dur(t.d.leftMin) + ' over' : SLA.dur(t.d.leftMin) + ' tilbage' %></span><div class="small muted"><%= t.d.nextKind === 'response' ? 'første svar' : 'løsning' %></div></td></tr><% }) %>
+<% if (!day.deadlines.length) { %><tr><td class="muted">Ingen frister i dag.</td></tr><% } %></table></div>
+<div class="card"><div class="tbar"><h2>Dagens sager</h2><a class="small" href="/tickets">Alle sager</a></div><table>
+<% day.cases.forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %><%= t.aname ? ' · ' + t.aname : '' %></div></td><td class="right"><% t.why.forEach(w => { %><span class="pill <%= w[0] %>"><%= w[1] %></span> <% }) %></td></tr><% }) %>
+<% if (!day.cases.length) { %><tr><td class="muted">Ingen sager kræver noget i dag.</td></tr><% } %></table></div>
+<% if (day.pme.length) { %><div class="card"><h2>Planlagt vedligehold i dag</h2><table><% day.pme.forEach(m => { %><tr><td><a href="/customers/<%= m.customer_id %>"><%= m.cname %></a>: <%= m.title %></td><td class="small right"><%= fmtDate(m.starts_at) %> – <%= fmtDate(m.ends_at) %></td></tr><% }) %></table></div><% } %>
+<% } %></div><div>
+<% if (eco) { %>
+<% if (eco.overdue.length) { %><div class="card" style="overflow-x:auto"><h2>Forfaldne fakturaer</h2><%- include('partials/overdue', { list: eco.overdue }) %></div><% } %>
+<div class="card"><div class="tbar"><h2>Ufaktureret tid</h2><a class="small" href="/billing#unbilled">Fakturering</a></div><table>
+<% const ut = eco.unbilled.filter(u => u.minutes); ut.slice(0, 8).forEach(u => { %><tr><td><a href="/customers/<%= u.id %>?tab=time"><%= u.name %></a><% if (u.late.length) { %> <a class="pill bad" href="/billing#late"><%= hrs(u.lateMinutes) %> timer glemt</a><% } %></td><td class="right nowrap"><%= hrs(u.minutes) %> timer<% if (u.covered) { %><div class="small muted"><%= hrs(u.covered) %> på klippekort</div><% } %></td><td class="right nowrap"><%= kr(u.timeValue) %></td></tr><% }) %>
+<% if (ut.length > 8) { %><tr><td colspan="3"><a class="small" href="/billing#unbilled">Se alle</a></td></tr><% } %>
+<% if (!ut.length) { %><tr><td class="muted">Al tid er faktureret.</td></tr><% } %></table></div><% } %>
+<div class="card"><div class="tbar"><h2>Kommende fornyelser</h2><a class="small" href="/renewals">Se alle</a></div><table>
+<% expiring.slice(0, 10).forEach(x => { %><tr><td><a href="/customers/<%= x.cid %>?tab=warranty"><%= x.cname %></a>: <%= x.name %><div class="small"><span class="muted"><%= x.type %></span><% if (x.auto) { %> · <span class="muted">fornyes automatisk</span><% } %></div></td><td class="small right nowrap"><span class="pill <%= x.state === 'ok' ? '' : x.state %>"><%= x.daysLeft < 0 ? 'udløbet' : x.daysLeft === 0 ? 'i dag' : x.daysLeft + ' dage' %></span></td></tr><% }) %>
+<% if (!expiring.length) { %><tr><td class="muted">Intet udløber de næste 30 dage.</td></tr><% } %></table></div>
+</div></div>
+<%- include('partials/footer') %>

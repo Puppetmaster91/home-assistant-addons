@@ -1,0 +1,22 @@
+<%- include('partials/header', { navOn: '/billing' }) %>
+<div class="head"><h1>Rykker for faktura #<%= inv.id %></h1><a class="btn sec" href="/billing/<%= inv.id %>">Se fakturaen</a></div>
+<div class="card"><p><strong><%= inv.cname %></strong><br><%= kr(inv.gross) %><%= inv.due_date ? ' · forfald ' + fmtDate(inv.due_date) : '' %></p>
+<% if (/partial/i.test(inv.dinero_status || '')) { %><p class="flash error small">En del af fakturaen er betalt. Ret beløbet i teksten, før du sender.</p><% } %>
+<% inv.rem.forEach(r => { %><p class="small muted"><%= E.LEVELS[r.level] %> <%= r.via === 'mail' ? 'sendt på mail' : 'noteret som sendt' %> <%= fmtDate(r.created_at) %></p><% }) %>
+<nav class="tabs"><% for (const [k, l] of Object.entries(E.LEVELS)) { %><a class="<%= Number(k) === level ? 'on' : '' %>" href="?level=<%= k %>"><%= l %></a><% } %></nav>
+<form method="post" action="/billing/<%= inv.id %>/reminder"><%- include('partials/csrf') %><input type="hidden" name="level" value="<%= level %>">
+<label for="rm-to">Modtager</label><input id="rm-to" name="to" type="email" value="<%= inv.cemail || '' %>">
+<label for="rm-s">Emne</label><input id="rm-s" name="subject" maxlength="200" value="<%= txt.subject %>">
+<label for="rm-b">Tekst</label><textarea id="rm-b" name="body" rows="16"><%= txt.body %></textarea>
+<p class="small muted">Der er ikke lagt rykkergebyr eller renter på. Vil du opkræve det, så skriv det selv ind, og vent mindst 10 dage mellem hver rykker.</p>
+<p><% if (mailOn) { %><button class="btn" name="via" value="mail" onclick="return confirm(this.dataset.confirm)" data-confirm="Send rykkeren til kunden nu?">Send på mail</button> <% } %>
+<button type="button" class="btn <%= mailOn ? 'sec' : '' %>" id="rm-copy">Kopiér teksten</button> <button class="btn sec" name="via" value="manual">Notér som sendt</button> <span class="small ok-text" id="rm-ok" hidden>Kopieret</span></p>
+<% if (!mailOn) { %><p class="small muted">Mail er ikke slået til. Kopiér teksten, send den selv, og tryk Notér som sendt.</p><% } %></form></div>
+<script>
+document.getElementById('rm-copy').addEventListener('click', async () => {
+  const b = document.getElementById('rm-b');
+  try { await navigator.clipboard.writeText(b.value); } catch { b.select(); document.execCommand('copy'); } // clipboard kræver https
+  document.getElementById('rm-ok').hidden = false;
+});
+</script>
+<%- include('partials/footer') %>

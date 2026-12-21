@@ -1,0 +1,24 @@
+<%- include('partials/header', { navOn: '/billing' }) %>
+<% const h1 = (n) => n.toLocaleString('da-DK', { maximumFractionDigits: 1 }), k0 = (n) => Math.round(n).toLocaleString('da-DK') + ' kr.'; %>
+<div class="head"><div><h1>Fortjeneste pr. kunde</h1><div class="muted small"><%= from %> til <%= to %><%= vatExempt(settings) ? '' : ' · beløb ekskl. moms' %></div></div>
+<nav class="tabs" style="margin:0;border:0"><% for (const m of [3, 6, 12]) { %><a class="<%= months === m ? 'on' : '' %>" href="?m=<%= m %>"><%= m %> mdr.</a><% } %></nav></div>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= k0(total.work) %></div><div class="l">betalt for aftaler og arbejde</div></div>
+<div class="card stat"><div class="n"><%= h1(total.hours) %> t</div><div class="l">brugt på kunder</div></div>
+<div class="card stat"><div class="n"><%= total.hours ? k0(total.work / total.hours) : '–' %></div><div class="l">i gennemsnit pr. time</div></div>
+<% if (cost) { %><div class="card stat"><div class="n" style="color:var(<%= total.result < 0 ? '--bad' : '--ok' %>)"><%= k0(total.result) %></div><div class="l">fortjeneste</div></div><% } %></div>
+<div class="card" style="overflow-x:auto"><table class="ts"><tr><th>Kunde</th><th class="num">Kunden betaler</th><th class="num">Timer</th><th class="num">Pr. time</th><% if (cost) { %><th class="num">Kostpris</th><th class="num">Fortjeneste</th><% } %><th>Vurdering</th><th class="num">Varer og licenser</th></tr>
+<% rows.forEach(r => { %><tr><td><a href="/customers/<%= r.id %>"><strong><%= r.name %></strong></a> <span class="pill <%= PKG.css(r.package) %>"><%= PACKAGES[r.package] %></span><% if (r.missing) { %><div class="small bad-text"><%= r.missing === 1 ? '1 måned uden faktura' : r.missing + ' måneder uden faktura' %></div><% } %></td>
+<td class="num nowrap"><%= k0(r.work) %></td><td class="num"><%= h1(r.hours) %><% if (r.nonBillable) { %><div class="small muted"><%= h1(r.nonBillable) %> ikke fakturerbare</div><% } %></td>
+<td class="num nowrap"><%= r.perHour != null ? k0(r.perHour) : '–' %><div class="small muted">timepris <%= k0(r.rate) %></div></td>
+<% if (cost) { %><td class="num nowrap"><%= k0(r.cost) %></td><td class="num nowrap"><strong class="<%= r.result < 0 ? 'bad-text' : '' %>"><%= k0(r.result) %></strong><% if (r.margin != null) { %><div class="small muted"><%= r.margin %> %</div><% } %></td><% } %>
+<td><span class="pill <%= { loss: 'bad', low: 'warn', ok: 'ok', free: '' }[r.state] %>"><%= { loss: 'Underskud', low: 'Under timeprisen', ok: 'God', free: 'Gratis' }[r.state] %></span><% if (r.raise) { %><div class="small">Hæv med <%= k0(r.raise) %> pr. måned for at nå timeprisen</div><% } %></td>
+<td class="num nowrap muted"><%= r.goods ? k0(r.goods) : '–' %></td></tr><% }) %>
+<% if (!rows.length) { %><tr><td colspan="8" class="muted">Ingen fakturaer eller tid i perioden.</td></tr><% } %></table></div>
+<div class="card" id="cost"><h2>Kostpris pr. time</h2><p class="small muted">Hvad en arbejdstime koster dig i løn, bil og andre udgifter. Den bruges kun her. Uden kostpris sammenlignes kun med kundens timepris.</p>
+<form method="post" action="/billing/profit/cost" class="row"><%- include('partials/csrf') %><div style="max-width:160px"><label for="cost-r">Kr. pr. time</label><input id="cost-r" name="cost_rate" inputmode="decimal" value="<%= cost ? String(cost).replace('.', ',') : '' %>"></div><button class="btn shrink">Gem</button></form></div>
+<div class="card small muted"><h2>Sådan regnes det</h2>
+<p>Kunden betaler: fakturaer for de hele måneder i perioden, også kladder, og fakturerbar tid, der endnu ikke er faktureret. Kvartals- og årsabonnementer fordeles på de måneder, de dækker.</p>
+<p>Klippekort tæller med, når timerne bruges, og ikke når kortet købes. Udløber et kort, tæller resten med den måned.</p>
+<p>Varer og licenser tæller ikke med i fortjenesten, fordi indkøbsprisen ikke er kendt. Det gælder også engangsbeløb fra tilbud, der ikke er solgt som timer.</p></div>
+<%- include('partials/footer') %>

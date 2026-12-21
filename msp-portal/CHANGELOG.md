@@ -1,3 +1,9 @@
+## 0.56.0
+- Ny side "Dagen i dag" øverst i menuen: frister, der er overskredet eller udløber i dag, dagens sager med grunden til, at de er på listen, planlagt vedligehold, ufaktureret tid, forfaldne fakturaer og det, der skal fornyes inden 30 dage. Vælg mellem alle sager og dine egne plus dem, ingen har taget. Beløb ses kun med rettigheden Fakturering.
+- Fakturering advarer om glemt tid: fakturerbar tid, der er over 45 dage gammel, eller som er registreret, efter at månedens faktura blev lavet. Ufaktureret tid vises nu i kroner, hvor klippekort er trukket fra. Tallet i menuen er forfaldne fakturaer plus kunder med glemt tid.
+- Rykkere: på en forfalden faktura giver Skriv rykker en færdig tekst i tre trin (venlig påmindelse, rykker, sidste rykker før inkasso) med beløb, forfaldsdato og bankkonto. Ret teksten, og send den på mail eller kopiér den. Portalen tjekker først i Dinero, om fakturaen er betalt. Intet sendes automatisk.
+- Fortjeneste pr. kunde under Fakturering: hvad kunden betaler mod de timer, du bruger, pris pr. time, og hvor meget en fast aftale skal hæves for at nå timeprisen. Angiv din kostpris pr. time for at se fortjenesten i kroner.
+
 ## 0.55.0
 - Adgangskoder pr. kunde kan slås til og fra under Indstillinger → Sikkerhed og backup. Den er slået fra som standard. Slået fra skjules fanen, boksen låses, og alle boksens adresser afvises. Gemte poster bliver liggende krypteret og kommer frem igen, når den slås til (boksen skal så låses op med hovedadgangskoden).
 

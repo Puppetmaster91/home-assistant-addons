@@ -4,6 +4,7 @@ const topic = Object.hasOwn(TOPICS, query.t || '') ? query.t : open ? 'integrati
 // Indstillinger, der bor ved det område, de hører til. Findes også i søgningen (data-k er ekstra søgeord).
 const ELSE = [
   can('director', 'sales') && ['/services#pakker', 'Pakker og prisliste', 'Månedspriser, SLA-frister pr. pakke og faste ydelser', 'pakke pris km timepris drift abonnement klippekort package price services'],
+  may('billing') && ['/billing/profit', 'Kostpris pr. time', 'Bruges til fortjeneste pr. kunde', 'kostpris fortjeneste dækningsbidrag cost profit margin'],
   ['/daysoff', 'Helligdage og fridage', 'Firmaets ekstra fridage og feriefridage', 'helligdag juleaften grundlovsdag nytår ferie feriefri holiday vacation'],
   may('roles') && ['/roles', 'Roller og AD', 'Roller, rettigheder og AD/LDAP-login', 'rolle rettighed ldap permission role'],
   may('website') && ['/website', 'Hjemmesidens indhold', 'Sider, tekster, billeder og logo i toppen', 'side menu blok logo website page'],

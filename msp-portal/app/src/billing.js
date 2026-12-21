@@ -16,6 +16,14 @@ for (const [c, d] of [['approved_at', 'TEXT'], ['approved_by', 'INTEGER'], ['din
 const SUBS = require('./subscriptions');
 const HC = require('./hourcards');
 if (!has('invoice_lines', 'discount_type')) db.exec("ALTER TABLE invoice_lines ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'pct'");
+// Hvilket materiale eller klippekort linjen kommer fra (bruges af fortjenesten i economy.js). Ældre linjer findes ud fra teksten.
+if (!has('invoice_lines', 'material_id')) db.transaction(() => {
+  db.exec('ALTER TABLE invoice_lines ADD COLUMN material_id INTEGER; ALTER TABLE invoice_lines ADD COLUMN hour_card_id INTEGER');
+  const free = 'invoice_id=? AND material_id IS NULL AND hour_card_id IS NULL';
+  for (const m of db.prepare('SELECT * FROM materials WHERE invoice_id IS NOT NULL').all()) db.prepare(`UPDATE invoice_lines SET material_id=? WHERE id=(SELECT id FROM invoice_lines WHERE ${free} AND description=? AND qty=? LIMIT 1)`).run(m.id, m.invoice_id, `${m.date}: ${m.description}`, m.qty);
+  for (const h of db.prepare('SELECT * FROM hour_cards WHERE invoice_id IS NOT NULL').all()) db.prepare(`UPDATE invoice_lines SET hour_card_id=? WHERE id=(SELECT id FROM invoice_lines WHERE ${free} AND unit='stk.' AND substr(description,1,length(?))=? LIMIT 1)`).run(h.id, h.invoice_id, h.name, h.name);
+})();
+if (!has('invoices', 'dinero_total')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_total REAL'); // beløb inkl. moms fra Dinero
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
 const discountOf = (l) => !l.discount ? 0 : l.discount_type === 'kr' ? r2(Math.min(l.discount, gross(l))) : r2(gross(l) * Math.min(l.discount, 100) / 100);
@@ -72,7 +80,7 @@ function generate(period) {
           if (covered >= l.t.minutes) continue;
           l.q = Math.round(((l.t.minutes - covered) / 60) * 100) / 100;
         }
-        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id) VALUES (?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null);
+        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id,material_id,hour_card_id) VALUES (?,?,?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null, l.ma || null, l.hc || null);
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
         if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
         if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
@@ -188,18 +196,19 @@ async function dineroPdf(guid) {
 }
 // Hent status for sendte fakturaer: fakturanummer, når den er bogført, og betaling (Paid, Overdue m.fl.)
 const pick = (o, k) => o[k] ?? o[k[0].toLowerCase() + k.slice(1)];
+async function syncOne(inv) {
+  const r = await api('GET', `/invoices/${inv.dinero_guid}`);
+  const number = pick(r, 'Number'), st = pick(r, 'Status'), pay = pick(r, 'PaymentStatus'), total = Number(pick(r, 'TotalInclVat'));
+  const isPaid = /^(paid|overpaid)$/i.test(pay || '') || /^(paid|overpaid)$/i.test(st || '');
+  db.prepare("UPDATE invoices SET dinero_ref=COALESCE(?, dinero_ref), dinero_status=?, due_date=COALESCE(?, due_date), dinero_total=COALESCE(?, dinero_total), dinero_synced=datetime('now'), status=? WHERE id=?")
+    .run(number != null && number !== 0 ? String(number) : null, pay || st || null, pick(r, 'PaymentDate') || null, total > 0 ? total : null, isPaid ? 'paid' : inv.status, inv.id);
+  return isPaid;
+}
 async function syncDinero() {
   if (!dineroConfigured()) return { checked: 0, paid: 0 };
   const list = db.prepare("SELECT * FROM invoices WHERE dinero_guid IS NOT NULL AND status!='paid' ORDER BY id").all();
   let paid = 0;
-  for (const inv of list) {
-    const r = await api('GET', `/invoices/${inv.dinero_guid}`);
-    const number = pick(r, 'Number'), st = pick(r, 'Status'), pay = pick(r, 'PaymentStatus');
-    const isPaid = /^(paid|overpaid)$/i.test(pay || '') || /^(paid|overpaid)$/i.test(st || '');
-    db.prepare("UPDATE invoices SET dinero_ref=COALESCE(?, dinero_ref), dinero_status=?, due_date=COALESCE(?, due_date), dinero_synced=datetime('now'), status=? WHERE id=?")
-      .run(number != null && number !== 0 ? String(number) : null, pay || st || null, pick(r, 'PaymentDate') || null, isPaid ? 'paid' : inv.status, inv.id);
-    if (isPaid) paid++;
-  }
+  for (const inv of list) if (await syncOne(inv)) paid++;
   return { checked: list.length, paid };
 }
 // Hver 6. time, når Dinero er sat op
@@ -221,4 +230,4 @@ const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid:
 // Dineros betalingsstatus på dansk
 const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', draft: 'kladde i Dinero', partiallypaid: 'delvist betalt' };
 const payLabel = (s) => (s ? PAY[String(s).toLowerCase()] || s : '');
-module.exports = { STATUS, payLabel, syncDinero, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };
+module.exports = { STATUS, payLabel, syncDinero, syncOne, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };
