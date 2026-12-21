@@ -192,13 +192,14 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <% if (tab === 'maint') { %>
 <div class="tbar"><span class="small muted">Udfald i et vedligeholdsvindue (PME) tæller ikke i oppetiden, og der sendes ingen alarmer.</span><div class="acts"><button class="btn" data-open="pme-new">+ Planlagt vedligehold</button></div></div>
 <%- include('partials/pmeform', { cid: c.id, devices, back: '/customers/' + c.id + '?tab=maint', preselect: [].concat(query.d || []), open: !!query.pme }) %>
+<% maint.forEach(m => { %><%- include('partials/pmeform', { cid: c.id, devices, m, back: '/customers/' + c.id + '?tab=maint', open: String(query.ed) === String(m.id) }) %><% }) %>
 <div class="card"><table><tr><th>Vindue</th><th>Status</th><th>Udstyr</th><th>Sag</th><th></th></tr>
 <% maint.forEach(m => { const ms = CASES.maintState(m); const ids = m.device_ids ? m.device_ids.split(',').filter(Boolean).map(Number) : null; %><tr>
 <td><strong><%= m.title %></strong><div class="small muted"><%= fmtDate(m.starts_at) %> → <%= fmtDate(m.ends_at) %><%= m.uname ? ' · ' + m.uname : '' %></div></td>
 <td><span class="pill <%= ms[0] %>"><%= ms[1] %></span></td>
 <td class="small"><%= ids ? devices.filter(d => ids.includes(d.id)).map(d => d.name).join(', ') : 'Alt udstyr' %></td>
 <td class="small"><% if (m.ticket_id) { %><a href="/tickets/<%= m.ticket_id %>"><%= CASES.ref({ id: m.ticket_id, kind: m.tkind }) %></a><% } %></td>
-<td class="right nowrap"><% if (ms[1] === 'i gang') { %><form class="inline" method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/customers/<%= c.id %>?tab=maint"><button class="btn sm">Afslut nu</button></form><% } %>
+<td class="right nowrap"><button class="btn sm sec" data-open="pme-ed-<%= m.id %>">Ret</button> <% if (ms[1] === 'i gang') { %><form class="inline" method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/customers/<%= c.id %>?tab=maint"><button class="btn sm">Afslut nu</button></form><% } %>
 <form class="inline" method="post" action="/maintenance/<%= m.id %>/delete" onsubmit="return confirm('Slet vinduet? Udfald i perioden kommer til at tælle i oppetiden igen.')"><%- include('partials/csrf') %><input type="hidden" name="back" value="/customers/<%= c.id %>?tab=maint"><button class="btn sm sec">Slet</button></form></td></tr><% }) %>
 <% if (!maint.length) { %><tr><td colspan="5" class="muted">Intet planlagt vedligehold.</td></tr><% } %></table></div>
 <% } %>

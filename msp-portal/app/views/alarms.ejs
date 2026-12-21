@@ -18,7 +18,7 @@
 <div class="grid g2">
 <div class="card"><h2>Udstyr i PME lige nu</h2>
 <% inPme.forEach(m => { %><div style="margin-bottom:.9rem"><div class="tbar" style="margin:0"><div><a href="/customers/<%= m.customer_id %>?tab=maint"><strong><%= m.cname %></strong></a> · <%= m.title %><div class="small muted">til <%= fmtDate(m.ends_at) %><% if (m.ticket_id) { %> · <a href="/tickets/<%= m.ticket_id %>">sag</a><% } %></div></div>
-<form method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/alarms"><button class="btn sm">Afslut nu</button></form></div>
+<form method="post" action="/maintenance/<%= m.id %>/end"><%- include('partials/csrf') %><input type="hidden" name="back" value="/alarms"><a class="btn sm sec" href="/customers/<%= m.customer_id %>?tab=maint&ed=<%= m.id %>">Ret</a> <button class="btn sm">Afslut nu</button></form></div>
 <div class="small"><% m.devices.forEach(d => { %><span class="nowrap" style="margin-right:.75rem"><span class="dot <%= d.status %>"></span><%= d.name %></span><% }) %><%= !m.device_ids ? ' (alt udstyr)' : '' %></div></div><% }) %>
 <% if (!inPme.length) { %><p class="muted small">Intet udstyr er i PME.</p><% } %></div>
 
@@ -30,7 +30,7 @@
 
 <div class="grid g2">
 <div class="card"><h2>Planlagt PME, næste 14 dage</h2><table>
-<% upcoming.forEach(m => { %><tr><td class="small nowrap"><%= fmtDate(m.starts_at) %><div class="muted">→ <%= fmtDate(m.ends_at) %></div></td><td><a href="/customers/<%= m.customer_id %>?tab=maint"><%= m.cname %></a><div class="small muted"><%= m.title %> · <%= m.device_ids ? m.device_ids.split(',').filter(Boolean).length + ' enheder' : 'alt udstyr' %></div></td></tr><% }) %>
+<% upcoming.forEach(m => { %><tr><td class="small nowrap"><%= fmtDate(m.starts_at) %><div class="muted">→ <%= fmtDate(m.ends_at) %></div></td><td><a href="/customers/<%= m.customer_id %>?tab=maint"><%= m.cname %></a><div class="small muted"><%= m.title %> · <%= m.device_ids ? m.device_ids.split(',').filter(Boolean).length + ' enheder' : 'alt udstyr' %></div></td><td class="right"><a class="btn sm sec" href="/customers/<%= m.customer_id %>?tab=maint&ed=<%= m.id %>">Ret</a></td></tr><% }) %>
 <% if (!upcoming.length) { %><tr><td class="muted">Intet planlagt.</td></tr><% } %></table></div>
 <div class="card"><h2>Kommende changes</h2><table>
 <% changes.forEach(t => { %><tr><td class="small nowrap"><%= fmtDate(t.planned_start) %></td><td><span class="pill k-change"><%= K.ref(t) %></span> <a href="/tickets/<%= t.id %>"><%= t.subject %></a><div class="small muted"><%= t.cname %> · <%= K.statusLabel(t) %></div></td></tr><% }) %>

@@ -1,3 +1,8 @@
+## 0.41.0
+- Planlagt vedligehold (PME) kan nu rettes: knappen Ret under kundens fane Vedligehold åbner vinduet, hvor navn, start, slut og udstyr kan ændres. Enheder kan tilføjes og fjernes, også mens vinduet er i gang, og oppetiden regnes om. Ret findes også under Alarmer og PME og på sagen.
+- Udstyrsvalget i PME-formularen har Vælg alle, Fravælg alle og søgning, når kunden har mange enheder.
+- Ændringer logges i auditloggen (hvilke enheder der er tilføjet og fjernet), og hører vinduet til en sag, skrives en intern note på sagen.
+
 ## 0.40.0
 - Faste abonnementer pr. kunde (ny fane Abonnementer): fast antal, pr. enhed (evt. kun én type, fx access points), pr. overvåget enhed, pr. aktivt check eller pr. bruger i kundeportalen. Antallet hentes, når fakturakørslen laves, så fakturaen følger kundens faktiske antal. Minimum, start- og slutdato og månedlig, kvartalsvis eller årlig fakturering forud.
 - Fakturakørsel pr. måned: én kladde pr. kunde med abonnementer, drift, tid, materialer og licenser, overblik over periodens beløb og knapper til at godkende alle og sende dem til Dinero. Kører man den igen, kommer kun det nye med.
