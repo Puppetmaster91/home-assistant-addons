@@ -101,8 +101,9 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 
 <%- sec('security') %>
 <form class="card" id="security" method="post" action="/settings/security"><%- include('partials/csrf') %><h2>To-faktor</h2>
-<label><input type="checkbox" name="require_2fa" value="1" style="width:auto" <%= settings.require_2fa === '1' ? 'checked' : '' %>> Kræv to-faktor for alle medarbejdere</label>
-<p class="small muted">Medarbejdere uden 2FA sendes til deres profil og skal slå det til, før de kan bruge portalen. Det gælder også AD-brugere. <%= locals.no2fa ? no2fa + ' aktive medarbejdere har ikke 2FA endnu.' : 'Alle aktive medarbejdere har 2FA.' %></p>
+<% const no2 = locals.no2fa || 0, no2c = locals.no2faCust || 0; for (const [k, l] of [['0', 'Frivillig'], ['1', 'Krav for alle medarbejdere'], ['all', 'Krav for alle brugere, også kundelogins']]) { %><label><input type="radio" name="require_2fa" value="<%= k %>" style="width:auto" <%= (settings.require_2fa || '0') === k ? 'checked' : '' %>> <span><%= l %></span></label><% } %>
+<p class="small muted">Brugere uden 2FA sendes til deres profil og skal slå det til, før de kan bruge portalen. Det gælder også AD-brugere. Har en bruger mistet sin telefon, nulstilles 2FA på brugeren.</p>
+<p class="small"><span>Uden 2FA lige nu:</span> <a href="/staff?st=no2fa"><%= no2 %> medarbejdere</a> · <a href="/logins?st=no2fa"><%= no2c %> kundelogins</a></p>
 <p><button class="btn">Gem</button></p></form>
 <form class="card" id="vault" method="post" action="/settings/vault"><%- include('partials/csrf') %><h2>Adgangskoder pr. kunde</h2>
 <label><input type="checkbox" name="vault_enabled" value="1" style="width:auto" <%= settings.vault_enabled === '1' ? 'checked' : '' %>> Brug portalens krypterede boks til kunders adgangskoder</label>
@@ -111,13 +112,20 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 <% const BK = locals.backups || [], bl = locals.backupLast; const mb = (n) => (n / 1048576).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' MB'; %>
 <form class="card" id="backup" method="post" action="/settings/backup"><%- include('partials/csrf') %><h2>Backup</h2>
 <p class="small">Seneste: <% if (!bl) { %><span class="muted">ingen endnu</span><% } else if (bl.ok) { %><span class="pill ok">ok</span> <%= fmtDate(bl.at) %> · <%= mb(bl.size) %><%= bl.copied ? (String(bl.copied).startsWith('fejl') ? ' · kopi ' + bl.copied : ' · kopieret til ' + bl.copied) : '' %><% } else { %><span class="pill bad">fejlede</span> <%= fmtDate(bl.at) %>: <%= bl.error %><% } %></p>
+<% const bh = locals.backupHealth, bt = locals.backupTest; if (bh) { bh.problems.forEach(p => { %><div class="flash error small"><%= p[1] %></div><% }) %>
+<p class="small"><span>Nyeste backup:</span> <% if (bh.at) { %><span class="pill <%= bh.hours >= bh.max ? 'bad' : 'ok' %>"><%= bh.hours < 48 ? bh.hours + ' timer gammel' : Math.floor(bh.hours / 24) + ' dage gammel' %></span> <%= fmtDate(bh.at.toISOString()) %><% } else { %><span class="muted">ingen endnu</span><% } %></p><% } %>
+<p class="small"><span>Test af gendannelse:</span> <% if (!bt) { %><span class="muted">aldrig testet</span><% } else { %><span class="pill <%= bt.ok ? 'ok' : 'bad' %>"><%= bt.ok ? 'kan gendannes' : 'fejlede' %></span> <%= fmtDate(bt.at) %> · <span class="mono"><%= bt.file %></span><% if (bt.ok) { %><br><span class="muted"><%= bt.counts.customers %> kunder, <%= bt.counts.tickets %> sager, <%= bt.counts.invoices %> fakturaer, <%= bt.counts.users %> brugere og <%= bt.files %> filer</span><% } %><% } %></p>
 <label><input type="checkbox" name="backup_enabled" value="1" style="width:auto" <%= settings.backup_enabled !== '0' ? 'checked' : '' %>> Tag backup automatisk hver nat</label>
 <div class="row"><div class="shrink"><label for="bk-t">Klokken</label><input id="bk-t" type="time" name="backup_time" value="<%= settings.backup_time || '03:00' %>"></div>
 <div class="shrink"><label for="bk-k">Behold (antal)</label><input id="bk-k" type="number" min="1" max="365" name="backup_keep" value="<%= settings.backup_keep || 14 %>" style="width:6rem"></div>
+<div class="shrink"><label for="bk-m">Advar efter (timer)</label><input id="bk-m" type="number" min="1" max="720" name="backup_max_hours" value="<%= settings.backup_max_hours || 36 %>" style="width:6rem"></div>
 <div><label for="bk-d">Kopiér også til mappe (valgfri)</label><input id="bk-d" name="backup_copy_dir" value="<%= settings.backup_copy_dir || '' %>" placeholder="/share/msp-portal-backup"></div></div>
+<label><input type="checkbox" name="backup_warn" value="1" style="width:auto" <%= settings.backup_warn !== '0' ? 'checked' : '' %>> Advar i portalen, på mail og webhook, når backuppen er for gammel eller fejler</label>
+<label><input type="checkbox" name="backup_test_auto" value="1" style="width:auto" <%= settings.backup_test_auto !== '0' ? 'checked' : '' %>> Test automatisk gendannelse én gang om ugen</label>
 <p class="small muted">Backuppen indeholder databasen (også integrationsnøgler), uploads, medarbejderdokumenter og hjemmesidens billeder. Med /share/… lander kopien i Home Assistants share-mappe, som du kan nå via Samba. Home Assistants egne backups tager også add-on'ets data med.</p>
 <p class="row"><button class="btn shrink">Gem</button><button class="btn sec shrink" formaction="/settings/backup/run">Tag backup nu</button></p>
-<% if (BK.length) { %><table class="small"><% BK.slice(0, 7).forEach(b => { %><tr><td class="mono"><%= b.file %></td><td class="nowrap"><%= mb(b.size) %></td><td class="right"><a href="/settings/backup/<%= b.file %>">Hent</a></td></tr><% }) %></table><% if (BK.length > 7) { %><p class="small muted">+ <%= BK.length - 7 %> ældre</p><% } %><% } %>
+<% if (BK.length) { %><table class="small"><% BK.slice(0, 7).forEach(b => { %><tr><td class="mono"><%= b.file %></td><td class="nowrap"><%= mb(b.size) %></td><td class="right nowrap"><button class="btn sm sec" formaction="/settings/backup/test/<%= b.file %>">Test gendannelse</button> <a href="/settings/backup/<%= b.file %>">Hent</a></td></tr><% }) %></table><% if (BK.length > 7) { %><p class="small muted">+ <%= BK.length - 7 %> ældre</p><% } %><% } %>
+<p class="small muted">Testen pakker backuppen ud i en midlertidig mappe, kontrollerer databasen og ser efter, at filerne er med. De rigtige data røres ikke.</p>
 <p class="small muted">Gendan: stop add-on'et, pak filen ud i add-on'ets /data-mappe, og start det igen.</p></form>
 <div class="card" id="users"><h2>Brugere</h2><p><%= counts.staff %> medarbejdere og <%= counts.logins %> kundelogins.</p><p><a class="btn sec" href="/staff">Medarbejdere</a> <a class="btn sec" href="/logins">Kundelogins</a></p></div>
 </section>

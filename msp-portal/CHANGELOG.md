@@ -1,3 +1,10 @@
+## 0.59.0
+- Backup-tjek: Indstillinger → Sikkerhed og backup viser, hvor gammel den nyeste backup er. Er den for gammel (standard 36 timer), eller fejler en backup, kopien eller en test, vises en advarsel øverst i portalen for brugere med rettigheden Indstillinger, og der sendes mail og webhook, højst én gang i døgnet for samme problem.
+- Test af gendannelse med ét klik ud for hver backup, og automatisk én gang om ugen. Backuppen pakkes ud i en midlertidig mappe, databasen kontrolleres, og det tjekkes, at filerne er med. De rigtige data røres ikke.
+- Adgangsloggen hedder nu Aktivitetslog: danske navne på handlinger, søgning, filtre på bruger, kunde, område og datoer, "Kun ændringer" og "Kun afviste og fejlede", sider og CSV. Loggen viser nu også, hvilke felter der er ændret på kunder, integrationer og en del af indstillingerne. Udbetalte beløb vises kun for brugere med rettigheden Løn.
+- To-faktor kan kræves for alle brugere, også kundelogins (før kun medarbejdere). Når det er et krav, kan det ikke slås fra på profilen. Efter 5 forkerte koder spærres der i 15 minutter.
+- Rettet: godkendte netværk til Adgangskoder og kravet om to-faktor kunne ændres uden om deres egne kontroller af brugere med rettigheden Indstillinger.
+
 ## 0.58.0
 - Kundeportalen har fået siden Sager med alle firmaets sager, søgning og faner for åbne og afsluttede. Sager, der afventer kundens svar eller godkendelse, er markeret. En løst sag kan åbnes igen ved at skrive på den.
 - Ny side i kundeportalen: Aftaler og økonomi. Den samler klippekort med forbruget pr. sag, tilbud (også til godkendelse), fakturaer med betalingsstatus og forfald samt månedsrapporter som PDF for op til 12 måneder tilbage. Forsiden viser et kort overblik med links.

@@ -80,6 +80,6 @@
 <% if (may('roles')) { %><p class="small"><a href="/roles">Ret roller</a></p><% } %><% } else { %><p class="small muted">Ud fra rollen <%= U.CROLES[u.cust_role || 'user'] %>:</p><ul class="small"><% U.PERMS.customer.forEach(p => { %><li><%= p %></li><% }) %></ul><% } %></div></div>
 <div class="card"><h2>Hændelser</h2><% if (!events.length) { %><p class="muted">Ingen hændelser endnu.</p><% } else { %>
 <table><tr><th>Tid</th><th>Udført af</th><th>Handling</th><th>Detaljer</th><th>IP</th></tr>
-<% events.forEach(e => { %><tr><td class="small nowrap mono"><%= fmtDate(e.ts) %></td><td class="small"><%= e.uname || 'System' %></td><td><span class="pill"><%= e.action %></span></td><td class="small"><%= e.details || '' %></td><td class="small muted"><%= e.ip || '' %></td></tr><% }) %></table><% } %></div>
+<% events.forEach(e => { %><tr><td class="small nowrap mono"><%= fmtDate(e.ts) %></td><td class="small"><%= e.uname || 'System' %></td><td><span class="pill" title="<%= e.action %>"><%= e.label %></span></td><td class="small"><%= e.details || '' %></td><td class="small muted"><%= e.ip || '' %></td></tr><% }) %></table><% } %></div>
 <% } %>
 <%- include('partials/footer') %>

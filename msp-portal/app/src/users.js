@@ -36,7 +36,7 @@ fs.mkdirSync(USER_DOCS, { recursive: true });
 const CROLES = { admin: 'Kunde-admin', user: 'Bruger' };
 const DOCCATS = ['Ansættelseskontrakt', 'Tillæg til kontrakt', 'Lønaftale', 'Personalehåndbog', 'Kursusbevis', 'Opsigelse', 'Andet'];
 const PERMS = {
-  director: ['Alle kunder og netværk, altid', 'Medarbejdere og kundelogins', 'Fakturering og integrationer', 'Adgangslog og indstillinger'],
+  director: ['Alle kunder og netværk, altid', 'Medarbejdere og kundelogins', 'Fakturering og integrationer', 'Aktivitetslog og indstillinger'],
   sales: ['Kunder (læse og oprette)', 'Tilbud og henvendelser', 'Ingen adgang til netværk'],
   support: ['Kunder (læse)', 'Statistik for eget team, hvis man er leder', 'Sager (incident, change, projekt)', 'Netværk kun i tidsbegrænset vindue med åben sag', 'Kundelogins (oprette, nulstille, låse op)'],
   hr: ['Medarbejdere (ikke direktører): stamdata, dokumenter, afdeling og normtid', 'Afdelinger, organisationsdiagram og anmodninger', 'Alle ugesedler, fravær og vagtplaner', 'Ingen adgang til kunder, sager eller netværk'],
@@ -98,6 +98,9 @@ function log(actorId, target, action, details, ip) {
     .run(actorId || null, target?.customer_id || null, action, details || null, ip || null, target?.id || null);
 }
 
+// Skal brugeren have to-faktor? (indstillingen require_2fa: 0, 1 = medarbejdere, all = alle)
+const must2fa = (u, s) => !!u && (s.require_2fa === 'all' || (s.require_2fa === '1' && u.role !== 'customer'));
+
 // Lukker sessioner, netværksvinduer og frigiver sager
 function cutAccess(u) {
   db.prepare('UPDATE users SET session_version=session_version+1 WHERE id=?').run(u.id);
@@ -132,4 +135,4 @@ function lifecycle() {
   }
 }
 
-module.exports = { CROLES, DOCCATS, PERMS, STATUS, USER_DOCS, status, canLogin, isStaff, today, deleteDate, daysTo, iniClean, iniSuggest, iniCheck, iniClaim, log, cutAccess, purge, lifecycle };
+module.exports = { CROLES, DOCCATS, PERMS, STATUS, USER_DOCS, status, canLogin, isStaff, today, deleteDate, daysTo, iniClean, iniSuggest, iniCheck, iniClaim, log, must2fa, cutAccess, purge, lifecycle };

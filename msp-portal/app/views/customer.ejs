@@ -232,7 +232,7 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <% if (g.status === 'active' && (can('director') || g.support_user_id === user.id)) { %><form class="inline" method="post" action="/access/<%= g.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm sec">Luk</button></form><% } %></td></tr><% }) %>
 <% if (!grants.length) { %><tr><td class="muted">Ingen endnu.</td></tr><% } %></table></div>
 <div class="card"><h2>Log for kunden</h2><table>
-<% audit.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><strong><%= a.uname || 'system' %></strong> <%= a.action %><div class="muted"><%= a.details || '' %></div></td></tr><% }) %></table></div>
+<% audit.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><strong><%= a.uname || 'system' %></strong> <span title="<%= a.action %>"><%= a.label %></span><div class="muted"><%= a.details || '' %></div></td></tr><% }) %></table></div>
 </div>
 <% } %>
 

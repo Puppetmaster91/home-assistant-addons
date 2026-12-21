@@ -1,7 +1,23 @@
 <%- include('partials/header') %>
-<h1>Adgangslog</h1>
-<p class="muted small">Alle logins, åbning af kunders netværk, adgangsvinduer og ændringer. Seneste 500.</p>
-<div class="card"><table><tr><th>Tid</th><th>Bruger</th><th>Kunde</th><th>Handling</th><th>Detaljer</th><th>IP</th></tr>
-<% rows.forEach(r => { %><tr><td class="small nowrap"><%= fmtDate(r.ts) %></td><td><%= r.uname || '–' %></td><td><%= r.cname || '' %></td>
-<td><span class="pill <%= /denied|failed/.test(r.action) ? 'bad' : /network|access/.test(r.action) ? 'warn' : '' %>"><%= r.action %></span></td><td class="small"><%= r.details || '' %></td><td class="small muted"><%= r.ip || '' %></td></tr><% }) %></table></div>
+<div class="head"><div><h1>Aktivitetslog</h1><div class="muted small">Hvem der har gjort hvad: logins, ændringer, adgang til kunders netværk og adgangskoder.</div></div><a class="btn sec" href="/audit.csv?<%= qs(f) %>">Hent som CSV</a></div>
+<div class="card">
+<form class="filters" method="get" action="/audit">
+<div class="grow"><label for="q">Søg</label><input id="q" type="search" name="q" value="<%= f.q %>" placeholder="Navn, handling, detaljer eller IP"></div>
+<div><label for="vis">Vis</label><select id="vis" name="vis" onchange="this.form.submit()"><% for (const [k, v] of Object.entries({ '': 'Alt', changes: 'Kun ændringer', bad: 'Kun afviste og fejlede' })) { %><option value="<%= k %>" <%= f.vis === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label for="area">Område</label><select id="area" name="area" onchange="this.form.submit()"><option value="">Alle områder</option><% for (const [k, [v]] of Object.entries(AREAS)) { %><option value="<%= k %>" <%= f.area === k ? 'selected' : '' %>><%= v %></option><% } %></select></div>
+<div><label for="user">Bruger</label><select id="user" name="user" onchange="this.form.submit()"><option value="">Alle brugere</option><option value="system" <%= f.user === 'system' ? 'selected' : '' %>>System</option><% people.forEach(p => { %><option value="<%= p.id %>" <%= f.user == p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div>
+<div><label for="customer">Kunde</label><select id="customer" name="customer" onchange="this.form.submit()"><option value="">Alle kunder</option><% customers.forEach(c => { %><option value="<%= c.id %>" <%= f.customer == c.id ? 'selected' : '' %>><%= c.name %></option><% }) %></select></div>
+<div><label for="from">Fra</label><input id="from" type="date" name="from" value="<%= f.from %>"></div>
+<div><label for="to">Til</label><input id="to" type="date" name="to" value="<%= f.to %>"></div>
+<div><button class="btn sec">Søg</button> <% if (qs(f)) { %><a class="small" href="/audit">Nulstil</a><% } %></div>
+</form>
+<p class="small muted"><%= total.toLocaleString('da-DK') %> hændelser</p>
+<% if (!rows.length) { %><p class="muted">Ingen hændelser passer til filteret.</p><% } else { %>
+<table><tr><th>Tid</th><th>Bruger</th><th>Handling</th><th>Vedrører</th><th>Detaljer</th><th>IP</th></tr>
+<% rows.forEach(r => { %><tr><td class="small nowrap"><%= fmtDate(r.ts) %></td><td><%= r.uname || 'System' %></td>
+<td><span class="pill <%= r.bad ? 'bad' : /^(network|access|vault)\./.test(r.action) ? 'warn' : '' %>" title="<%= r.action %>"><%= r.label %></span></td>
+<td class="small"><% if (r.cname) { %><a href="/customers/<%= r.customer_id %>"><%= r.cname %></a><% } %><% if (r.tname && r.target_user_id !== r.user_id) { %><%= r.cname ? ' · ' : '' %><%= r.tname %><% } %></td>
+<td class="small"><%= r.details %></td><td class="small muted"><%= r.ip || '' %></td></tr><% }) %></table>
+<% if (pages > 1) { %><p class="row"><% if (page > 1) { %><a class="btn sm sec shrink" href="/audit?<%= qs(f, { page: page - 1 }) %>">← Nyere</a><% } %><span class="small muted shrink">Side <%= page %> af <%= pages %></span><% if (page < pages) { %><a class="btn sm sec shrink" href="/audit?<%= qs(f, { page: page + 1 }) %>">Ældre →</a><% } %></p><% } %>
+<% } %></div>
 <%- include('partials/footer') %>

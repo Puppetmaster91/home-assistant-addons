@@ -14,7 +14,8 @@
 <div class="card"><h2>To-faktor-login</h2>
 <% if (user.totp_enabled) { %>
   <p><span class="pill ok">Slået til</span></p>
-  <form method="post" action="/profile/2fa/disable"><%- include('partials/csrf') %><label>Kode for at slå fra</label><div class="row"><input name="code" required><button class="btn bad shrink">Slå fra</button></div></form>
+  <% if (locals.must2fa) { %><p class="small muted">To-faktor er et krav og kan ikke slås fra. Har du fået ny telefon, så bed om at få den nulstillet.</p><% } else { %>
+  <form method="post" action="/profile/2fa/disable"><%- include('partials/csrf') %><label>Kode for at slå fra</label><div class="row"><input name="code" required><button class="btn bad shrink">Slå fra</button></div></form><% } %>
 <% } else { %>
   <p>Scan koden med Google Authenticator, Microsoft Authenticator, 1Password e.l., og indtast den 6-cifrede kode.</p>
   <img src="<%= qr %>" alt="QR-kode" width="180" height="180">

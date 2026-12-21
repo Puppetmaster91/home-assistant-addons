@@ -19,6 +19,15 @@ const upload = multer({
   limits: { fileSize: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024 },
 });
 
+// Til aktivitetsloggen: hvilke felter er ændret (labels: nøgle → navn). Værdier kun med values, og aldrig for nøgler og adgangskoder
+function diff(labels, before, after, values) {
+  const show = (v) => (v == null || v === '' ? 'tom' : String(v).slice(0, 60));
+  return Object.keys(labels).filter((k) => k in after && String(before[k] ?? '') !== String(after[k] ?? ''))
+    .map((k) => labels[k] + (values ? `: ${show(before[k])} → ${show(after[k])}` : '')).join(', ') || null;
+}
+const CUST_LABELS = { name: 'navn', code: 'kundekode', cvr: 'CVR', contact_name: 'kontaktperson', email: 'e-mail', phone: 'telefon', address: 'adresse', package: 'pakke', network_size: 'netværksstørrelse', distance_km: 'afstand',
+  monthly_price_override: 'månedspris', hourly_rate: 'timepris', vendor: 'producent', unifi_host_id: 'UniFi-console', unifi_site_id: 'UniFi-site', console_url: 'console-adresse', notes: 'noter', group_id: 'gruppe', wan_ip: 'WAN-IP',
+  mtr_enabled: 'internetmåling', ukey_mode: 'UniFi-nøgle, type', fabric_name: 'fabric', unifi_api_key: 'UniFi-nøgle', no_sla: 'SLA', sla_response: 'svartid', sla_resolve: 'løsningstid', omada_site_id: 'Omada-site', omada_cid: 'Omada ID', report_mail: 'månedsrapport' };
 const getCustomer = (id) => db.prepare('SELECT * FROM customers WHERE id=?').get(id);
 require('../unifi'); // sikrer kolonnen customers.group_id
 db.exec('CREATE TABLE IF NOT EXISTS customer_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0)');
@@ -165,9 +174,9 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
     if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect(`/customers/${req.params.id}/edit`); }
     f.code = cc.code;
   }
-  const before = db.prepare('SELECT no_sla, sla_response, sla_resolve FROM customers WHERE id=?').get(req.params.id);
+  const before = getCustomer(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
-  audit(req.user.id, 'customer.updated', req.params.id, null, req.ip);
+  audit(req.user.id, 'customer.updated', req.params.id, before && diff(CUST_LABELS, before, f), req.ip);
   NB.soon(req.params.id);
   if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
     // Åbne incidents følger kunden: uden SLA fjernes fristerne, med SLA beregnes de fra nu
@@ -274,7 +283,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     times: db.prepare('SELECT t.*, u.name uname FROM time_entries t LEFT JOIN users u ON u.id=t.user_id WHERE t.customer_id=? ORDER BY t.date DESC LIMIT 50').all(c.id),
     materials: db.prepare('SELECT * FROM materials WHERE customer_id=? ORDER BY date DESC LIMIT 50').all(c.id),
     trips: db.prepare("SELECT m.*, u.name uname FROM mileage m JOIN users u ON u.id=m.user_id WHERE m.customer_id=? AND m.status IN ('pending','approved','paid') ORDER BY m.date DESC LIMIT 50").all(c.id),
-    audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id),
+    audit: db.prepare('SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? ORDER BY a.ts DESC LIMIT 50').all(c.id).map((a) => ({ ...a, label: require('../auditlog').label(a.action) })),
     price: lib.driftPrice(c), rate: lib.hourlyRate(c),
     scopes: IPS.forCustomer(c.id), NB,
   };
@@ -643,7 +652,8 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
   const MI = require('../mileage');
-  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: require('../backup').list(), backupLast: require('../backup').last(), no2fa: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL AND active=1 AND totp_enabled=0").get().n, mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
+  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: BK.list(), backupLast: BK.last(), backupHealth: BK.health(), backupTest: BK.lastTest(),
+    ...db.prepare("SELECT SUM(role!='customer') no2fa, SUM(role='customer') no2faCust FROM users WHERE deleted_at IS NULL AND active=1 AND totp_enabled=0").get(), mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -661,8 +671,10 @@ function saveInteg(req, g) {
 router.post('/settings/integrations/:k', requirePerm('settings'), (req, res) => {
   const C = require('../config'), g = C.INTEG[req.params.k];
   if (!g) return res.redirect('/settings');
+  const old = getSettings();
   saveInteg(req, g);
-  audit(req.user.id, 'settings.integration', null, g.name, req.ip);
+  const now = getSettings(), ch = g.fields.filter(([key]) => (old['integ.' + key] ?? '') !== (now['integ.' + key] ?? '')).map((x) => x[1]);
+  audit(req.user.id, 'settings.integration', null, g.name + (ch.length ? ': ' + ch.join(', ') : ''), req.ip);
   flash(req, 'ok', `${g.name} er gemt.`);
   res.redirect(`/settings?edit=${req.params.k}#integ-${req.params.k}`);
 });
@@ -798,17 +810,29 @@ router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
 router.post('/settings/backup', requirePerm('settings'), (req, res) => {
   const b = req.body, dir = String(b.backup_copy_dir || '').trim();
   if (dir && (!dir.startsWith('/') || dir.includes('..'))) { flash(req, 'error', 'Mappen skal være en fuld sti, fx /share/msp-portal-backup.'); return res.redirect('/settings#backup'); }
+  const old = getSettings();
   setSetting('backup_enabled', b.backup_enabled ? '1' : '0');
   setSetting('backup_time', /^\d{2}:\d{2}$/.test(b.backup_time || '') ? b.backup_time : '03:00');
   setSetting('backup_keep', String(Math.min(365, Math.max(1, Number(b.backup_keep) || 14))));
   setSetting('backup_copy_dir', dir);
-  audit(req.user.id, 'settings.backup', null, dir || null, req.ip);
+  setSetting('backup_warn', b.backup_warn ? '1' : '0');
+  setSetting('backup_max_hours', String(Math.min(720, Math.max(1, Math.round(Number(b.backup_max_hours)) || 36))));
+  setSetting('backup_test_auto', b.backup_test_auto ? '1' : '0');
+  audit(req.user.id, 'settings.backup', null, diff({ backup_enabled: 'automatisk', backup_time: 'klokken', backup_keep: 'behold', backup_copy_dir: 'kopi til', backup_warn: 'advarsel', backup_max_hours: 'højeste alder (timer)', backup_test_auto: 'ugentlig test' }, old, getSettings(), true), req.ip);
   flash(req, 'ok', 'Backup-indstillingerne er gemt.');
   res.redirect('/settings#backup');
 });
 router.post('/settings/backup/run', requirePerm('settings'), async (req, res) => {
   try { const r = await BK.run('manuel, ' + req.user.name); audit(req.user.id, 'backup.created', null, r.file, req.ip); flash(req, r.copied && String(r.copied).startsWith('fejl') ? 'error' : 'ok', `Backup ${r.file} (${(r.size / 1048576).toFixed(1).replace('.', ',')} MB) er taget.${r.copied ? (String(r.copied).startsWith('fejl') ? ' Kopien fejlede: ' + r.copied.slice(6) : ' Kopieret til ' + r.copied + '.') : ''}`); }
   catch (e) { flash(req, 'error', 'Backuppen fejlede: ' + e.message); }
+  res.redirect('/settings#backup');
+});
+// Prøv en gendannelse i en midlertidig mappe. De rigtige data røres ikke.
+router.post('/settings/backup/test/:file', requirePerm('settings'), async (req, res) => {
+  if (!BK.NAME.test(req.params.file)) return res.status(404).end();
+  const r = await BK.test(req.params.file, req.user.name);
+  audit(req.user.id, r.ok ? 'backup.tested' : 'backup.test_failed', null, r.file + (r.ok ? '' : ': ' + r.error), req.ip);
+  flash(req, r.ok ? 'ok' : 'error', r.ok ? `Backuppen ${r.file} kan gendannes.` : `Testen af ${r.file} fejlede: ${r.error}`);
   res.redirect('/settings#backup');
 });
 router.get('/settings/backup/:file', requirePerm('settings'), (req, res) => {
@@ -826,17 +850,23 @@ router.post('/settings/vault', requirePerm('settings'), (req, res) => {
   flash(req, 'ok', on ? 'Adgangskoder er slået til. Fanen findes under kunderne for brugere med rettigheden.' : 'Adgangskoder er slået fra. Gemte poster bliver liggende krypteret.');
   res.redirect('/settings#vault');
 });
+// To-faktor: 0 = frivillig, 1 = krav for medarbejdere, all = krav for alle, også kundelogins (håndhæves i server.js)
 router.post('/settings/security', requirePerm('settings'), (req, res) => {
-  if (req.body.require_2fa && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings#security'); }
-  setSetting('require_2fa', req.body.require_2fa ? '1' : '0');
-  audit(req.user.id, 'settings.security', null, req.body.require_2fa ? '2FA påkrævet' : '2FA frivillig', req.ip);
-  flash(req, 'ok', req.body.require_2fa ? 'To-faktor er nu påkrævet for medarbejdere.' : 'To-faktor er frivillig.');
+  const v = ['1', 'all'].includes(req.body.require_2fa) ? req.body.require_2fa : '0';
+  if (v !== '0' && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings#security'); }
+  setSetting('require_2fa', v);
+  audit(req.user.id, 'settings.security', null, { 0: '2FA frivillig', 1: '2FA påkrævet for medarbejdere', all: '2FA påkrævet for alle brugere' }[v], req.ip);
+  flash(req, 'ok', { 0: 'To-faktor er frivillig.', 1: 'To-faktor er nu påkrævet for medarbejdere.', all: 'To-faktor er nu påkrævet for alle medarbejdere og kundelogins.' }[v]);
   res.redirect('/settings#security');
 });
+// Kun disse nøgler kan gemmes her. Andre (fx boksens godkendte netværk og to-faktor-kravet) har egne regler og egne adresser.
+const SETTING_LABELS = { default_lang: 'standardsprog', public_url: 'offentlig adresse', vat_rate: 'momssats', vat_exempt: 'momsfritaget', hourly_rate: 'timepris', km_bill_rate: 'pris pr. km', sla_mult_low: 'SLA-faktor lav', sla_mult_normal: 'SLA-faktor normal',
+  sla_mult_high: 'SLA-faktor høj', sla_mult_critical: 'SLA-faktor kritisk', sla_warn_pct: 'SLA-advarsel (%)', sla_notify: 'SLA-advarsler', default_access_hours: 'standardadgang (timer)', max_access_hours: 'højeste adgang (timer)',
+  pub_prices: 'priser på forsiden', shop_prices: 'priser i webshoppen' };
 router.post('/settings', requirePerm('settings'), (req, res) => {
-  const s = getSettings();
-  for (const k of Object.keys(s)) if (k in req.body && !k.startsWith('integ.') && k !== 'shop_enabled' && k !== 'shop_seeded') { const v = req.body[k]; setSetting(k, Array.isArray(v) ? v[v.length - 1] : v); }
-  audit(req.user.id, 'settings.updated', null, null, req.ip);
+  const old = getSettings();
+  for (const k of Object.keys(SETTING_LABELS)) if (k in req.body) { const v = req.body[k]; setSetting(k, Array.isArray(v) ? v[v.length - 1] : v); }
+  audit(req.user.id, 'settings.updated', null, diff(SETTING_LABELS, old, getSettings(), true), req.ip);
   flash(req, 'ok', 'Indstillinger gemt.');
   res.redirect('/settings' + (/^[a-z]+$/.test(req.body.back || '') ? '#' + req.body.back : ''));
 });
@@ -852,11 +882,6 @@ router.post('/settings/mail/poll', requirePerm('settings'), async (req, res) => 
 router.post('/settings/sync', requirePerm('settings'), async (req, res) => {
   try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
   res.redirect('/settings?edit=unifi#integ-unifi');
-});
-
-router.get('/audit', requirePerm('audit'), (req, res) => {
-  const rows = db.prepare('SELECT a.*, u.name uname, c.name cname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id LEFT JOIN customers c ON c.id=a.customer_id ORDER BY a.ts DESC LIMIT 500').all();
-  res.render('audit', { title: 'Adgangslog', rows });
 });
 
 router.get('/contacts', requireRole('director', 'sales'), (req, res) => {

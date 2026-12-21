@@ -30,6 +30,10 @@ Repoet er offentligt. Skriv aldrig personlige oplysninger (navne, mails), nøgle
 - Svarbibliotek: `src/templates.js` (`case_templates`, typer reply/close, pladsholdere i `FIELDS`), siden `/templates`, vælgeren `partials/tplpick.ejs` på sagen.
 - Kundeportal: `/portal/tickets` og `/portal/deals` i `routes/portal.js`. Mail til kunden om sager går altid gennem `mail.notifyCustomer` (respekterer `users.case_mail`; `must: true`, når kunden skal svare). Ændringer samles i `news` i `/tickets/:id/update`, så der sendes én mail.
 - SLA: `src/sla.js` (frister via `dues(c, prioritet)`, kundens egen aftale `customers.sla_response/sla_resolve`, `state()`/`detail()`; `lib.slaState` kalder den). Advarsler fra `tick()`; `tickets.sla_notified` er bits, så hver frist meldes én gang. Siden `/sla` i `routes/tickets.js`.
+- Backup: `src/backup.js` (`health()` giver problemer til banner, mail og webhook; `test(fil)` prøver en gendannelse, databasen kontrolleres i tråden `src/backupcheck.js`). Nye tabeller med filer skal med i fil-listen dér.
+- Aktivitetslog: `src/auditlog.js` (navne på handlinger i `WHAT`/`DID`, område i `AREAS`) og `routes/audit.js`. Nye `audit()`-handlinger får en linje dér. Skriv ændrede felter i details (`diff()` i `routes/admin.js`), aldrig hemmelige værdier.
+- To-faktor: settings `require_2fa` = `0`, `1` (medarbejdere) eller `all`; `U.must2fa()`, håndhæves i `server.js`.
+- `POST /settings` gemmer kun nøglerne i `SETTING_LABELS` (`routes/admin.js`); et nyt felt i de formularer skal tilføjes dér, ellers gemmes det ikke.
 - Månedsrapport: `src/report.js` (`data()` bruges af både `views/report.ejs` og PDF'en). `customers.report_mail`: 0 fra, 1 den 1. i måneden, 2 sammen med fakturaen (`sendWithInvoice` kaldes fra `routes/billing.js`, når en faktura bliver sendt; `invoices.report_sent_at`).
 - Overvågning: `src/monitors.js` kører checks hvert 10. sekund. `src/checks.js` bruges også af proben (`probe/probe.js`) hos kunden og må kun bruge Node selv og `net-snmp`.
 - Baggrundsjob kører fra `tick()` i `server.js` hvert minut; UniFi/Omada-synk efter `sync_interval_minutes`.

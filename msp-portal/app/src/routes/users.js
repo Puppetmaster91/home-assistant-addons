@@ -1,4 +1,5 @@
 // Medarbejdere, kundelogins, brugerprofiler og ansættelsesdokumenter
+const AL = require('../auditlog');
 const router = require('express').Router();
 const path = require('path');
 const fs = require('fs');
@@ -156,7 +157,7 @@ router.get('/users/:id', requireRole('director', 'support', 'hr'), loadTarget, (
   const u = decorate(req.target), staff = U.isStaff(u);
   const tab = ['stamdata', 'sikkerhed', 'dok', 'teknisk'].includes(req.query.tab) && (staff || req.query.tab !== 'dok') ? req.query.tab : 'stamdata';
   const docs = staff ? db.prepare('SELECT d.*, x.name byname FROM user_documents d LEFT JOIN users x ON x.id=d.uploaded_by WHERE d.user_id=? ORDER BY d.created_at DESC').all(u.id) : [];
-  const events = tab === 'teknisk' ? db.prepare('SELECT a.*, x.name uname FROM audit_log a LEFT JOIN users x ON x.id=a.user_id WHERE a.target_user_id=? OR a.user_id=? ORDER BY a.ts DESC LIMIT 50').all(u.id, u.id) : [];
+  const events = tab === 'teknisk' ? db.prepare('SELECT a.*, x.name uname FROM audit_log a LEFT JOIN users x ON x.id=a.user_id WHERE a.target_user_id=? OR a.user_id=? ORDER BY a.ts DESC LIMIT 50').all(u.id, u.id).map((a) => ({ ...a, label: AL.label(a.action), details: AL.details(a, req.user.perms?.has('payroll') || req.user.id === u.id) })) : [];
   const prevIni = staff ? db.prepare('SELECT ini FROM initials_registry WHERE user_id=? AND ini != ?').all(u.id, u.initials || '').map((x) => x.ini) : [];
   const extra = tab === 'teknisk' && staff ? {
     grants: db.prepare("SELECT COUNT(*) n FROM access_grants WHERE support_user_id=? AND status='active'").get(u.id).n,

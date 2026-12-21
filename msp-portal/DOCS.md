@@ -16,6 +16,17 @@ Du kan både logge ind via dit domæne (HTTPS) og direkte på `http://<ip>:8742`
 Database, uploads og session-nøgle ligger i appens `/data`. Den kommer med i Home Assistants egne backups.
 Backup er sat til "cold", så appen stoppes kortvarigt under backup. Det sikrer, at databasen ikke kopieres midt i en skrivning.
 
+Portalen tager også sin egen backup hver nat (Indstillinger → Sikkerhed og backup):
+- **Kopi et andet sted:** Udfyld "Kopiér også til mappe", fx `/share/msp-portal-backup`, så der også er en kopi uden for appens egne data.
+- **Advarsel:** Er den nyeste backup ældre end grænsen (standard 36 timer), eller fejler noget, vises det øverst i portalen, og der sendes mail og webhook. Tjekket gælder portalens egne backups, ikke Home Assistants.
+- **Test gendannelse:** Knappen ud for hver backup prøver den i en midlertidig mappe uden at røre de rigtige data. Den nyeste testes også automatisk én gang om ugen. Testen bruger kortvarigt plads svarende til databasens størrelse.
+
+## To-faktor
+Vælg under Indstillinger → Sikkerhed og backup, om to-faktor er frivillig, et krav for medarbejdere eller et krav for alle brugere, også kundelogins. Brugere uden to-faktor sendes til deres profil, til det er slået til. Sig det til kunderne, før du slår kravet til for dem. Har en bruger mistet sin telefon, så nulstil to-faktor på brugeren. Hav mindst to administratorer, så en af jer altid kan hjælpe den anden ind.
+
+## Aktivitetslog
+Under Admin → Aktivitetslog ses, hvem der har gjort hvad (kræver rettigheden Aktivitetslog). Filtrér på bruger, kunde, område og datoer, og hent resultatet som CSV.
+
 ## Adgangskoder pr. kunde (boksen)
 Funktionen slås til under Indstillinger → Sikkerhed og backup (fra som standard). Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" (som standard kun Administrator; kan gives til andre roller under Roller).
 - Første gang oprettes boksen med en hovedadgangskode på mindst 12 tegn. Den gemmes ikke i portalen. Gem den fx i jeres egen adgangskodeadministrator. Glemmes den, kan koderne ikke læses.

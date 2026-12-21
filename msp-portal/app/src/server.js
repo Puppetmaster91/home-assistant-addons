@@ -97,17 +97,19 @@ app.use((req, res, next) => {
     aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), SLA: require('./sla'), siteNav: require('./website').nav(),
   });
   delete req.session.flash;
-  // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
-  // Kræv 2FA for medarbejdere, når det er slået til under Indstillinger
-  if (req.user && req.user.role !== 'customer' && !req.user.totp_enabled && res.locals.settings.require_2fa === '1' && !/^\/(profile|logout|static|site-media)/.test(req.path)) {
-    req.session.flash = { type: 'error', msg: 'Slå to-faktor til for at fortsætte. Det er et krav for alle medarbejdere.' };
+  // Kræv 2FA, når det er slået til under Indstillinger: 1 = medarbejdere, all = også kundelogins
+  res.locals.must2fa = U.must2fa(req.user, res.locals.settings);
+  if (res.locals.must2fa && !req.user.totp_enabled && !/^\/(profile|logout|static|site-media)/.test(req.path)) {
+    req.session.flash = { type: 'error', msg: 'Slå to-faktor til for at fortsætte. Det er et krav for at bruge portalen.' };
     return res.redirect('/profile');
   }
+  // Midlertidig adgangskode skal skiftes, før man kan bruge portalen
   if (req.user?.must_change && !/^\/(profile|logout|static|user-docs)/.test(req.path)) {
     req.session.flash = { type: 'error', msg: 'Vælg din egen adgangskode, før du fortsætter.' };
     return res.redirect('/profile');
   }
   if (req.user?.role === 'customer') res.locals.kbPortal = db.prepare("SELECT 1 FROM kb_articles WHERE visibility='customer' AND (customer_id IS NULL OR customer_id=?) LIMIT 1").get(req.user.customer_id);
+  if (may(req.user, 'settings')) { const h = require('./backup').health(); if (h.warn) res.locals.backupBad = h.problems; }
   if (req.user && req.user.role !== 'customer') {
     res.locals.openAlerts = db.prepare('SELECT COUNT(*) c FROM alerts WHERE resolved_at IS NULL AND acknowledged_by IS NULL').get().c;
     res.locals.newContacts = db.prepare('SELECT COUNT(*) c FROM contact_requests WHERE handled=0').get().c;
@@ -154,6 +156,7 @@ app.use(require('./routes/templates'));
 app.use(require('./routes/kb'));
 app.use(require('./routes/status'));
 app.use(require('./routes/monitors').router);
+app.use(require('./routes/audit'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));

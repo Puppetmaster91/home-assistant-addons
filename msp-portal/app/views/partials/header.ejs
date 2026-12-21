@@ -48,7 +48,7 @@
     <% if (['billing','audit','settings','roles','website'].some(p => may(p))) { %>
       <div class="sec">Admin</div>
       <% if (may('billing')) { %><%- nav('/billing', 'Fakturering', locals.ecoBad || '') %><% } %>
-      <% if (may('audit')) { %><%- nav('/audit', 'Adgangslog') %><% } %>
+      <% if (may('audit')) { %><%- nav('/audit', 'Aktivitetslog') %><% } %>
       <% if (may('website')) { %><%- nav('/website', 'Hjemmeside') %><% } %>
       <% if (may('roles')) { %><%- nav('/roles', 'Roller og AD') %><% } %>
       <% if (may('settings')) { %><%- nav('/settings', 'Indstillinger') %><% } %>
@@ -65,4 +65,5 @@
 <nav class="mtabs noprint" aria-label="Genveje"><%- tab('/app', '⌂', 'Start') %><% if (can('director','support')) { %><%- tab('/tickets', '✉', 'Sager') %><% } %><%- tab('/timesheet', '◷', 'Tid') %><%- tab('/mileage', '⇄', 'Kørsel', locals.kmToDecide) %><%- tab('/calendar', '▦', 'Kalender', locals.calToDecide) %></nav><% } %>
 <main class="main">
 <% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.msg %></div><% } %>
+<% if (locals.backupBad?.length && path !== '/settings') { %><div class="flash error small"><strong>Backup:</strong> <% backupBad.forEach(p => { %><span><%= p[1] %></span> <% }) %><a href="/settings#backup">Se backup</a></div><% } %>
 <% if (user.role !== 'customer' && !user.totp_enabled) { %><div class="flash error small">Du har ikke slået to-faktor til. <a href="/profile">Slå det til nu</a> – det anbefales for alle interne brugere.</div><% } %>

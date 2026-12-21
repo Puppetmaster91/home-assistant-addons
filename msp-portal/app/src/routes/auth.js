@@ -73,8 +73,12 @@ router.get('/login/2fa', (req, res) => {
 router.post('/login/2fa', (req, res) => {
   const u = req.session.userId && db.prepare('SELECT * FROM users WHERE id=?').get(req.session.userId);
   if (!u) return res.redirect('/login');
+  // Tæller pr. bruger, så koden ikke kan gættes ved at logge ind igen eller skifte adresse
+  const a = limited('2fa:' + u.id);
+  if (a.n >= 5) return res.render('login2fa', { title: 'To-faktor', error: 'For mange forsøg. Vent 15 minutter.' });
   const ok = otp.verifySync({ secret: u.totp_secret, token: String(req.body.code || '').replace(/\s/g, '') }).valid;
-  if (!ok) { audit(u.id, 'login.2fa_failed', null, null, req.ip); return res.render('login2fa', { title: 'To-faktor', error: 'Forkert kode.' }); }
+  if (!ok) { a.n++; attempts.set('2fa:' + u.id, a); audit(u.id, 'login.2fa_failed', null, null, req.ip); return res.render('login2fa', { title: 'To-faktor', error: 'Forkert kode.' }); }
+  attempts.delete('2fa:' + u.id);
   req.session.twofaOk = true;
   audit(u.id, 'login', u.customer_id, '2FA', req.ip);
   res.redirect(req.session.next || '/');
@@ -108,6 +112,7 @@ router.post('/profile/2fa/enable', requireLogin, (req, res) => {
   res.redirect('/profile');
 });
 router.post('/profile/2fa/disable', requireLogin, (req, res) => {
+  if (U.must2fa(req.user, getSettings())) { flash(req, 'error', 'To-faktor er et krav og kan ikke slås fra.'); return res.redirect('/profile'); }
   if (!otp.verifySync({ secret: req.user.totp_secret, token: String(req.body.code || '') }).valid) {
     flash(req, 'error', 'Forkert kode.'); return res.redirect('/profile');
   }
