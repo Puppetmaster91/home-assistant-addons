@@ -94,6 +94,10 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 <label><input type="checkbox" name="require_2fa" value="1" style="width:auto" <%= settings.require_2fa === '1' ? 'checked' : '' %>> Kræv to-faktor for alle medarbejdere</label>
 <p class="small muted">Medarbejdere uden 2FA sendes til deres profil og skal slå det til, før de kan bruge portalen. Det gælder også AD-brugere. <%= locals.no2fa ? no2fa + ' aktive medarbejdere har ikke 2FA endnu.' : 'Alle aktive medarbejdere har 2FA.' %></p>
 <p><button class="btn">Gem</button></p></form>
+<form class="card" id="vault" method="post" action="/settings/vault"><%- include('partials/csrf') %><h2>Adgangskoder pr. kunde</h2>
+<label><input type="checkbox" name="vault_enabled" value="1" style="width:auto" <%= settings.vault_enabled === '1' ? 'checked' : '' %>> Brug portalens krypterede boks til kunders adgangskoder</label>
+<p class="small muted">Slået til: fanen Adgangskoder vises på kunden for brugere med rettigheden Adgangskoder. Slået fra: fanen skjules, og boksen låses. Gemte poster bliver liggende krypteret og kommer frem igen, hvis den slås til. Bruger I Bitwarden eller Vaultwarden, kan den blive slået fra.</p>
+<p><button class="btn">Gem</button></p></form>
 <% const BK = locals.backups || [], bl = locals.backupLast; const mb = (n) => (n / 1048576).toLocaleString('da-DK', { maximumFractionDigits: 1 }) + ' MB'; %>
 <form class="card" id="backup" method="post" action="/settings/backup"><%- include('partials/csrf') %><h2>Backup</h2>
 <p class="small">Seneste: <% if (!bl) { %><span class="muted">ingen endnu</span><% } else if (bl.ok) { %><span class="pill ok">ok</span> <%= fmtDate(bl.at) %> · <%= mb(bl.size) %><%= bl.copied ? (String(bl.copied).startsWith('fejl') ? ' · kopi ' + bl.copied : ' · kopieret til ' + bl.copied) : '' %><% } else { %><span class="pill bad">fejlede</span> <%= fmtDate(bl.at) %>: <%= bl.error %><% } %></p>

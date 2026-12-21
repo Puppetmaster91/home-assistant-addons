@@ -284,7 +284,7 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
     data.net = { target: mtr.target(c), hours, hist: mtr.history(c.id, hours), run: mtr.get(c.id, Number(req.query.run) || null), every: Number(require('../config').cfg('mtr_interval_minutes')) || 0 };
   }
   if (tab === 'topo') data.graph = TOPO.graph(c);
-  if (require('../auth').may(req.user, 'vault')) {
+  if (require('../auth').may(req.user, 'vault') && require('../vault').enabled()) {
     const V = require('../vault');
     data.vaultCount = db.prepare('SELECT COUNT(*) n FROM vault_entries WHERE customer_id=?').get(c.id).n;
     if (tab === 'vault' && !V.ipAllowed(req.ip)) {
@@ -808,6 +808,14 @@ router.get('/settings/backup/:file', requirePerm('settings'), (req, res) => {
   if (!fs.existsSync(f)) return res.status(404).end();
   audit(req.user.id, 'backup.downloaded', null, req.params.file, req.ip);
   res.download(f);
+});
+router.post('/settings/vault', requirePerm('settings'), (req, res) => {
+  const V = require('../vault'), on = !!req.body.vault_enabled;
+  setSetting('vault_enabled', on ? '1' : '0');
+  if (!on) V.lock();
+  audit(req.user.id, 'settings.vault', null, on ? 'Adgangskoder slået til' : 'Adgangskoder slået fra', req.ip);
+  flash(req, 'ok', on ? 'Adgangskoder er slået til. Fanen findes under kunderne for brugere med rettigheden.' : 'Adgangskoder er slået fra. Gemte poster bliver liggende krypteret.');
+  res.redirect('/settings#vault');
 });
 router.post('/settings/security', requirePerm('settings'), (req, res) => {
   if (req.body.require_2fa && !req.user.totp_enabled) { flash(req, 'error', 'Slå to-faktor til på din egen profil først, så du ikke låser dig selv ude.'); return res.redirect('/settings#security'); }

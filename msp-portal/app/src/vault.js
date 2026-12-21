@@ -40,6 +40,8 @@ function open(key, box, aad) {
   return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8');
 }
 
+// Slået til/fra under Indstillinger → Sikkerhed. Fra = fanen skjules, boksen låses, og posterne bliver liggende krypteret.
+const enabled = () => getSettings().vault_enabled === '1';
 const isSetup = () => !!getSettings()['vault.wrapped'];
 const isOpen = () => !!dek;
 const PASS_MIN = 12;
@@ -69,7 +71,7 @@ function changePass(oldPass, newPass) {
 // Automatisk oplåsning fra en fil uden for /data (valgfrit, fx /ssl/msp-vault.key)
 function autoUnlock() {
   const f = process.env.VAULT_KEY_FILE;
-  if (!f || !isSetup() || dek) return;
+  if (!f || !enabled() || !isSetup() || dek) return;
   try { if (!unlock(fs.readFileSync(f, 'utf8').trim())) console.error('Boks: hovedadgangskoden i VAULT_KEY_FILE passer ikke.'); else console.log('Boks: låst op fra nøglefil.'); }
   catch (e) { console.error('Boks: kunne ikke læse VAULT_KEY_FILE:', e.message); }
 }
@@ -177,4 +179,4 @@ async function confirm(req, password, code) {
 }
 const confirmed = (req) => (req.session.vaultUntil || 0) > Date.now();
 
-module.exports = { PRIVATE, normIp, ipAllowed, netsText, setNets, CATS, CONFIRM_MIN, SHOW_SEC, CLEAR_SEC, PASS_MIN, isSetup, isOpen, setup, unlock, lock, changePass, list, get, reveal, save, remove, scrub, confirm, confirmed };
+module.exports = { enabled, PRIVATE, normIp, ipAllowed, netsText, setNets, CATS, CONFIRM_MIN, SHOW_SEC, CLEAR_SEC, PASS_MIN, isSetup, isOpen, setup, unlock, lock, changePass, list, get, reveal, save, remove, scrub, confirm, confirmed };

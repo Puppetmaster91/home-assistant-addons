@@ -1,3 +1,6 @@
+## 0.55.0
+- Adgangskoder pr. kunde kan slås til og fra under Indstillinger → Sikkerhed og backup. Den er slået fra som standard. Slået fra skjules fanen, boksen låses, og alle boksens adresser afvises. Gemte poster bliver liggende krypteret og kommer frem igen, når den slås til (boksen skal så låses op med hovedadgangskoden).
+
 ## 0.54.0
 - Indstillinger er delt op i emner med en menu til venstre: Firma, Fakturering og moms, Sager og SLA, Rapporter og udløb, Integrationer, Sikkerhed og backup samt Hjemmeside og webshop. Hvert kort gemmes for sig.
 - Søgefelt i Indstillinger, som finder en indstilling på tværs af emnerne, også enkelte felter i integrationerne og det, der er flyttet andre steder hen.
