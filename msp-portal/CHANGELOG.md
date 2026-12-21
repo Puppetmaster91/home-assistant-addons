@@ -1,3 +1,9 @@
+## 0.43.0
+- Tilbud med godkendelse i kundeportalen: tryk Send til kunden på tilbuddet, så kan kunden se det under Mit netværk og godkende (med flueben for, at de må indgå aftalen) eller afvise med en kommentar. Kunden får en mail med link, og sælgeren får besked, når kunden har svaret. Navn, tidspunkt og IP-adresse gemmes. Et udløbet tilbud kan ikke godkendes.
+- Linjer har nu en type: engangsbeløb, timer (antal timer til tilbuddets timepris, som kan sættes på tilbuddet), abonnement (månedlig, kvartalsvis eller årlig) og klippekort (antal timer til en timepris).
+- Et godkendt tilbud lægges automatisk i faktureringen: abonnementer og klippekort oprettes på kunden, og engangsbeløb og timer kommer med på næste faktura (timer står som timer). Vælg "Når vi lægger dem på" på tilbuddet, hvis engangsbeløbet først skal faktureres ved levering. Driften følger fortsat kundens pakke, og en linje faktureres kun én gang.
+- Svar, der kommer pr. telefon eller mail, registreres under Registrér svar med navn og måde og giver samme fakturering. Et besvaret tilbud er låst.
+
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
 - Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.

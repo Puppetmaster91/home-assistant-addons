@@ -7,6 +7,7 @@ const { requireRole, flash } = require('../auth');
 const { createTicket } = require('./tickets');
 
 const C = requireRole('customer');
+const Q = require('../quotes');
 
 router.get('/portal', C, async (req, res) => {
   const cid = req.user.customer_id;
@@ -23,7 +24,7 @@ router.get('/portal', C, async (req, res) => {
     approvals: db.prepare("SELECT * FROM tickets WHERE customer_id=? AND kind='change' AND status='awaiting_approval' ORDER BY planned_start").all(cid),
     maintUp: db.prepare('SELECT * FROM maintenance WHERE customer_id=? AND ends_at>=? ORDER BY starts_at LIMIT 5').all(cid, now),
     projects: db.prepare(`SELECT * FROM tickets WHERE customer_id=? AND kind='project' AND status NOT IN ${require('../cases').closedSql}`).all(cid).map((t) => ({ ...t, ps: require('../cases').projectStats(t) })),
-    title: 'Mit netværk', c,
+    title: 'Mit netværk', c, Q,
     st: lib.customerStatus(cid), up: lib.uptime(cid), daily: lib.dailyUptime(cid),
     devices: db.prepare("SELECT * FROM devices WHERE customer_id=? ORDER BY CASE WHEN product_line='protect' THEN 1 ELSE 0 END, type, name").all(cid),
     alerts: db.prepare('SELECT * FROM alerts WHERE customer_id=? AND resolved_at IS NULL').all(cid),
@@ -36,6 +37,8 @@ router.get('/portal', C, async (req, res) => {
     accessLog: db.prepare("SELECT a.*, u.name uname FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.customer_id=? AND (a.action LIKE 'network.%' OR a.action LIKE 'access.%' OR a.action LIKE 'protect.%') ORDER BY ts DESC LIMIT 15").all(cid),
     invoices: db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') ORDER BY period DESC").all(cid),
     cards: require('../hourcards').forCustomer(cid),
+    quotes: db.prepare("SELECT * FROM quotes WHERE customer_id=? AND status!='draft' ORDER BY CASE status WHEN 'sent' THEN 0 ELSE 1 END, COALESCE(sent_at, created_at) DESC LIMIT 10").all(cid)
+      .map((q) => ({ ...q, totals: Q.totals(Q.lines(q.id)), expired: Q.expired(q) })),
   });
 });
 
@@ -53,6 +56,33 @@ router.get('/portal/invoices/:id', C, (req, res) => {
   const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status IN ('exported','paid')").get(req.params.id, req.user.customer_id);
   if (!inv) return res.status(404).end();
   res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
+});
+
+// Tilbud: kunden ser tilbud, der er sendt til dem, og kan godkende eller afvise dem
+const portalQuote = (req) => db.prepare("SELECT * FROM quotes WHERE id=? AND customer_id=? AND status!='draft'").get(req.params.id, req.user.customer_id);
+router.get('/portal/quotes/:id', C, (req, res) => {
+  const q = portalQuote(req);
+  if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
+  const lines = Q.lines(q.id);
+  res.render('portal_quote', { title: `Tilbud #${q.id}`, q, lines, totals: Q.totals(lines), Q, expired: Q.expired(q),
+    c: db.prepare('SELECT name FROM customers WHERE id=?').get(q.customer_id) });
+});
+router.post('/portal/quotes/:id/decide', C, (req, res) => {
+  const q = portalQuote(req);
+  if (!q) return res.status(404).end();
+  const back = `/portal/quotes/${q.id}`;
+  if (q.status !== 'sent') { flash(req, 'error', 'Tilbuddet er allerede besvaret.'); return res.redirect(back); }
+  if (Q.expired(q)) { flash(req, 'error', 'Tilbuddet er udløbet. Kontakt os for et nyt tilbud.'); return res.redirect(back); }
+  const ok = req.body.decision === 'accept', note = String(req.body.note || '').trim().slice(0, 2000) || null;
+  if (ok && !req.body.confirm) { flash(req, 'error', 'Sæt flueben for at bekræfte godkendelsen.'); return res.redirect(back); }
+  const who = { userId: req.user.id, name: req.user.name, via: `i portalen fra ${req.ip}`, note };
+  let done = [];
+  try { if (ok) done = Q.accept(q, who).done; else Q.reject(q, who); }
+  catch (e) { flash(req, 'error', e.message); return res.redirect(back); }
+  audit(req.user.id, ok ? 'quote.accepted' : 'quote.rejected', q.customer_id, `#${q.id} af ${req.user.name} i portalen${done.length ? ': ' + done.join(', ') : ''}`, req.ip);
+  Q.notifyDecision(q, ok, req.user.name, note).catch((e) => console.error('Tilbudsmail:', e.message));
+  flash(req, 'ok', ok ? 'Tak. Tilbuddet er godkendt, og vi går i gang.' : 'Tilbuddet er afvist. Tak for svaret.');
+  res.redirect(back);
 });
 
 // AI-chat

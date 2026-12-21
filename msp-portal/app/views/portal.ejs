@@ -7,6 +7,10 @@
 <% grants.forEach(g => { %><div class="row" style="align-items:center"><div><strong><%= g.uname %></strong> har adgang indtil <%= fmtDate(g.expires_at) %><div class="small muted"><%= g.reason || '' %></div></div>
 <form class="shrink" method="post" action="/access/<%= g.id %>/revoke"><%- include('partials/csrf') %><button class="btn sm bad">Luk adgangen</button></form></div><% }) %></div><% } %>
 
+<% const qOpen = (locals.quotes || []).filter(q => q.status === 'sent' && !q.expired); %>
+<% qOpen.forEach(q => { %><div class="card access"><h2>Tilbud til godkendelse: <%= q.title %></h2>
+<p class="small">Engangsbeløb <%= kr(q.totals.once) %> ekskl. moms<%= q.totals.monthly ? ', ' + kr(q.totals.monthly) + ' pr. måned' : '' %>.<%= q.valid_until ? ' Gælder til ' + fmtDate(q.valid_until) + '.' : '' %></p>
+<p><a class="btn" href="/portal/quotes/<%= q.id %>">Se og godkend</a></p></div><% }) %>
 <% approvals.forEach(t => { %><div class="card access"><h2>Godkend ændring: <%= t.subject %></h2>
 <p class="small"><span class="pill k-change"><%= CASES.ref(t) %></span><%= t.planned_start ? ' Planlagt ' + fmtDate(t.planned_start) + ' til ' + fmtDate(t.planned_end) + '.' : '' %> Risiko: <%= (CASES.RISKS[t.risk] || '–').toLowerCase() %>.</p>
 <% if (t.impact) { %><p class="small"><strong>Det mærker I:</strong> <%= t.impact %></p><% } %>
@@ -61,6 +65,9 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div class="card"><h2>Hvem har været på dit netværk</h2><table>
 <% accessLog.forEach(a => { %><tr><td class="small nowrap"><%= fmtDate(a.ts) %></td><td class="small"><%= a.uname || 'system' %>: <%= {'network.opened':'åbnede netværket','access.granted':'fik adgang','access.revoked':'adgang lukket','access.expired':'adgang udløb','network.open_denied':'adgang afvist','protect.opened':'åbnede overvågningen','protect.snapshot':'så et stillbillede fra et kamera','protect.snapshot_denied':'stillbillede afvist'}[a.action] || a.action %></td></tr><% }) %>
 <% if (!accessLog.length) { %><tr><td class="muted small">Ingen adgang registreret.</td></tr><% } %></table></div>
+<% const qOld = (locals.quotes || []).filter(q => !(q.status === 'sent' && !q.expired)); %>
+<% if (qOld.length) { %><div class="card"><h2>Tilbud</h2><table><% qOld.forEach(q => { %><tr><td><a href="/portal/quotes/<%= q.id %>">#<%= q.id %> <%= q.title %></a></td>
+<td><span class="pill <%= q.status === 'sent' ? '' : Q.STATUS[q.status][0] %>"><%= q.status === 'sent' ? 'udløbet' : Q.STATUS[q.status][1] %></span></td><td class="right"><%= kr(q.totals.once) %></td></tr><% }) %></table></div><% } %>
 <% if (locals.cards && cards.cards.length) { %><div class="card"><h2>Klippekort</h2>
 <p><strong><%= String(cards.est).replace('.', ',') %> timer tilbage</strong><% if (cards.pending) { %> <span class="small muted">(efter <%= String(cards.pending).replace('.', ',') %> timer, der endnu ikke er faktureret)</span><% } %></p>
 <table><% cards.cards.forEach(k => { %><tr><td><%= k.name %><div class="small muted">Købt <%= k.bought_on %><%= k.expires_on ? ' · gælder til ' + k.expires_on : '' %></div></td><td class="right nowrap"><%= String(k.used).replace('.', ',') %> af <%= String(k.hours).replace('.', ',') %> timer brugt<% if (k.expired) { %> <span class="pill">udløbet</span><% } %></td></tr><% }) %></table></div><% } %>

@@ -1,15 +1,20 @@
 <%- include('partials/header') %>
-<div class="head noprint"><h1>Tilbud #<%= q.id %></h1><div><button class="btn sec" onclick="print()">Udskriv / PDF</button></div></div>
+<% const st = Q.STATUS[q.status] || ['', q.status], ed = Q.editable(q); %>
+<div class="head noprint"><div><h1>Tilbud #<%= q.id %> <span class="pill <%= st[0] %>"><%= st[1] %></span></h1>
+<div class="small muted"><%= q.sent_at ? 'Sendt ' + fmtDate(q.sent_at) : 'Ikke sendt til kunden' %><%= q.decided_at ? ' · ' + (q.status === 'accepted' ? 'godkendt' : 'afvist') + ' af ' + (q.decided_name || (decider && decider.name) || 'kunden') + ' den ' + fmtDate(q.decided_at) + (q.decided_via ? ' (' + q.decided_via + ')' : '') : '' %></div></div>
+<div><button class="btn sec" onclick="print()">Udskriv / PDF</button></div></div>
+<% if (q.decision_note) { %><div class="card noprint"><p class="small"><strong>Kundens kommentar:</strong> <%= q.decision_note %></p></div><% } %>
 <div class="card">
 <h2><%= q.title %></h2>
 <p>Til: <strong><%= q.cname || q.prospect_name %></strong><br><span class="small muted">Fra <%= settings.company_name %> · <%= fmtDate(q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
-<table><tr><th>Beskrivelse</th><th class="right">Antal</th><th class="right">Stykpris</th><th class="right">I alt</th><th class="noprint"></th></tr>
-<% lines.forEach(l => { %><tr><td><%= l.description %><%= l.recurring ? ' (månedligt)' : '' %></td><td class="right"><%= l.qty %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %></td>
-<td class="noprint right"><form method="post" action="/quotes/<%= q.id %>/lines/<%= l.id %>/delete"><%- include('partials/csrf') %><button class="btn sm sec">×</button></form></td></tr><% }) %>
-<tr><td colspan="3" class="right"><strong>Engangsbeløb ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><td></td></tr>
-<tr><td colspan="3" class="right">Moms <%= settings.vat_rate %>%</td><td class="right"><%= kr(totals.once * settings.vat_rate / 100) %></td><td></td></tr>
-<tr><td colspan="3" class="right"><strong>Pr. måned ekskl. moms</strong></td><td class="right"><strong><%= kr(totals.monthly) %></strong></td><td></td></tr>
-</table></div>
+<% if (q.notes) { %><p style="white-space:pre-line"><%= q.notes %></p><% } %>
+<%- include('partials/quotelines', { edit: ed }) %></div>
+<% if (q.status === 'accepted') { const bl = lines.filter(l => l.billed && l.billed !== 'package'); %>
+<div class="card noprint"><h2>Fakturering</h2>
+<% if (bl.length) { %><table><tr><th>Linje</th><th>Lagt i faktureringen som</th></tr><% bl.forEach(l => { const [k, id] = l.billed.split(':'); %><tr><td><%= l.description %></td><td>
+<% if (k === 'subscription') { %><a href="/customers/<%= q.customer_id %>?tab=subs">Abonnement</a><% } else if (k === 'hour_card') { %><a href="/customers/<%= q.customer_id %>?tab=subs">Klippekort</a><% } else if (k === 'order') { %><a href="/webshop/orders/<%= id %>">Ordre #<%= id %></a> (faktureres ved levering)<% } else { %><a href="/customers/<%= q.customer_id %>?tab=time">Materiale</a> til næste fakturakørsel<% } %></td></tr><% }) %></table><% } %>
+<% if (Q.unbilledOnce(q)) { %><p class="small muted">Engangsbeløb og timer er ikke faktureret endnu. Læg dem på næste faktura, når arbejdet er leveret.</p>
+<form method="post" action="/quotes/<%= q.id %>/bill"><%- include('partials/csrf') %><button class="btn">Læg engangsbeløb på næste faktura</button></form><% } else if (!bl.length) { %><p class="small muted">Ingen linjer at fakturere.</p><% } %></div><% } %>
 <div class="card noprint" id="convert"><h2>Projekt og ordre</h2>
 <% if (project || order) { %><p><% if (project) { %>Projekt: <% if (can('director','support')) { %><a href="/tickets/<%= project.id %>">PRJ-<%= project.id %> <%= project.subject %></a><% } else { %>PRJ-<%= project.id %> <%= project.subject %><% } %> <span class="pill"><%= CASES.statusLabel({ kind: 'project', status: project.status }) %></span><br><% } %>
 <% if (order) { %>Ordre: <a href="/webshop/orders/<%= order.id %>">#<%= order.id %></a> <span class="pill <%= (SHOP.OSTATUS[order.status] || [])[0] %>"><%= (SHOP.OSTATUS[order.status] || [, order.status])[1] %></span><% } %></p><% } %>
@@ -23,17 +28,38 @@
 <% if (!project) { %><td><input type="checkbox" name="task" value="<%= l.id %>" style="width:auto" <%= l.recurring ? '' : 'checked' %>></td><% } %>
 <% if (!order) { %><td><% if (!l.recurring) { %><input type="checkbox" name="item" value="<%= l.id %>" style="width:auto" <%= HOURS.test(l.description) ? '' : 'checked' %>><% } %></td><% } %></tr><% }) %></table>
 <p><button class="btn" <%= q.customer_id ? '' : 'disabled' %>>Opret</button></p></form>
-<p class="small muted">Månedlige linjer faktureres ikke automatisk herfra. Driften følger kundens pakke, og andre faste aftaler lægges som abonnementer på kunden (fanen Abonnementer) eller under Licenser og aftaler med "Faktureres via portalen".</p><% } %>
+<p class="small muted">Abonnementer og klippekort fra tilbuddet oprettes på kunden, når tilbuddet godkendes. Driften følger kundens pakke.</p><% } %>
 </div>
 <div class="grid g2 noprint">
-<form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
+<% if (ed) { %><form class="card" method="post" action="/quotes/<%= q.id %>/lines"><%- include('partials/csrf') %><h2>Tilføj linje</h2>
+<label>Type</label><select name="kind" id="ql-kind"><% for (const [k, v] of Object.entries(Q.KINDS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
 <label>Beskrivelse</label><input name="description" required>
-<div class="row"><div><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div><label>Stykpris</label><input type="number" step="0.01" name="unit_price" required></div></div>
-<label><input type="checkbox" name="recurring" style="width:auto"> Månedlig</label><p><button class="btn">Tilføj</button></p></form>
-<div class="card"><h2>Status</h2>
+<div class="row"><div><label>Antal</label><input type="number" step="any" name="qty" value="1"></div><div><label>Stykpris</label><input type="number" step="0.01" name="unit_price" id="ql-price"></div>
+<div id="ql-period" style="display:none"><label>Fakturering</label><select name="period_months"><% for (const [k, v] of Object.entries(SUBS.PERIODS)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div></div>
+<p class="small muted">Timer og klippekort: antal er timer, og stykprisen er timeprisen (tom = tilbuddets timepris, <%= kr(rate) %>). Abonnement: pris pr. måned; det oprettes på kunden, når tilbuddet godkendes. Klippekort oprettes på kunden og faktureres ved næste kørsel.</p>
+<p><button class="btn">Tilføj</button></p></form>
+<script>{ const k = document.getElementById('ql-kind'), p = document.getElementById('ql-period'), pr = document.getElementById('ql-price');
+  const up = () => { p.style.display = k.value === 'sub' ? '' : 'none'; pr.placeholder = (k.value === 'hours' || k.value === 'card') ? '<%= rate %>' : ''; };
+  k.addEventListener('change', up); up(); }</script>
+<form class="card" method="post" action="/quotes/<%= q.id %>/edit"><%- include('partials/csrf') %><h2>Oplysninger</h2>
+<label>Titel</label><input name="title" value="<%= q.title %>" required>
+<div class="row"><div><label>Gyldig til</label><input type="date" name="valid_until" value="<%= q.valid_until || '' %>"></div><div><label>Timepris</label><input type="number" step="0.01" name="hourly_rate" value="<%= q.hourly_rate ?? '' %>" placeholder="<%= rate %>"></div></div>
+<label>Tekst til kunden</label><textarea name="notes" rows="3"><%= q.notes || '' %></textarea>
+<label>Engangsbeløb og timer faktureres</label><select name="bill_once"><% for (const [k, v] of Object.entries(Q.BILL_ONCE)) { %><option value="<%= k %>" <%= (q.bill_once || 'accept') === k ? 'selected' : '' %>><%= v %></option><% } %></select>
+<p><button class="btn">Gem</button></p></form><% } %>
+<div class="card"><h2>Kundens godkendelse</h2>
+<% if (ed) { %><% if (q.customer_id) { %><p class="small muted"><%= q.status === 'sent' ? 'Tilbuddet ligger i kundeportalen og venter på kundens svar. Sender du igen, får kunden en ny mail.' : 'Send tilbuddet, så kan kunden se det og godkende eller afvise det i kundeportalen. Kunden får en mail med et link.' %></p>
+<form method="post" action="/quotes/<%= q.id %>/send"><%- include('partials/csrf') %><button class="btn"><%= q.status === 'sent' ? 'Send igen' : 'Send til kunden' %></button></form>
+<% } else { %><p class="small muted">Tilbud til en ny kunde kan ikke godkendes i portalen, da kunden ikke har et login endnu. Registrér svaret nedenfor.</p><% } %><% } %>
+<% if (q.status === 'accepted') { %><p class="small">Godkendt. Abonnementer og klippekort er oprettet på kunden<%= q.bill_once === 'manual' ? '' : ', og engangsbeløb er lagt på næste faktura' %>.</p><% } %>
+<% if (q.status === 'rejected') { %><p class="small">Afvist.</p><% } %>
+<% if (!(q.status === 'accepted' && q.billed_at)) { %>
+<h3>Registrér svar</h3>
 <form method="post" action="/quotes/<%= q.id %>/status"><%- include('partials/csrf') %>
 <select name="status"><% for (const [k,v] of Object.entries({draft:'Kladde',sent:'Sendt',accepted:'Accepteret',rejected:'Afvist'})) { %><option value="<%= k %>" <%= q.status===k?'selected':'' %>><%= v %></option><% } %></select>
+<div class="row"><div><label>Svar fra (navn)</label><input name="decided_name"></div><div><label>Hvordan</label><input name="how" placeholder="telefonisk, mail, underskrevet"></div></div>
+<label>Kommentar</label><input name="note">
 <p><button class="btn">Opdater</button></p></form>
-<p class="small muted">Når et tilbud til en ny kunde accepteres, oprettes kunden automatisk.</p>
+<p class="small muted">Accepteret lægger tilbuddet i faktureringen som ved kundens egen godkendelse. Når et tilbud til en ny kunde accepteres, oprettes kunden automatisk.</p><% } %>
 <form method="post" action="/quotes/<%= q.id %>/delete" onsubmit="return confirm('Slet tilbud?')"><%- include('partials/csrf') %><button class="btn sm bad">Slet</button></form></div></div>
 <%- include('partials/footer') %>
