@@ -12,7 +12,7 @@ const map = {
   admin_email: 'ADMIN_EMAIL', admin_password: 'ADMIN_PASSWORD', cookie_secure: 'COOKIE_SECURE', seed_demo: 'SEED_DEMO',
   unifi_api_key: 'UNIFI_API_KEY', sync_interval_minutes: 'SYNC_INTERVAL_MINUTES', anthropic_api_key: 'ANTHROPIC_API_KEY', ai_model: 'AI_MODEL',
   alert_webhook_url: 'ALERT_WEBHOOK_URL', dinero_client_id: 'DINERO_CLIENT_ID', dinero_api_key: 'DINERO_API_KEY', dinero_org_id: 'DINERO_ORG_ID',
-  max_upload_mb: 'MAX_UPLOAD_MB',
+  max_upload_mb: 'MAX_UPLOAD_MB', vault_key_file: 'VAULT_KEY_FILE',
 };
 for (const [k, env] of Object.entries(map)) if (o[k] !== undefined && o[k] !== null && o[k] !== '') process.env[env] = String(o[k]);
 

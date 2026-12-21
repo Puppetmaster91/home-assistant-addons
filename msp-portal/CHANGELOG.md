@@ -1,3 +1,10 @@
+## 0.43.0
+- Adgangskoder pr. kunde (ny fane Adgangskoder på kunden): titel, kategori, brugernavn, adresse, kode og noter. Kode og noter krypteres med AES-256-GCM. Nøglen er låst med en hovedadgangskode, som portalen ikke gemmer, så databasen eller en backup alene ikke afslører noget. Efter genstart er boksen låst, til den låses op i portalen (eller fra en nøglefil uden for /data).
+- Kun brugere med den nye rettighed Adgangskoder (som standard kun Administrator) ser fanen. Kunder, support og salg har ikke adgang.
+- Koder er skjult. Vis og Kopiér kræver, at man har bekræftet med sin adgangskode (og to-faktor-kode) inden for 5 minutter. En vist kode skjules efter 20 sekunder, og udklipsholderen ryddes efter 30 sekunder. Højst 5 forkerte forsøg pr. kvarter.
+- Alt logges: hvem der har set, kopieret, oprettet, rettet og slettet en kode, og hvornår. Loggen står under fanen og i adgangsloggen, uden selve koden.
+- Skriver nogen en af kundens koder i en sag, et svar eller en indgående mail, erstattes den med ●●●●●●, så koder ikke havner i sager, mails eller eksport.
+
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.
 - Saldoen vises på kunden, under Tid & materialer, under Fakturering og for kunden i kundeportalen. Sletter man en fakturakladde, frigives både købet og forbruget.

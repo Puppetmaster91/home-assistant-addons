@@ -16,6 +16,15 @@ Du kan både logge ind via dit domæne (HTTPS) og direkte på `http://<ip>:8742`
 Database, uploads og session-nøgle ligger i appens `/data`. Den kommer med i Home Assistants egne backups.
 Backup er sat til "cold", så appen stoppes kortvarigt under backup. Det sikrer, at databasen ikke kopieres midt i en skrivning.
 
+## Adgangskoder pr. kunde (boksen)
+Fanen Adgangskoder på kunden ses kun af brugere med rettigheden "Adgangskoder" (som standard kun Administrator; kan gives til andre roller under Roller).
+- Første gang oprettes boksen med en hovedadgangskode på mindst 12 tegn. Den gemmes ikke i portalen. Gem den fx i jeres egen adgangskodeadministrator. Glemmes den, kan koderne ikke læses.
+- Kode og noter krypteres med AES-256-GCM med en tilfældig nøgle, som er låst med hovedadgangskoden (scrypt). Titel, brugernavn og adresse er ikke krypteret, så de kan vises i listen.
+- Efter genstart eller opdatering er boksen låst. En med rettigheden låser op med hovedadgangskoden. "Lås boksen" låser den igen for alle.
+- Valgfrit: sæt "Fil med boksens hovedadgangskode" i appens konfiguration til en fil uden for `/data`, fx `/share/msp-vault.key`, så boksen låses op automatisk. Bemærk, at en fuld Home Assistant-backup også indeholder `/share`. Vil I have nøgle og data adskilt i backups, så lås op manuelt.
+- Vis og Kopiér kræver bekræftelse med egen adgangskode (og to-faktor-kode, hvis den er slået til). Bekræftelsen gælder i 5 minutter. Alle visninger, kopieringer og ændringer logges.
+- Skrives en af kundens koder i en sag eller et mailsvar, erstattes den med ●●●●●●. Det virker kun, mens boksen er låst op.
+
 ## Ændring af port
 Under **Netværk** i appen kan du skifte værtsporten. Husk at rette den i Nginx Proxy Manager også.
 
