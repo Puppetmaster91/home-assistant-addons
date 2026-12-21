@@ -2438,3 +2438,7 @@ valgt => selected
 {0} henvendelser slettet. => {0} inquiries deleted.
 {0} henvendelser opdateret. => {0} inquiries updated.
 Vælg mindst én henvendelse. => Select at least one inquiry.
+Du var blevet logget ud, så formularen blev ikke gemt. Log ind og prøv igen. => You had been signed out, so the form was not saved. Sign in and try again.
+Du er blevet logget ud. => You have been signed out.
+Log ind i en ny fane => Sign in in a new tab
+og kom tilbage hertil, så kan du gemme uden at miste det, du har skrevet. => and come back here to save without losing what you have written.

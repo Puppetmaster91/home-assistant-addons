@@ -1,3 +1,9 @@
+## 0.36.1
+- Rettet: "Ugyldig formular (CSRF)" når man gemte en formular (fx et nyt incident) i en fane, der havde stået åben, efter at man var blevet logget ud eller havde logget ind i en anden fane. Siden henter nu et friskt token, når man vender tilbage til fanen, og viser en besked, hvis man er logget ud, så man kan logge ind i en ny fane uden at miste det skrevne.
+- Er sessionen udløbet, sendes man til login med en forklaring i stedet for fejlsiden.
+- Man forbliver logget ind, så længe man er aktiv. De 12 timer regnes nu fra sidste aktivitet i stedet for fra login.
+- Afviste formularer skrives i loggen med årsag (udløbet session, manglende eller forkert token).
+
 ## 0.36.0
 - E-mail: nye felter Til-adresser til sager og Til-adresser til henvendelser. Når de er udfyldt, henter portalen kun mails sendt til dem (To, Cc, Delivered-To, X-Original-To) samt svar på sager. Andre mails i postkassen bliver ikke rørt og forbliver ulæste.
 - Mail til sagsadressen fra en kendt kunde bliver en sag. Mail til henvendelsesadressen lægges altid under Henvendelser.

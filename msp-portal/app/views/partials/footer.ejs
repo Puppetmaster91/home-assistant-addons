@@ -8,5 +8,22 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll(`[data-open="${b.dataset.open}"]`).forEach((o) => { if (!el.contains(o)) o.classList.toggle('sec', !el.hidden); });
   if (!el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); el.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true }); }
 });
+// Hent et friskt CSRF-token, når man vender tilbage til en side, der har stået åben (fx efter nyt login i en anden fane)
+(() => {
+  let last = 0;
+  const refresh = async () => {
+    if (Date.now() - last < 10e3) return; last = Date.now();
+    try {
+      const j = await (await fetch('/csrf', { cache: 'no-store', credentials: 'same-origin' })).json();
+      document.querySelectorAll('input[name="_csrf"]').forEach((i) => { i.value = j.token; });
+      document.querySelectorAll('form[action*="_csrf="]').forEach((f) => { f.setAttribute('action', f.getAttribute('action').replace(/_csrf=[^&]*/, '_csrf=' + j.token)); });
+      const warn = document.getElementById('sess-warn'); if (warn) warn.hidden = j.user;
+    } catch { /* offline: prøv igen næste gang */ }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { last = 0; refresh(); } });
+  window.addEventListener('focus', refresh);
+})();
 </script>
+<div class="flash error" id="sess-warn" hidden style="position:fixed;bottom:1rem;right:1rem;max-width:420px;z-index:50">Du er blevet logget ud. <a href="/login" target="_blank" rel="noopener">Log ind i en ny fane</a> og kom tilbage hertil, så kan du gemme uden at miste det, du har skrevet.</div>
 </main></div></body></html>

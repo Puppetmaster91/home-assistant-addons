@@ -16,7 +16,8 @@ function limited(ip) {
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
-  res.render('login', { title: 'Log ind', error: null, next: req.query.next || '', demo: process.env.SEED_DEMO !== 'false' });
+  const error = req.query.expired ? 'Du var blevet logget ud, så formularen blev ikke gemt. Log ind og prøv igen.' : null;
+  res.render('login', { title: 'Log ind', error, next: req.query.next || '', demo: process.env.SEED_DEMO !== 'false' });
 });
 
 router.post('/login', async (req, res) => {

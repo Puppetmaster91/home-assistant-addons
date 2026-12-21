@@ -39,7 +39,7 @@ app.use(require('./routes/monitors').api);
 app.use(session({
   store: new SqliteStore({ client: sessDb, expired: { clear: true, intervalMs: 15 * 60e3 } }),
   secret: process.env.SESSION_SECRET || 'skift-mig-' + crypto.randomBytes(8).toString('hex'),
-  resave: false, saveUninitialized: false, name: 'msp.sid',
+  resave: false, saveUninitialized: false, rolling: true, name: 'msp.sid', // rolling: 12 timer fra sidste aktivitet, ikke fra login
   cookie: { httpOnly: true, sameSite: 'lax', // 'auto': sikker cookie over HTTPS (via proxy), almindelig cookie ved direkte http://ip:port
     secure: process.env.COOKIE_SECURE === 'false' ? false : 'auto', maxAge: 12 * 3600e3 },
 }));
@@ -58,10 +58,22 @@ app.use((req, res, next) => {
   res.locals.csrf = req.session.csrf;
   if (req.method === 'POST') {
     const t = req.body?._csrf || req.get('x-csrf-token') || req.query._csrf;
-    if (t !== req.session.csrf) return res.status(403).send('Ugyldig formular (CSRF). Gå tilbage og prøv igen. Sker det hver gang, så tjek at browseren tillader cookies, og at du bruger samme adresse hele vejen (enten domænet eller IP-adressen).');
+    if (t !== req.session.csrf) {
+      const why = !req.session.userId ? 'ikke logget ind (udløbet session)' : !t ? 'intet token' : 'forkert token';
+      console.log(`CSRF afvist: ${req.method} ${req.path} – ${why}`);
+      // Udløbet session (fx en fane, der har stået åben natten over): send til login i stedet for en blindgyde
+      if (!req.session.userId && req.accepts('html') && !req.get('x-csrf-token')) {
+        let back = '';
+        try { const r = new URL(req.get('referer') || ''); if (r.host === req.get('host') && r.pathname !== '/login') back = r.pathname + r.search; } catch { /* ingen henviser */ }
+        return res.redirect(303, '/login?expired=1' + (back ? '&next=' + encodeURIComponent(back) : ''));
+      }
+      return res.status(403).send('Ugyldig formular (CSRF). Gå tilbage og prøv igen. Sker det hver gang, så tjek at browseren tillader cookies, og at du bruger samme adresse hele vejen (enten domænet eller IP-adressen).');
+    }
   }
   next();
 });
+// Friskt token til åbne sider (fx efter nyt login i en anden fane), så formularer ikke afvises
+app.get('/csrf', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ token: req.session.csrf, user: !!(req.session.userId && req.session.twofaOk) }); });
 
 // Bruger + fælles skabelon-data
 app.use((req, res, next) => {
