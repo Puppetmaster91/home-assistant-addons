@@ -1,8 +1,15 @@
-## 0.43.0
+## 0.44.0
 - Tilbud med godkendelse i kundeportalen: tryk Send til kunden på tilbuddet, så kan kunden se det under Mit netværk og godkende (med flueben for, at de må indgå aftalen) eller afvise med en kommentar. Kunden får en mail med link, og sælgeren får besked, når kunden har svaret. Navn, tidspunkt og IP-adresse gemmes. Et udløbet tilbud kan ikke godkendes.
 - Linjer har nu en type: engangsbeløb, timer (antal timer til tilbuddets timepris, som kan sættes på tilbuddet), abonnement (månedlig, kvartalsvis eller årlig) og klippekort (antal timer til en timepris).
 - Et godkendt tilbud lægges automatisk i faktureringen: abonnementer og klippekort oprettes på kunden, og engangsbeløb og timer kommer med på næste faktura (timer står som timer). Vælg "Når vi lægger dem på" på tilbuddet, hvis engangsbeløbet først skal faktureres ved levering. Driften følger fortsat kundens pakke, og en linje faktureres kun én gang.
 - Svar, der kommer pr. telefon eller mail, registreres under Registrér svar med navn og måde og giver samme fakturering. Et besvaret tilbud er låst.
+
+## 0.43.0
+- Adgangskoder pr. kunde (ny fane Adgangskoder på kunden): titel, kategori, brugernavn, adresse, kode og noter. Kode og noter krypteres med AES-256-GCM. Nøglen er låst med en hovedadgangskode, som portalen ikke gemmer, så databasen eller en backup alene ikke afslører noget. Efter genstart er boksen låst, til den låses op i portalen (eller fra en nøglefil uden for /data).
+- Kun brugere med den nye rettighed Adgangskoder (som standard kun Administrator) ser fanen. Kunder, support og salg har ikke adgang.
+- Koder er skjult. Vis og Kopiér kræver, at man har bekræftet med sin adgangskode (og to-faktor-kode) inden for 5 minutter. En vist kode skjules efter 20 sekunder, og udklipsholderen ryddes efter 30 sekunder. Højst 5 forkerte forsøg pr. kvarter.
+- Alt logges: hvem der har set, kopieret, oprettet, rettet og slettet en kode, og hvornår. Loggen står under fanen og i adgangsloggen, uden selve koden.
+- Skriver nogen en af kundens koder i en sag, et svar eller en indgående mail, erstattes den med ●●●●●●, så koder ikke havner i sager, mails eller eksport.
 
 ## 0.42.0
 - Klippekort: sælg et antal timer til en fast pris som et engangskøb (kunden → Abonnementer og klippekort). Købet kommer med på næste faktura. Derefter trækkes fakturerbar tid fra kortet i fakturakørslen (ældste kort først) og står på fakturaen med 0 kr. og den resterende saldo. Tid ud over kortet faktureres som normalt. Et kort kan have en udløbsdato.

@@ -20,6 +20,7 @@ const PERMS = {
   'network.always': ['Altid netværksadgang', 'Adgang til kunders netværk uden tidsvindue'],
   'time.delete': ['Slette tid', 'Slette tidsregistreringer og materialer'],
   payroll: ['Løn', 'Se og rette løn og markere udbetalinger'],
+  vault: ['Adgangskoder', 'Se, kopiere og rette kunders adgangskoder i den krypterede boks'],
   website: ['Hjemmeside', 'Rette den offentlige hjemmeside: sider, menu, tekster og billeder'],
 };
 const AREA_ORDER = ['director', 'hr', 'support', 'sales'];

@@ -1,0 +1,10 @@
+<%# Felter til en post i boksen. Ved ret vises koden ikke; tomt felt = behold den nuværende. %>
+<div class="row"><div><label>Titel</label><input name="title" required maxlength="120" value="<%= e ? e.title : '' %>" placeholder="fx Router admin"></div>
+<div><label>Kategori</label><select name="category"><% VV.CATS.forEach(k => { %><option <%= e && e.category === k ? 'selected' : '' %>><%= k %></option><% }) %></select></div></div>
+<div class="row"><div><label>Brugernavn</label><input name="username" maxlength="300" value="<%= e ? e.username || '' : '' %>" autocomplete="off"></div>
+<div><label>Adresse (URL, IP eller værtsnavn)</label><input name="url" maxlength="500" value="<%= e ? e.url || '' : '' %>" placeholder="https://192.168.1.1"></div></div>
+<label><%= e && e.has_secret ? 'Ny adgangskode (tom = behold den nuværende)' : 'Adgangskode' %></label>
+<div class="row"><div><input type="password" name="secret" maxlength="2000" autocomplete="new-password" data-lpignore="true" data-1p-ignore></div>
+<button type="button" class="btn sec shrink" data-v="peek">Vis/skjul</button><button type="button" class="btn sec shrink" data-v="gen">Generér</button></div>
+<% if (e && e.has_secret) { %><label class="small"><input type="checkbox" name="clear_secret" value="1" style="width:auto"> Fjern den gemte kode</label><% } %>
+<label>Noter (krypteres også)</label><textarea name="notes" rows="3" maxlength="5000" autocomplete="off"></textarea><input type="hidden" name="notes_touched" value="<%= e ? '' : '1' %>">
