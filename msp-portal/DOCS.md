@@ -74,6 +74,13 @@ Flere adresser adskilles med komma. Portalen kigger på To, Cc, Delivered-To og 
 
 Under Henvendelser kan du vælge flere (eller alle, også med Shift-klik) og markere dem som håndteret eller slette dem på én gang.
 
+## Forbundet via: én sag, når en switch går ned
+Portalen ved, hvilken enhed hver enhed får forbindelse igennem (feltet "Forbundet via" under Kunder → Netværk og Kameraer). Går en switch ned, laves der kun én incident for switchen, og enhederne bag den, fx en switch og kameraer, listes i sagen i stedet for at få hver sin sag.
+
+- UniFi: hentes automatisk en gang i timen via UniFi Site Managers connector til consolens Network-API (`/network/integration/v1/...`). Det kræver en console med UniFi Network 9 eller nyere og den samme API-nøgle, som bruges til synkroniseringen. Netværksenheder får deres uplink, og kablede klienter (fx Protect-kameraer) findes ud fra deres MAC-adresse. Knappen "Hent forbundet via" på fanen Netværk henter med det samme.
+- Manuelt: vælg en enhed under Ret → Forbundet via. Et manuelt valg overskrives ikke af UniFi. "Ingen" betyder, at enheden er øverst (fx gatewayen). Vælg "Automatisk" for at gå tilbage til det, UniFi siger.
+- Omada og manuelle enheder sættes manuelt.
+
 ## Nye UniFi-fabrics
 
 Ubiquiti har intet API, der viser fabrics eller siger til, når en ny fabric kommer til. Portalen bruger derfor en omvej: Nøglen fra UniFi Independent kan se alle consoles, også dem i en fabric, men får "ingen adgang" (HTTP 401/403), når den prøver at hente data fra en console i en fabric. Efter hver synkronisering spørger portalen de consoles, ingen nøgle har data fra (højst hver 6. time pr. console). Svarer en med "ingen adgang", får du besked via webhook og mail, og den vises under UniFi-sites. Opret en API-nøgle i fabricen og læg den på kunden, så forsvinder advarslen. Det virker kun, hvis den fælles nøgle er oprettet under UniFi Independent.

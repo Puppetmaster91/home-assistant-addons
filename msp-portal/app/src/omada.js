@@ -49,7 +49,10 @@ const online = (d) => d.status === 1 || d.status === 'connected' || d.connected 
 async function syncCustomer(c) {
   const list = await all(cidOf(c), `/sites/${encodeURIComponent(c.omada_site_id)}/devices`);
   const { recordState } = require('./unifi');
-  for (const d of list) {
+  // Forbundet via: Omada giver nogle steder uplink-enhedens MAC med i enhedslisten
+  const up = new Map(list.filter((d) => d.mac && (d.uplinkDeviceMac || d.uplinkMac)).map((d) => [d.mac, d.uplinkDeviceMac || d.uplinkMac]));
+  if (up.size) try { require('./topology').applyByMac(c.id, up); } catch (e) { console.error('Omada-topologi:', e.message); }
+  require('./unifi').batch(() => { for (const d of list) {
     const ext = 'omada:' + d.mac;
     const existing = db.prepare('SELECT * FROM devices WHERE customer_id=? AND external_id=?').get(c.id, ext);
     const status = online(d) ? 'online' : 'offline';
@@ -63,7 +66,7 @@ async function syncCustomer(c) {
       db.prepare(`INSERT INTO devices(customer_id,external_id,name,model,type,mac,ip,firmware,update_available,status,last_seen,source,vendor,serial) VALUES (?,?,?,?,?,?,?,?,?,?,datetime('now'),'omada','TP-Link',?)`)
         .run(c.id, ext, row.name, row.model, row.type, row.mac, row.ip, row.fw, row.upd, status, row.serial);
     }
-  }
+  } });
   return list.length;
 }
 let last = null;

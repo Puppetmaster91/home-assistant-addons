@@ -121,7 +121,7 @@ async function sync() {
       try { groups = await paged('/v1/devices?pageSize=100', key); }
       catch (e) { console.error(`UniFi-synk fejlede for ${list.map((c) => c.name).join(', ')}:`, e.message); continue; }
     }
-    for (const c of list) {
+    batch(() => { for (const c of list) {
       const h = (sx?.hosts || []).find((x) => x.id === c.unifi_host_id);
       if (h && hostIp(h) && hostIp(h) !== c.wan_ip_auto) db.prepare('UPDATE customers SET wan_ip_auto=? WHERE id=?').run(hostIp(h), c.id);
       const g = groups.find((x) => x.hostId === c.unifi_host_id);
@@ -140,11 +140,11 @@ async function sync() {
             .run(c.id, ext, row.name, row.model, row.type, row.line, row.mac, row.ip, row.firmware, row.upd, status);
         }
       }
-    }
+    } });
   }
   // Demo-enheder: simuler tilfældige udfald (ikke for Omada-kunder, der er koblet til et rigtigt site)
   const mockDevices = db.prepare(`SELECT d.*, c.name cname FROM devices d JOIN customers c ON c.id=d.customer_id WHERE d.source='mock' AND NOT (c.vendor='omada' AND c.omada_site_id IS NOT NULL AND c.omada_site_id<>'')`).all();
-  for (const d of mockDevices) {
+  batch(() => { for (const d of mockDevices) {
     let status = d.status;
     if (status === 'online' && Math.random() < 0.003) status = 'offline';
     else if (status === 'offline' && Math.random() < 0.15) status = 'online';
@@ -152,8 +152,23 @@ async function sync() {
       db.prepare(`UPDATE devices SET status=?, last_seen=CASE WHEN ?='online' THEN datetime('now') ELSE last_seen END WHERE id=?`).run(status, status, d.id);
     } else if (status === 'online') db.prepare("UPDATE devices SET last_seen=datetime('now') WHERE id=?").run(d.id);
     recordState({ id: d.customer_id }, d, d.status, status);
+  } });
+}
+
+// Alle statusændringer fra én synkronisering behandles samlet, så en switch og enhederne bag den,
+// der går ned samtidig, ender i én sag (rækkefølgen i listen fra UniFi er tilfældig)
+let hold = 0, pending = false, back = [];
+function batch(fn) {
+  hold++;
+  try { return fn(); } finally {
+    if (--hold === 0) {
+      const ids = back; back = [];
+      for (const id of ids) try { require('./alarms').recovered(id); } catch (e) { console.error('Alarm-sag:', e.message); }
+      if (pending) { pending = false; try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-sag:', e.message); } }
+    }
   }
 }
+const sweepSoon = () => { if (hold) pending = true; else try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-sag:', e.message); } };
 
 function recordState(c, d, before, after) {
   // Under planlagt vedligehold (PME) tæller målingen ikke i oppetiden, og der laves ingen alarm
@@ -166,10 +181,11 @@ function recordState(c, d, before, after) {
   if ((before === 'online' && after === 'offline') || lateAlarm) {
     db.prepare('INSERT INTO alerts(customer_id,device_id,type,message) VALUES (?,?,?,?)').run(c.id, d.id, 'offline', `${d.name} (${d.model || ''}) er gået offline`);
     notify(`Enhed offline: ${d.name}`, c.id);
-    try { require('./alarms').sweep(); } catch (e) { console.error('Alarm-sag:', e.message); }
+    sweepSoon();
   } else if (before === 'offline' && after === 'online') {
     db.prepare("UPDATE alerts SET resolved_at=datetime('now') WHERE device_id=? AND resolved_at IS NULL").run(d.id);
-    try { require('./alarms').recovered(d.id); } catch (e) { console.error('Alarm-sag:', e.message); }
+    if (hold) back.push(d.id);
+    else try { require('./alarms').recovered(d.id); } catch (e) { console.error('Alarm-sag:', e.message); }
   }
 }
 
@@ -321,7 +337,7 @@ async function hostDevices(src, hostId, { live = false } = {}) {
 // ---------- UniFi Protect via Site Managers connector ----------
 // /v1/connector/consoles/{hostId}/<sti> sendes videre til consolens lokale /proxy/<sti>.
 // Protect-integrations-API'et: /protect/integration/v1/cameras, /cameras/{id}/snapshot, /meta/info, /nvrs
-async function connector(c, path, { raw = false } = {}) {
+async function connector(c, path, { raw = false, whole = false } = {}) {
   const key = keyFor(c);
   if (!key || !c.unifi_host_id) throw new Error('Kunden har ingen UniFi-nøgle eller console.');
   const res = await fetch(`${API}/v1/connector/consoles/${encodeURIComponent(c.unifi_host_id)}${path}`, {
@@ -331,8 +347,11 @@ async function connector(c, path, { raw = false } = {}) {
   if (!res.ok) throw Object.assign(new Error(`Consolen svarede ${res.status}`), { status: res.status });
   if (raw) return { type: res.headers.get('content-type') || 'image/jpeg', body: Buffer.from(await res.arrayBuffer()) };
   const j = await res.json();
+  if (whole) return j;
   return j && j.data !== undefined && !Array.isArray(j) ? j.data : j;
 }
+// Hele svaret (med totalCount osv.) til sider af lister
+const connectorPage = (c, path) => connector(c, path, { whole: true });
 
 // Kameraer live fra Protect. Uden nøgle (demo) bygges listen af kundens Protect-enheder i databasen.
 async function protectCameras(c) {
@@ -358,4 +377,4 @@ async function protectSnapshot(c, camId, hq) {
 
 try { seedDemoProtect(); } catch (e) { console.error('Demo-Protect:', e.message); }
 
-module.exports = { recordState, refreshSites, isRefreshing, lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };
+module.exports = { batch, connectorPage, recordState, refreshSites, isRefreshing, lineOf, LINES, PROTECT_TYPES, protectCameras, protectSnapshot, listSites, clearSiteCache, hostDevices, sourceBySrc, typeFromProductLine, isLive, listHosts, accessState, keyFor, consoleUrl, sync, provisionTempAccess, revokeTempAccess };

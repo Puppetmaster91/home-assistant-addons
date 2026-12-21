@@ -1,5 +1,5 @@
 name: MSP-portal
-version: "0.36.1"
+version: "0.37.0"
 slug: msp_portal
 description: Kundeportal til drift af UniFi- og Omada-netværk, med sager, supportadgang, garanti og fakturering.
 url: https://github.com/Puppetmaster91/home-assistant-addons

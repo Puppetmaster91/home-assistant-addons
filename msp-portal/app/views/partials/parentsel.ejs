@@ -1,0 +1,9 @@
+<%# "Forbundet via": den enhed, denne får forbindelse igennem. Bruges til at samle alarmer i én sag. %>
+<% const pd = locals.d || {}, ppx = locals.px || 'nd', byId = new Map((locals.devices || []).map(x => [x.id, x])), auto = pd.parent_auto && byId.get(pd.parent_auto); %>
+<% const cur = !pd.id ? 'auto' : pd.parent_mode === 'manual' && pd.parent_id ? String(pd.parent_id) : pd.parent_mode === 'none' ? 'none' : 'auto'; %>
+<% if (!locals.autosubmit) { %><label for="<%= ppx %>-parent">Forbundet via</label><% } %>
+<select id="<%= ppx %>-parent" name="parent"<% if (locals.autosubmit) { %> aria-label="Forbundet via" onchange="this.form.submit()"<% } %>>
+<option value="auto" <%= cur === 'auto' ? 'selected' : '' %>>Automatisk<%= auto ? ': ' + auto.name : pd.id && pd.source !== 'manual' ? ' (ikke fundet endnu)' : '' %></option>
+<option value="none" <%= cur === 'none' ? 'selected' : '' %>>Ingen (øverst i netværket)</option>
+<% (locals.devices || []).filter(x => x.id !== pd.id && !['camera','doorbell','sensor','chime','viewer','light','printer','phone'].includes(x.type)).forEach(x => { %><option value="<%= x.id %>" <%= cur === String(x.id) ? 'selected' : '' %>><%= x.name %><%= x.model ? ' (' + x.model + ')' : '' %></option><% }) %>
+</select>

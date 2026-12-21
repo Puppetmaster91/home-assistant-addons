@@ -82,7 +82,14 @@
 <% } %>
 
 <% if (alarms.length) { const openA = alarms.filter(a => !a.resolved_at); %><div class="card"><h2>Alarmer på sagen</h2>
-<% alarms.forEach(a => { %><div class="small" style="margin:.3rem 0"><span class="pill <%= a.resolved_at ? (a.maint ? 'info' : 'ok') : 'bad' %>"><%= a.resolved_at ? (a.maint ? 'lukket af PME' : 'løst') : 'aktiv' %></span> <%= a.message %> <span class="muted">· <%= fmtDate(a.created_at) %></span></div><% }) %>
+<% const behindA = alarms.filter(a => a.cause_device_id); %>
+<% alarms.filter(a => !a.cause_device_id).forEach(a => { %><div class="small" style="margin:.3rem 0"><span class="pill <%= a.resolved_at ? (a.maint ? 'info' : 'ok') : 'bad' %>"><%= a.resolved_at ? (a.maint ? 'lukket af PME' : 'løst') : 'aktiv' %></span> <%= a.message %> <span class="muted">· <%= fmtDate(a.created_at) %></span></div><% }) %>
+<% if (behindA.length) { const roots = [...new Set(behindA.map(a => a.causename).filter(Boolean))]; %><h3 style="margin-top:.8rem">Underliggende enheder (<%= [...new Set(behindA.map(a => a.device_id))].length %>)</h3>
+<p class="small muted">Enhederne sidder bag <%= roots.join(', ') || '–' %> og fik derfor ikke hver sin sag.</p>
+<table><tr><th>Enhed</th><th>Model</th><th>IP</th><th>Alarm</th><th>Nu</th></tr>
+<% behindA.forEach(a => { %><tr><td><strong><%= a.dname || '–' %></strong></td><td class="small"><%= a.dmodel || '–' %></td><td class="small"><%= a.dip || '–' %></td>
+<td><span class="pill <%= a.resolved_at ? (a.maint ? 'info' : 'ok') : 'bad' %>"><%= a.resolved_at ? (a.maint ? 'lukket af PME' : 'løst') : 'aktiv' %></span> <span class="small muted"><%= fmtDate(a.created_at) %></span></td>
+<td><% if (a.dstatus) { %><span class="pill <%= a.dstatus %>"><%= a.dstatus %></span><% } %></td></tr><% }) %></table><% } %>
 <% if (openA.length && !closed) { %><p class="small muted">Er udfaldet planlagt eller forventet, så sæt udstyret i PME. Så lukkes alarmen og sagen, og det tæller ikke i SLA og oppetid.</p>
 <button class="btn sm" data-open="pme-new" onclick="const f=document.getElementById('pme-new');<%= JSON.stringify(openA.map(a => a.device_id).filter(Boolean)) %>.forEach(id=>{const c=f.querySelector('input[name=devices][value=\''+id+'\']');if(c){c.checked=true;c.closest('details').open=true}});const n=new Date(),p=(d)=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);f.starts.value=p(new Date(n-36e5));f.ends.value=p(new Date(+n+2*36e5))">Sæt i PME og luk sagen</button><% } %></div><% } %>
 <div class="card"><div class="tbar"><h2>Planlagt vedligehold</h2><% if (!closed) { %><button class="btn sm" data-open="pme-new">+ PME</button><% } %></div>

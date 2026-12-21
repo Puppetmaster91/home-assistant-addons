@@ -1,3 +1,10 @@
+## 0.37.0
+- Alarmer samles efter netværkets opbygning: går en switch ned, og enhederne bag den (fx en anden switch og fem kameraer) går ned samtidig, laves der kun én incident for switchen. De underliggende enheder listes i sagen under "Underliggende enheder", og emnet viser "+N enheder bag".
+- Nyt felt "Forbundet via" på enhederne (fanerne Netværk og Kameraer). Det hentes automatisk fra UniFi Network (enhedernes uplink og kablede klienter, så Protect-kameraer findes via switchen) en gang i timen og kan altid sættes manuelt, også for Omada og manuelle enheder. Knappen "Hent forbundet via" henter med det samme.
+- Går en enhed bag en switch ned lidt før switchen (i en tidligere synkronisering), flyttes dens nye, urørte alarmsag over i switchens sag og lukkes.
+- Er switchen i PME, lukkes alarmerne for enhederne bag den også som PME. Udfald, der skyldes en enhed ovenover, tæller ikke med, når der laves problemsager for ustabile enheder.
+- Alle statusændringer fra én synkronisering behandles samlet, så rækkefølgen fra UniFi ikke afgør, hvilken enhed der får sagen.
+
 ## 0.36.1
 - Rettet: "Ugyldig formular (CSRF)" når man gemte en formular (fx et nyt incident) i en fane, der havde stået åben, efter at man var blevet logget ud eller havde logget ind i en anden fane. Siden henter nu et friskt token, når man vender tilbage til fanen, og viser en besked, hvis man er logget ud, så man kan logge ind i en ny fane uden at miste det skrevne.
 - Er sessionen udløbet, sendes man til login med en forklaring i stedet for fejlsiden.
