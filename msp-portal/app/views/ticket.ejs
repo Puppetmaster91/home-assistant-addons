@@ -60,7 +60,12 @@
 </div>
 <div>
 <form class="card" method="post" action="/tickets/<%= t.id %>/update"><%- include('partials/csrf') %><h2>Status</h2>
-<label>Status</label><select name="status"><% for (const [x,v] of Object.entries(K.STATUS[k])) { %><option value="<%= x %>" <%= t.status===x?'selected':'' %>><%= v %></option><% } %></select>
+<label>Status</label><select name="status" data-closing="<%= Object.keys(K.STATUS[k]).filter(x => K.CLOSED.has(x)).join(',') %>"><% for (const [x,v] of Object.entries(K.STATUS[k])) { %><option value="<%= x %>" <%= t.status===x?'selected':'' %>><%= v %></option><% } %></select>
+<% const codes = K.closeCodes(k); %><div id="closefields" <%= closed ? '' : 'hidden' %>>
+<label for="close-code">Lukkekode</label><select id="close-code" name="close_code" <%= closed ? 'required' : '' %>><option value="">Vælg …</option><% for (const x of codes) { %><option <%= t.close_code===x?'selected':'' %>><%= x %></option><% } %><% if (t.close_code && !codes.includes(t.close_code)) { %><option selected><%= t.close_code %></option><% } %></select>
+<label for="close-note">Lukketekst</label><textarea id="close-note" name="close_note" rows="3" maxlength="4000" <%= closed ? 'required' : '' %> placeholder="Hvad var årsagen, og hvad blev gjort?"><%= t.close_note || '' %></textarea>
+<p class="small muted"><%= k === 'problem' ? 'Lukketeksten er intern. De knyttede incidents lukkes med koden ' + K.AUTO_CLOSE.problem + '.' : 'Kunden kan se lukketeksten i portalen og får den med i mailen.' %></p></div>
+<script>(() => { const s = document.currentScript.closest('form').querySelector('[data-closing]'), box = document.getElementById('closefields'), set = () => { const on = s.dataset.closing.split(',').includes(s.value); box.hidden = !on; box.querySelectorAll('select,textarea').forEach(e => { e.required = on; }); }; s.addEventListener('change', set); })();</script>
 <% if (k === 'incident') { %><label>Prioritet</label><select name="priority"><% for (const [x,v] of Object.entries(PRIORITIES)) { %><option value="<%= x %>" <%= t.priority===x?'selected':'' %>><%= v %></option><% } %></select><% } else { %><input type="hidden" name="priority" value="<%= t.priority %>"><% } %>
 <label>Ansvarlig</label><select name="assigned_to"><option value="">–</option><% supporters.forEach(s => { %><option value="<%= s.id %>" <%= t.assigned_to===s.id?'selected':'' %>><%= s.name %></option><% }) %></select>
 <% if (k === 'incident') { %><p class="small muted">Svarfrist: <%= fmtDate(t.response_due) %><br>Løsningsfrist: <%= fmtDate(t.resolve_due) %></p><% } %>

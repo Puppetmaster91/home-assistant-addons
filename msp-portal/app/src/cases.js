@@ -17,6 +17,8 @@ const { db, getSettings } = require('./db');
   // projekt
   add('start_date', 'TEXT'); add('due_date', 'TEXT'); add('budget_hours', 'REAL'); add('budget_amount', 'REAL');
   add('closed_at', 'TEXT');
+  // lukning: kode (fra listen under Indstillinger) og tekst (kunden kan se den)
+  add('close_code', 'TEXT'); add('close_note', 'TEXT');
   const sc = db.prepare('PRAGMA table_info(device_samples)').all().map((c) => c.name);
   if (!sc.includes('maint')) db.exec('ALTER TABLE device_samples ADD COLUMN maint INTEGER NOT NULL DEFAULT 0');
   const ac = db.prepare('PRAGMA table_info(alerts)').all().map((c) => c.name);
@@ -56,6 +58,18 @@ const FIRST = { incident: 'open', change: 'draft', project: 'planned', problem: 
 const CLOSED = new Set(['resolved', 'completed', 'failed', 'rejected', 'cancelled', 'done']);
 const CHANGE_TYPES = { standard: 'Standard (forhåndsgodkendt)', normal: 'Normal', emergency: 'Akut' };
 const RISKS = { low: 'Lav', medium: 'Mellem', high: 'Høj' };
+// Lukkekoder pr. sagstype. Listen kan rettes under Indstillinger → Lukkekoder. Koden gemmes som tekst på sagen,
+// så gamle sager beholder deres kode, selv om listen ændres.
+const CLOSE_CODES = {
+  incident: ['Løst – fejl rettet', 'Løst – konfiguration ændret', 'Løst – udstyr udskiftet', 'Løst – vejledning givet', 'Løst af sig selv', 'Kunden løste selv', 'Dublet', 'Kan ikke genskabes', 'Uden for aftalen', 'Intet svar fra kunden'],
+  change: ['Gennemført som planlagt', 'Gennemført med afvigelser', 'Rullet tilbage', 'Afvist', 'Annulleret'],
+  project: ['Leveret', 'Leveret med afvigelser', 'Annulleret'],
+  problem: ['Årsag fundet og fjernet', 'Workaround gjort permanent', 'Leverandørfejl', 'Kan ikke genskabes', 'Accepteret risiko'],
+};
+// Koder, systemet selv sætter, når en sag lukkes automatisk
+const AUTO_CLOSE = { pme: 'Planlagt vedligehold (PME)', recovered: 'Løst af sig selv', problem: 'Løst via problemsag' };
+const parseCodes = (v) => [...new Set(String(v || '').split(/\r?\n/).map((x) => x.trim().slice(0, 100)).filter(Boolean))];
+const closeCodes = (k) => { const own = parseCodes(getSettings()['close_codes_' + k]); return own.length ? own : CLOSE_CODES[k] || []; };
 const statusPill = (s) => (CLOSED.has(s) ? (['failed', 'rejected'].includes(s) ? 'bad' : s === 'cancelled' ? '' : 'ok') : s === 'awaiting_approval' || s === 'waiting' || s === 'on_hold' ? 'warn' : 'info');
 
 const kindOf = (t) => (KINDS[t?.kind] ? t.kind : 'incident');
@@ -166,5 +180,5 @@ function maintState(m) {
   return now < m.starts_at ? ['info', 'planlagt'] : now > m.ends_at ? ['', 'afsluttet'] : ['warn', 'i gang'];
 }
 
-module.exports = { parseRef, renderRef, formatOf, defFormat, KINDS, STATUS, FIRST, CLOSED, CHANGE_TYPES, RISKS, kindOf, ref, statusLabel, statusPill, isClosed, closedSql, projectStats,
+module.exports = { CLOSE_CODES, AUTO_CLOSE, parseCodes, closeCodes, parseRef, renderRef, formatOf, defFormat, KINDS, STATUS, FIRST, CLOSED, CHANGE_TYPES, RISKS, kindOf, ref, statusLabel, statusPill, isClosed, closedSql, projectStats,
   toIso, toLocal, covers, activeMaintenance, applyMaintenance, saveMaintenance, deleteMaintenance, endMaintenance, devicesInMaintenance, maintState };

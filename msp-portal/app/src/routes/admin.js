@@ -643,6 +643,13 @@ router.post('/settings/caseno', requirePerm('settings'), (req, res) => {
   flash(req, bad.length ? 'error' : 'ok', bad.length ? `Formatet for ${bad.join(', ')} er ikke gemt. Det skal indeholde {nr} én gang og må ikke have [ ] < > eller anførselstegn.` : 'Sagsnumrene er gemt.');
   res.redirect('/settings#caseno');
 });
+router.post('/settings/closecodes', requirePerm('settings'), (req, res) => {
+  const K = require('../cases');
+  for (const k of Object.keys(K.KINDS)) setSetting('close_codes_' + k, K.parseCodes(req.body['close_codes_' + k]).slice(0, 50).join('\n'));
+  audit(req.user.id, 'settings.closecodes', null, null, req.ip);
+  flash(req, 'ok', 'Lukkekoderne er gemt.');
+  res.redirect('/settings#closecodes');
+});
 router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
   const b = req.body, n = (v, d, lo, hi) => String(Math.min(hi, Math.max(lo, Math.round(Number(v)) || d)));
   setSetting('autoclose_enabled', b.autoclose_enabled ? '1' : '0');

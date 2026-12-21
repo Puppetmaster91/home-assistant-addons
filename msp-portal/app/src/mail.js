@@ -211,7 +211,7 @@ async function processInbound(raw) {
     const mid = db.prepare("INSERT INTO ticket_messages(ticket_id,user_id,body,internal,via) VALUES (?,?,?,0,'email')").run(t.id, user?.id || null, (user ? '' : `${name} <${from}> skrev:\n`) + body).lastInsertRowid;
     keep(t.id, mid);
     const reopen = K().isClosed(t) && t.kind === 'incident';
-    if (!staff && (t.status === 'waiting' || reopen)) db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL WHERE id=?").run(t.id);
+    if (!staff && (t.status === 'waiting' || reopen)) db.prepare("UPDATE tickets SET status='open', resolved_at=NULL, closed_at=NULL, close_code=NULL, close_note=NULL WHERE id=?").run(t.id);
     if (staff && t.kind === 'incident' && !t.first_response_at) db.prepare("UPDATE tickets SET first_response_at=datetime('now') WHERE id=?").run(t.id);
     audit(user?.id || null, 'mail.received', t.customer_id, `${K().ref(t)} fra ${from}`);
     log('added', t.id);

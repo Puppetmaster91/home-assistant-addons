@@ -68,6 +68,11 @@
 <p><button class="btn">Gem</button></p>
 <script>document.querySelectorAll('[data-cn]').forEach(i => i.addEventListener('input', () => { const f = i.value || i.placeholder, d = new Date(), y = String(d.getFullYear());
   i.closest('.row').querySelector('[data-cnx]').textContent = /\{nr(:\d)?\}/.test(f) ? f.replace(/\{yyyy\}/g, y).replace(/\{yy\}/g, y.slice(2)).replace(/\{mm\}/g, String(d.getMonth() + 1).padStart(2, '0')).replace(/\{nr(?::(\d))?\}/g, (m, w) => '123'.padStart(Number(w) || 0, '0')) : '–'; }));</script></form>
+<form class="card" id="closecodes" method="post" action="/settings/closecodes"><%- include('partials/csrf') %><h2>Lukkekoder</h2>
+<p class="small muted">Når en sag lukkes, vælges en lukkekode, og der skrives en lukketekst. Skriv én kode pr. linje. Et tomt felt giver standardlisten. Ændrer du listen, beholder gamle sager deres kode.</p>
+<div class="row"><% for (const [k, v] of Object.entries(CASES.KINDS)) { %><div><label for="cc-<%= k %>"><%= v.plural %></label><textarea id="cc-<%= k %>" name="close_codes_<%= k %>" rows="6" placeholder="<%= CASES.CLOSE_CODES[k].join('\n') %>"><%= settings['close_codes_' + k] || '' %></textarea></div><% } %></div>
+<p class="small muted">Lukker systemet selv en sag, bruges koderne <%= Object.values(CASES.AUTO_CLOSE).join(', ') %>.</p>
+<p><button class="btn">Gem</button></p></form>
 <form class="card" id="alarmcases" method="post" action="/settings/alarmcases"><%- include('partials/csrf') %><h2>Alarmsager</h2>
 <p class="small muted">En alarm laver en incident. Er enheden online igen, lukkes sagen automatisk efter ventetiden, medmindre nogen har taget sagen eller skrevet på den. Går en enhed ned flere gange inden for perioden, laves en problemsag til at finde årsagen, og enhedens incidents knyttes til den i stedet for at blive lukket.</p>
 <label><input type="checkbox" name="autoclose_enabled" value="1" style="width:auto" <%= settings.autoclose_enabled !== '0' ? 'checked' : '' %>> Luk alarmsager automatisk</label>

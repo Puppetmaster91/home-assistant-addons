@@ -1,3 +1,10 @@
+## 0.37.0
+- Sager: lukkekode og lukketekst. Når en incident, change, problem eller et projekt lukkes, skal der vælges en lukkekode og skrives en lukketekst. Felterne vises i statusboksen, når en lukket status vælges, og kan rettes bagefter.
+- Kunden ser lukketeksten som "Løsning" på sagen i portalen og får den med i mailen om, at sagen er løst. Lukkekoden er kun synlig internt.
+- Lukkekoden vises under status i sagslisten, og lukningen skrives som intern note i sagens historik. Genåbnes sagen, nulstilles koden og teksten.
+- Automatisk lukkede sager får selv en kode: Planlagt vedligehold (PME), Løst af sig selv (alarm ophørt) og Løst via problemsag.
+- Indstillinger → Lukkekoder: ret listen pr. sagstype (én kode pr. linje). Gamle sager beholder deres kode.
+
 ## 0.36.1
 - Rettet: "Ugyldig formular (CSRF)" når man gemte en formular (fx et nyt incident) i en fane, der havde stået åben, efter at man var blevet logget ud eller havde logget ind i en anden fane. Siden henter nu et friskt token, når man vender tilbage til fanen, og viser en besked, hvis man er logget ud, så man kan logge ind i en ny fane uden at miste det skrevne.
 - Er sessionen udløbet, sendes man til login med en forklaring i stedet for fejlsiden.
