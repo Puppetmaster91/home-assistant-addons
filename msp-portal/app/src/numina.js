@@ -40,7 +40,8 @@ function fields(c) {
   const cvr = String(c.cvr || '').replace(/\D/g, ''), t = (v) => String(v || '').trim() || null, m = String(c.address || '').match(/^(.*?),\s*(\d{4})\s+(.+)$/);
   return { name: t(c.name), cvr: cvr.length === 8 ? Number(cvr) : null, email: t(c.email), phone: t(c.phone), attn_person: t(c.contact_name), address_street: t(m ? m[1] : c.address), address_zip: m ? m[2] : null, address_city: m ? t(m[3]) : null };
 }
-const link = (c, id, sent) => db.prepare('UPDATE customers SET numina_contact=?, numina_sent=?, numina_want=0 WHERE id=?').run(id, sent ? JSON.stringify(sent) : null, c.id);
+// customer=1 i numina_sent: kontakten har rollen kunde. Uden den vises kontakten ikke under Salg → Kunder i Numina, før den får en faktura
+const link = (c, id, sent) => db.prepare('UPDATE customers SET numina_contact=?, numina_sent=?, numina_want=0 WHERE id=?').run(id, sent ? JSON.stringify({ ...sent, customer: 1 }) : null, c.id);
 const getContact = (id) => call('GET', `/contacts/${encodeURIComponent(id)}`);
 // Søg på CVR, ellers præcis samme navn
 async function findContact(c) {
@@ -49,7 +50,7 @@ async function findContact(c) {
   return (f.cvr && await find(f.cvr, (x) => String(x.cvr || '') === String(f.cvr))) || await find(f.name, (x) => low(x.name) === low(f.name));
 }
 async function createContact(c) {
-  const f = fields(c), body = { country_code: 'DK', ...Object.fromEntries(Object.entries(f).filter((x) => x[1] != null)) };
+  const f = fields(c), body = { roles: ['customer'], country_code: 'DK', ...Object.fromEntries(Object.entries(f).filter((x) => x[1] != null)) };
   const id = (await call('POST', '/contacts', { body, key: `msp-contact-${c.id}-${Date.parse(c.created_at) || 0}-${Date.now()}` })).id;
   if (!id) throw new Error('Numina oprettede ikke kontakten.');
   link(c, id, f);
@@ -80,7 +81,7 @@ async function syncCustomer(c) {
   }
   const sent = c.numina_contact && c.numina_sent ? JSON.parse(c.numina_sent) : null, patch = {};
   const changed = sent && Object.keys(f).filter((k) => (sent[k] ?? null) !== f[k]);
-  if (sent && !changed.length) { if (c.numina_want) link(c, id, f); return null; }
+  if (sent?.customer && !changed.length) { if (c.numina_want) link(c, id, f); return null; }
   try { cur = await getContact(id); }
   catch (e) { if (e.status !== 404) throw e; link(c, null, null); db.prepare('UPDATE customers SET numina_want=1 WHERE id=?').run(c.id); return null; } // slettet i Numina: findes eller oprettes næste gang
   const empty = (v) => v == null || v === '';
@@ -95,6 +96,7 @@ async function syncCustomer(c) {
     patch.email = [...(patch.email ? [patch.email] : []), ...list].join(', ') || null;
   }
   for (const k in patch) if (String(patch[k] ?? '') === String(cur[k] ?? '')) delete patch[k];
+  if (!(cur.roles || []).includes('customer')) patch.roles = ['customer'];
   if (Object.keys(patch).length) await call('PUT', `/contacts/${encodeURIComponent(id)}`, { body: patch });
   link(c, id, f);
   return Object.keys(patch).length ? 'updated' : null;

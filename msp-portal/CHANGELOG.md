@@ -1,3 +1,6 @@
+## 0.69.3
+- Numina: kunder fra portalen vises nu under Salg → Kunder i Numina med det samme. Før blev de oprettet uden rollen kunde, så Numina først viste dem, når de fik en faktura. Kunder, der allerede er sendt, rettes automatisk inden for en time eller med Send alle kunder til Numina.
+
 ## 0.69.2
 - Numina: Send alle kunder til Numina virker nu, så snart API-nøglen er sat, også når et af fluebenene er slået fra. Kvitteringen siger, hvilket flueben der mangler, for at ændringer sendes automatisk.
 
