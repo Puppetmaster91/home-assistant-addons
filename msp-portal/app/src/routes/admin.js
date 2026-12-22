@@ -727,8 +727,8 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
     } else if (k === 'notify') {
       flash(req, 'ok', await require('../notify').test());
     } else if (k === 'numina') {
-      const name = await require('../numina').test();
-      flash(req, 'ok', `Forbindelsen til Numina virker. Virksomhed: ${name || 'ukendt'}.`);
+      const t = await require('../numina').test();
+      flash(req, t.found ? 'ok' : 'error', `Forbindelsen til Numina virker. Virksomhed: ${t.name || 'ukendt'}.${!t.sales ? ' Nøglen kan ikke læse kontoplanen, så salgskontoen er ikke tjekket.' : `${t.found ? '' : ` Salgskonto ${t.no} findes ikke i Numina.`} Dine salgskonti: ${t.sales.slice(0, 15).map((a) => `${a.no} ${a.name} (${a.vat ? 'moms ' + a.vat : 'uden moms'})`).join(', ') || 'ingen'}.`}`);
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);

@@ -27,7 +27,10 @@ async function test() {
   const missing = [['læse kontakter', has('contacts:read', 'read', 'read:ledger')], ['oprette kontakter', has('contacts:write', 'write', 'write:draft', 'write:ledger')], ['læse fakturaer', has('invoices:read', 'read', 'read:ledger')],
     ['oprette fakturaer', has('invoices:write', 'write', 'write:draft', 'write:ledger')], ['bogføre fakturaer', !book() || has('invoices:book', 'book', 'write:ledger')]].filter((x) => !x[1]).map((x) => x[0]);
   if (missing.length) throw new Error(`API-nøglen må ikke: ${missing.join(', ')}. Opret en ny nøgle i Numina med flere rettigheder.`);
-  return me.company?.name || '';
+  // Salgskontiene vises, så brugeren kan finde nummeret. Kræver adgang til kontoplanen, som ellers ikke bruges
+  const all = await call('GET', '/accounts').catch((e) => { if (e.status !== 403) throw e; return null; });
+  const sales = all && (all.accounts || []).filter((a) => a.sales_account).map((a) => ({ no: a.account_number, name: a.name, vat: a.default_vat_code || null })), no = Number(C.cfg('numina_account')) || 1000;
+  return { name: me.company?.name || '', sales, no, found: !sales || sales.some((a) => a.no === no) };
 }
 
 // Find kunden i Numina (gemt ID, CVR eller præcis samme navn), ellers opret den

@@ -1,3 +1,6 @@
+## 0.66.1
+- Numina: Test forbindelsen viser dine salgskonti med nummer og moms og siger til, hvis den valgte salgskonto ikke findes. API-nøglen skal kunne læse kontoplanen.
+
 ## 0.66.0
 - Numina går nu begge veje: fakturaer og kreditnotaer, der er bogført i Numina, hentes ind på kunden i portalen hver time (eller med Hent fra Numina nu). De tæller med i ubetalt, forfaldent og statistikken. Kunden findes ud fra kontakten, CVR eller navn; ellers vælger du kunden under Fakturering. Kan slås fra under Indstillinger → Integrationer → Numina.
 

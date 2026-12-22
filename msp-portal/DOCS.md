@@ -125,7 +125,7 @@ Numina i stedet for Dinero (API er med i Numinas gratis plan):
 
 1. Opret en API-nøgle i Numina under Settings → API & apps. Den skal kunne læse og skrive kontakter og fakturaer. Skal portalen også bogføre, skal nøglen kunne bogføre fakturaer.
 2. Indsæt nøglen under Indstillinger → Integrationer → Numina i portalen, og tryk Test forbindelsen.
-3. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme. Start med kladder, og se den første igennem i Numina.
+3. Vælg salgskonto, og om fakturaerne skal bogføres med det samme. Test forbindelsen viser dine salgskonti, når nøglen kan læse kontoplanen. De står også i Numina under Indstillinger → Kontoplan. Start med kladder, og se den første igennem i Numina.
 
 Nye fakturaer går derefter til Numina. Fakturaer, der allerede er sendt til Dinero, følger stadig Dinero. Kunden findes i Numina ud fra CVR eller navn og oprettes, hvis den ikke findes. Momsen følger salgskontoen i Numina; er du momsfritaget i portalen, sendes linjerne uden moms. Rabat i kr. findes ikke i Numina, så linjen sendes med prisen efter rabat. Portalen sender ikke fakturaen til kunden: det gør du i Numina. En faktura, der er sendt til en testvirksomhed (sandbox), kan ikke sendes igen, så brug en testfaktura.
 
