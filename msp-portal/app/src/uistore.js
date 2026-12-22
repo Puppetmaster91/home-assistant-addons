@@ -1,0 +1,174 @@
+// Priser fra UniFi-butikken (eu.store.ui.com, Danmark): varer og UI Care hentes én gang i døgnet, og prisændringer gemmes som historik.
+// Bruges som kostpris på tilbud. Priser gemmes ekskl. moms i butikkens valuta; cost() giver kostprisen i kroner.
+const { db, getSettings, setSetting } = require('./db');
+const lib = require('./lib');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS ui_products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT NOT NULL UNIQUE, name TEXT NOT NULL, category TEXT, url TEXT,
+  currency TEXT NOT NULL, price REAL NOT NULL, surcharge REAL, regular REAL, care REAL, care_on TEXT, in_stock INTEGER, sold_out_on TEXT, restock_on TEXT,
+  carried INTEGER NOT NULL DEFAULT 1, -- 0 = varen føres ikke: skjult i listen og på tilbud
+  first_seen TEXT NOT NULL, seen_on TEXT NOT NULL, changed_on TEXT, prev_price REAL, gone_on TEXT
+);
+CREATE TABLE IF NOT EXISTS ui_prices (
+  product_id INTEGER NOT NULL REFERENCES ui_products(id) ON DELETE CASCADE, day TEXT NOT NULL,
+  price REAL NOT NULL, care REAL, PRIMARY KEY (product_id, day)
+);
+`);
+
+const DK_VAT = 25; // butikkens danske moms; uafhængig af, om virksomheden selv er momsregistreret
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
+const hourNow = () => Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: process.env.TZ || 'Europe/Copenhagen' }));
+const r2 = (n) => Math.round(n * 100) / 100;
+const opt = () => { const s = getSettings(); return { auto: s['uistore.auto'] !== '0', markup: Number(s['uistore.markup'] ?? 0) || 0, rate: Number(s['uistore.eur_rate'] ?? 7.46) || 7.46 }; };
+
+const dkk = (n, currency) => (n == null ? null : r2(currency === 'EUR' ? n * opt().rate : n));
+const incVat = (n) => (n == null ? null : r2(n * (1 + DK_VAT / 100)));
+// Kostpris i kroner. En momsfritaget virksomhed kan ikke trække momsen fra, så dér er kostprisen inkl. moms.
+const cost = (n, currency) => (n == null ? null : lib.vatExempt() ? incVat(dkk(n, currency)) : dkk(n, currency));
+const salePrice = (c) => (c == null ? null : r2(c * (1 + opt().markup / 100)));
+
+const get = (id) => db.prepare('SELECT * FROM ui_products WHERE id=?').get(id);
+const history = (id) => db.prepare('SELECT day, price, care FROM ui_prices WHERE product_id=? ORDER BY day').all(id);
+const categories = () => db.prepare('SELECT DISTINCT category FROM ui_products WHERE category IS NOT NULL AND gone_on IS NULL ORDER BY category').all().map((r) => r.category);
+const state = () => { try { return JSON.parse(getSettings()['uistore.state'] || 'null'); } catch { return null; } };
+function list({ q = '', cat = '', show = 'all' } = {}) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  return db.prepare('SELECT * FROM ui_products ORDER BY category, name').all().filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
+    && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || p.category === cat)
+    && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
+}
+
+// Gem en hentning: [{ sku, name, category, url, currency, price (inkl. butikkens tillæg), surcharge, regular, care, care_on, in_stock }] ekskl. moms.
+// Historikken får kun en række, når prisen eller UI Care er ændret.
+function store(items, day = today()) {
+  const seen = new Map(items.filter((i) => i.sku && i.name && i.price > 0).map((i) => [i.sku, i]));
+  const active = db.prepare('SELECT COUNT(*) n FROM ui_products WHERE gone_on IS NULL').get().n;
+  // En halv eller tom liste er en fejl i hentningen, ikke udgåede varer
+  if (!seen.size || seen.size < active / 2) throw new Error(`Butikken gav kun ${seen.size} varer (${active} sidst). Intet er ændret.`);
+  let changed = 0;
+  db.transaction(() => {
+    for (const i of seen.values()) {
+      const v = { sku: i.sku, name: i.name, category: i.category || null, url: i.url || null, currency: i.currency, price: i.price, regular: i.regular ?? null, care: i.care ?? null, surcharge: i.surcharge ?? null, care_on: i.care_on ?? null, sold_out_on: i.sold_out_on ?? null, restock_on: i.restock_on ?? null, in_stock: i.in_stock == null ? null : i.in_stock ? 1 : 0, day };
+      const old = db.prepare('SELECT * FROM ui_products WHERE sku=?').get(i.sku);
+      let id = old?.id;
+      if (!old) id = db.prepare(`INSERT INTO ui_products(sku,name,category,url,currency,price,surcharge,regular,care,care_on,in_stock,sold_out_on,restock_on,first_seen,seen_on)
+        VALUES (@sku,@name,@category,@url,@currency,@price,@surcharge,@regular,@care,@care_on,@in_stock,@sold_out_on,@restock_on,@day,@day)`).run(v).lastInsertRowid;
+      else {
+        db.prepare('UPDATE ui_products SET name=@name,category=@category,url=@url,currency=@currency,price=@price,surcharge=@surcharge,regular=@regular,care=@care,care_on=@care_on,in_stock=@in_stock,sold_out_on=@sold_out_on,restock_on=@restock_on,seen_on=@day,gone_on=NULL WHERE sku=@sku').run(v);
+        if (old.price !== i.price) { changed++; db.prepare('UPDATE ui_products SET prev_price=?, changed_on=? WHERE id=?').run(old.price, day, id); }
+      }
+      if (!old || old.price !== v.price || old.care !== v.care) db.prepare('INSERT INTO ui_prices(product_id,day,price,care) VALUES (?,?,?,?) ON CONFLICT(product_id,day) DO UPDATE SET price=excluded.price, care=excluded.care').run(id, day, v.price, v.care);
+    }
+    for (const p of db.prepare('SELECT id, sku FROM ui_products WHERE gone_on IS NULL').all()) if (!seen.has(p.sku)) db.prepare('UPDATE ui_products SET gone_on=? WHERE id=?').run(day, p.id);
+  })();
+  return { count: seen.size, changed };
+}
+// Læg en vare på et tilbud, evt. med UI Care på sin egen linje. Kostprisen gemmes på linjen (quote_lines.cost) og vises aldrig for kunden.
+function addToQuote(q, b) {
+  const key = String(b.sku || '').trim();
+  const p = db.prepare('SELECT * FROM ui_products WHERE sku=? COLLATE NOCASE').get(key);
+  if (!p) throw new Error('Vælg en vare fra listen.');
+  const Q = require('./quotes'), c = cost(p.price, p.currency), care = cost(p.care, p.currency);
+  if (b.care && care == null) throw new Error('Butikken har ikke UI Care til den vare.');
+  const own = String(b.unit_price || '').trim();
+  db.transaction(() => {
+    Q.addLine(q, { kind: 'once', description: `${p.name} (${p.sku})`, qty: b.qty, unit_price: own || salePrice(c) }, c);
+    if (b.care) Q.addLine(q, { kind: 'once', description: `UI Care til ${p.name}`, qty: b.qty, unit_price: salePrice(care) }, care);
+  })();
+}
+
+const carry = (ids, on) => db.transaction(() => { for (const id of ids) db.prepare('UPDATE ui_products SET carried=? WHERE id=?').run(on ? 1 : 0, id); })();
+
+// ---------- Hentning ----------
+// Butikkens sider har alle varer som JSON (Next.js). Kategorisiderne giver priserne; UI Care står kun på varens egen side
+// og hentes derfor kun for nye varer, ved prisændring og ellers hver 7. dag. Én forespørgsel ad gangen med pause imellem.
+const BASE = process.env.UI_STORE_URL || 'https://eu.store.ui.com';
+const PAUSE = process.env.UI_STORE_URL ? 0 : 700;
+const CARE_DAYS = 7;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function load(path) {
+  let err;
+  for (let i = 0; i < 3; i++) {
+    if (PAUSE) await wait(PAUSE * (i ? i * 10 : 1));
+    try {
+      const r = await fetch(BASE + path, { headers: { cookie: 'eu_pref_country=DK; curr_store=eu; curr_language=en', 'user-agent': 'Mozilla/5.0 (compatible; MSP-portal; prisliste 1x dagligt)' }, signal: AbortSignal.timeout(60e3) });
+      if (r.ok) return await r.text();
+      err = new Error(`Butikken svarede ${r.status}`);
+      if (r.status === 403 || r.status === 404) break; // nej er nej: prøv ikke igen
+    } catch (e) { err = e.name === 'TimeoutError' ? new Error('Butikken svarede ikke i tide.') : new Error(`Ingen forbindelse til butikken (${e.cause?.code || e.message}).`); }
+  }
+  throw err;
+}
+async function page(path) {
+  const html = await load(`/eu/en${path}`), m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) throw new Error('Butikkens sider har fået et nyt format.');
+  return { html, data: JSON.parse(m[1]) };
+}
+const nice = (id) => id.split('-').map((w) => ({ xg: 'XG', wan: 'WAN', dacs: 'DACs', poe: 'PoE', ptz: 'PTZ', wifi: 'WiFi' }[w] || w[0].toUpperCase() + w.slice(1))).join(' ');
+const eur = (m) => (m ? m.amount / 100 : null);
+// Varianterne af en vare. Engelske og andre stik udelades, når varen findes med dansk/EU-stik.
+function variants(p, category) {
+  const title = {}; for (const o of p.options || []) for (const v of o.values || []) title[v.id] = v.title;
+  const all = (p.variants || []).filter((v) => v.isVisibleInStore !== false && v.displayPrice?.amount > 0);
+  const eu = all.filter((v) => !/-(UK|US|AU|CH|JP|IN|BR|TW)$/i.test(v.sku)), use = eu.length ? eu : all;
+  return use.map((v) => {
+    const extra = use.length > 1 ? (v.optionValueIds || []).map((id) => title[id]).filter(Boolean).join(', ') : '';
+    const base = eur(v.displayPrice), price = eur(v.displayPriceWithSurcharges) || base, reg = eur(v.displayRegularPrice);
+    return { sku: v.sku, name: (p.title || p.name) + (extra ? `, ${extra}` : ''), category: nice(category), url: `${BASE}/eu/en/category/${category}/products/${p.slug}`, path: `/category/${category}/products/${p.slug}`,
+      currency: v.displayPrice.currency, price, surcharge: price > base ? r2(price - base) : null, regular: reg ? r2(reg + price - base) : null, hasCare: !!v.hasUiCare, in_stock: v.status === 'Available',
+      sold_out_on: v.status === 'Available' ? null : (v.soldOutAt || '').slice(0, 10) || null, restock_on: v.status === 'Available' ? null : (v.restockEtaAt || '').slice(0, 10) || null };
+  });
+}
+async function crawl() {
+  const home = await page('');
+  const links = (h) => [...new Set([...h.matchAll(/\/eu\/en\/category\/([a-z0-9-]+)/g)].map((m) => m[1]))].filter((c) => c !== 'whats-new');
+  // Samlesiderne (all-*, accessories-*) først; de dækker de fleste underkategorier
+  const todo = links(home.html).sort((a, b) => Number(/^(all|accessories)-/.test(b)) - Number(/^(all|accessories)-/.test(a))), done = new Set(), items = new Map();
+  for (const c of todo) {
+    if (done.has(c)) continue;
+    done.add(c);
+    const d = (await page(`/category/${c}`)).data.props.pageProps;
+    for (const s of d.subCategories || []) { done.add(s.id); for (const p of s.products || []) for (const v of variants(p, s.id)) if (!items.has(v.sku)) items.set(v.sku, v); }
+  }
+  if (!items.size) throw new Error('Butikkens sider har fået et nyt format.');
+  // UI Care: genbrug den kendte pris, når den er frisk
+  const day = today(), old = new Map(db.prepare('SELECT * FROM ui_products').all().map((p) => [p.sku, p])), byPath = new Map();
+  for (const i of items.values()) {
+    const o = old.get(i.sku);
+    if (o && !o.carried) { i.care = o.care; i.care_on = null; continue; } // føres ikke: ingen opslag
+    if (!i.hasCare) { i.care = null; i.care_on = day; continue; }
+    i.care = o?.care ?? null; i.care_on = o?.care_on ?? null;
+    if (!o || o.price !== i.price || !o.care_on || (Date.parse(day) - Date.parse(o.care_on)) / 864e5 >= CARE_DAYS) byPath.set(i.path, [...(byPath.get(i.path) || []), i]);
+  }
+  let missed = 0;
+  for (const [path, list] of byPath) {
+    try {
+      const pp = (await page(path)).data.props.pageProps, price = {};
+      for (const u of pp.inlineAdditions?.serviceProducts?.uiCare || []) for (const v of u.upsellProduct?.variants || []) price[v.sku.toUpperCase()] = eur(v.displayPriceWithSurcharges) || eur(v.displayPrice);
+      for (const i of list) { const c = price[`UICARE-${i.sku}`.toUpperCase()]; if (c) { i.care = c; i.care_on = day; } }
+    } catch (e) { if (++missed > 10) { console.error('UniFi-priser: UI Care kunne ikke hentes:', e.message); break; } }
+  }
+  return [...items.values()];
+}
+let running = null;
+// Hent og gem. Flere samtidige kald deler den samme hentning.
+function refresh() {
+  return running ||= (async () => {
+    const at = new Date().toISOString();
+    try { const r = store(await crawl()); setSetting('uistore.state', JSON.stringify({ at, tried: at, day: today(), ...r })); return r; }
+    catch (e) { setSetting('uistore.state', JSON.stringify({ ...state(), tried: at, error: e.message })); throw e; }
+    finally { running = null; }
+  })();
+}
+// Hver dag efter kl. 5 (og ved første start); efter en fejl prøves igen efter 3 timer
+async function tick() {
+  if (running || !opt().auto) return;
+  const s = state();
+  if (s?.day === today() && !s.error) return;
+  if (s?.at && hourNow() < 5) return;
+  if (s?.error && Date.now() - Date.parse(s.tried) < 3 * 36e5) return;
+  await refresh();
+}
+
+module.exports = { opt, dkk, incVat, cost, salePrice, get, history, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };

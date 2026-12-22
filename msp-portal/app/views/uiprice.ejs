@@ -1,0 +1,29 @@
+<%- include('partials/header') %>
+<% const a = UI.dkk(p.price, p.currency), c = UI.dkk(p.care, p.currency), cost = UI.cost(p.price, p.currency), H = hist.map(h => ({ day: h.day, v: UI.dkk(h.price, p.currency), care: UI.dkk(h.care, p.currency) })); %>
+<div class="head"><div><h1 translate="no"><%= p.name %></h1><div class="small muted" translate="no"><%= p.sku %><%= p.category ? ' · ' + p.category : '' %></div></div><div><a class="btn sec" href="/ui-prices">Alle varer</a><% if (p.url) { %> <a class="btn sec" href="<%= p.url %>" target="_blank" rel="noopener noreferrer">Se i butikken</a><% } %></div></div>
+<div class="grid g2"><div class="card"><h2>Pris nu</h2>
+<table><tr><th></th><th class="right">Ekskl. moms</th><th class="right">Inkl. moms</th></tr>
+<tr><td>Vare</td><td class="right"><%= kr(a) %></td><td class="right"><%= kr(UI.incVat(a)) %></td></tr>
+<% if (p.regular && p.regular > p.price) { const rg = UI.dkk(p.regular, p.currency); %><tr><td>Normalpris</td><td class="right"><%= kr(rg) %></td><td class="right"><%= kr(UI.incVat(rg)) %></td></tr><% } %>
+<% if (c != null) { %><tr><td>UI Care</td><td class="right"><%= kr(c) %></td><td class="right"><%= kr(UI.incVat(c)) %></td></tr>
+<tr><td><strong>Med UI Care</strong></td><td class="right"><strong><%= kr(a + c) %></strong></td><td class="right"><strong><%= kr(UI.incVat(a + c)) %></strong></td></tr><% } %></table>
+<% if (p.surcharge) { %><p class="small muted">Prisen er med butikkens tillæg på <%= kr(UI.dkk(p.surcharge, p.currency)) %> ekskl. moms.</p><% } %>
+<p><% if (p.gone_on) { %><span class="pill">udgået</span><% } else if (p.in_stock != null) { %><span class="pill <%= p.in_stock ? 'ok' : 'warn' %>"><%= p.in_stock ? 'på lager' : 'udsolgt' %></span><% } %><% if (!p.gone_on && !p.in_stock && p.restock_on) { %><span class="small muted">ventes <%= fmtDate(p.restock_on) %></span><% } %><% if (!p.carried) { %> <span class="pill">føres ikke</span><% } %></p>
+<% if (p.gone_on) { %><p class="small muted">Varen har ikke været i butikken siden <%= fmtDate(p.gone_on) %>.</p><% } %></div>
+<div class="card"><h2>Læg på tilbud</h2>
+<% if (quotes.length) { %><form id="uiq" method="post" action="/quotes/<%= quotes[0].id %>/ui"><%- include('partials/csrf') %><input type="hidden" name="sku" value="<%= p.sku %>">
+<label>Tilbud</label><select onchange="this.form.action='/quotes/'+this.value+'/ui'"><% quotes.forEach(q => { %><option value="<%= q.id %>">#<%= q.id %> <%= q.title %></option><% }) %></select>
+<div class="row"><div><label>Antal</label><input name="qty" inputmode="decimal" value="1"></div><div><label>Salgspris pr. stk.</label><input name="unit_price" inputmode="decimal" placeholder="<%= kr(UI.salePrice(cost)) %>"></div></div>
+<% if (c != null) { %><label><input type="checkbox" name="care" value="1" style="width:auto"> Med UI Care</label><% } %>
+<p><button class="btn">Tilføj</button></p></form><% } else { %><p class="small muted">Der er ingen åbne tilbud.</p><% } %></div></div>
+<div class="card"><h2>Prishistorik</h2>
+<% if (H.length > 1) { const W = 900, HT = 220, PL = 70, PR = 20, PT = 14, PB = 28, t = (d) => Date.parse(d), t0 = t(H[0].day), t1 = Math.max(t(p.gone_on || p.seen_on), t(H[H.length - 1].day)) + 864e5;
+  const lo = Math.min(...H.map(h => h.v)), hi = Math.max(...H.map(h => h.v)), pad = (hi - lo) * 0.15 || hi * 0.05 || 1, mn = Math.max(0, lo - pad), mx = hi + pad;
+  const x = (d) => PL + (t(d) - t0) / (t1 - t0) * (W - PL - PR), y = (v) => PT + (1 - (v - mn) / (mx - mn)) * (HT - PT - PB);
+  const path = H.map((h, i) => (i ? 'H' + x(h.day).toFixed(1) + 'V' : 'M' + x(h.day).toFixed(1) + ',') + y(h.v).toFixed(1)).join('') + 'H' + (W - PR); %>
+<svg class="mchart" viewBox="0 0 <%= W %> <%= HT %>" role="img" aria-label="Prishistorik"><% for (let k = 0; k <= 4; k++) { const v = mn + (mx - mn) * k / 4; %><line class="grid" x1="<%= PL %>" x2="<%= W - PR %>" y1="<%= y(v) %>" y2="<%= y(v) %>"/><text x="<%= PL - 6 %>" y="<%= y(v) + 4 %>" text-anchor="end"><%= Math.round(v).toLocaleString('da-DK') %></text><% } %>
+<text x="<%= PL %>" y="<%= HT - 9 %>"><%= fmtDate(H[0].day) %></text><text x="<%= W - PR %>" y="<%= HT - 9 %>" text-anchor="end"><%= fmtDate(p.gone_on || p.seen_on) %></text>
+<path class="hline" d="<%= path %>"/><% H.forEach(h => { %><circle cx="<%= x(h.day).toFixed(1) %>" cy="<%= y(h.v).toFixed(1) %>" r="3.5"><title><%= fmtDate(h.day) %>: <%= kr(h.v) %></title></circle><% }) %></svg>
+<p class="small muted">Kroner ekskl. moms.</p><% } else { %><p class="small muted">Prisen er ikke ændret, siden portalen begyndte at følge varen den <%= fmtDate(p.first_seen) %>.</p><% } %>
+<table><tr><th>Dato</th><th class="right">Ekskl. moms</th><th class="right">Inkl. moms</th><th class="right">UI Care ekskl. moms</th></tr><% [...H].reverse().forEach(h => { %><tr><td><%= fmtDate(h.day) %></td><td class="right"><%= kr(h.v) %></td><td class="right"><%= kr(UI.incVat(h.v)) %></td><td class="right"><%= h.care == null ? '–' : kr(h.care) %></td></tr><% }) %></table></div>
+<%- include('partials/footer') %>

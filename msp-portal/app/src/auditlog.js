@@ -15,7 +15,7 @@ const AREAS = {
   vault: ['Adgangskoder', ['vault']],
   cases: ['Sager og vidensbase', ['incident', 'change', 'project', 'problem', 'time', 'material', 'file', 'kb', 'recurring', 'maintenance', 'mail', 'template']],
   monitor: ['Overvågning', ['monitor', 'probe', 'status']],
-  sales: ['Salg og fakturering', ['quote', 'billing', 'subscription', 'hourcard', 'shop']],
+  sales: ['Salg og fakturering', ['quote', 'billing', 'subscription', 'hourcard', 'shop', 'uistore']],
   hr: ['Personale', ['leave', 'overtime', 'payout', 'payroll', 'vacation', 'oncall', 'mileage', 'hr_request']],
 };
 const WHAT = {
@@ -23,11 +23,11 @@ const WHAT = {
   website: 'Hjemmeside', package: 'Pakke', service: 'Ydelse', customer: 'Kunde', device: 'Enhed', doc: 'Dokument', scope: 'IP-scope', product: 'Produkt', topology: 'Topologi', renewal: 'Fornyelse', contacts: 'Henvendelser',
   report: 'Rapport', network: 'Netværk', access: 'Adgangsvindue', protect: 'Kamera', mtr: 'Internetmåling', vault: 'Adgangskoder', incident: 'Incident', change: 'Change', project: 'Projekt', problem: 'Problem',
   time: 'Tid', material: 'Materiale', file: 'Fil', kb: 'Vidensbase', recurring: 'Gentagende opgave', maintenance: 'PME', mail: 'Mail', template: 'Svarskabelon', monitor: 'Check', probe: 'Probe', status: 'Statusbesked', quote: 'Tilbud',
-  billing: 'Fakturering', subscription: 'Abonnement', hourcard: 'Klippekort', shop: 'Webshop', leave: 'Fravær', overtime: 'Overarbejde', payout: 'Udbetaling', payroll: 'Løn', vacation: 'Ferie', oncall: 'Vagt', mileage: 'Kørsel', hr_request: 'HR-anmodning',
+  billing: 'Fakturering', subscription: 'Abonnement', hourcard: 'Klippekort', shop: 'Webshop', uistore: 'UniFi-priser', leave: 'Fravær', overtime: 'Overarbejde', payout: 'Udbetaling', payroll: 'Løn', vacation: 'Ferie', oncall: 'Vagt', mileage: 'Kørsel', hr_request: 'HR-anmodning',
 };
 const DID = {
   numina: 'sendt til Numina', pulled: 'hentet fra Numina', adopted: 'rettelser hentet fra Numina', mailed: 'sendt til kunden', contact_created: 'kunde oprettet i Numina', contact_updated: 'kunde opdateret i Numina', import_read: 'fil læst', imported: 'importeret', import_cleared: 'importliste tømt', import_undone: 'import fortrudt',
-  created: 'oprettet', updated: 'rettet', deleted: 'slettet', delete: 'slettet', saved: 'gemt', failed: 'fejlede', denied: 'afvist', '2fa_failed': 'forkert to-faktor-kode', enabled: 'slået til', disabled: 'slået fra',
+  fetched: 'hentet', created: 'oprettet', updated: 'rettet', deleted: 'slettet', delete: 'slettet', saved: 'gemt', failed: 'fejlede', denied: 'afvist', '2fa_failed': 'forkert to-faktor-kode', enabled: 'slået til', disabled: 'slået fra',
   changed: 'skiftet', reset: 'nulstillet', '2fa_reset': 'to-faktor nulstillet', approved: 'godkendt', rejected: 'afvist', cancelled: 'annulleret', granted: 'givet', revoked: 'lukket', expired: 'udløbet', opened: 'åbnet', closed: 'lukket',
   open_denied: 'afvist', locked: 'låst', unlocked: 'låst op', unlock_failed: 'forkert hovedadgangskode', confirmed: 'bekræftet', confirm_failed: 'bekræftelse fejlede', ip_denied: 'afvist fra ukendt netværk', networks_changed: 'godkendte netværk ændret',
   passphrase_changed: 'hovedadgangskode skiftet', setup: 'sat op', viewed: 'vist', copied: 'kopieret', notes_viewed: 'noter vist', notes_copied: 'noter kopieret', downloaded: 'hentet', tested: 'gendannelse testet', test_failed: 'test af gendannelse fejlede', exported: 'eksporteret', export: 'eksporteret',

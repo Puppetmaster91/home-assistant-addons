@@ -15,7 +15,21 @@
 <div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div><button class="btn shrink">Tilføj</button></div>
 <p class="small muted">Abonnementer pr. enhed eller bruger: skriv det forventede antal. Efter godkendelse faktureres efter kundens faktiske antal. Ret prislisten under <a href="/services">Ydelser</a>.</p>
 <% } else { %><p class="small muted">Du har ingen ydelser endnu. Opret din prisliste under <a href="/services">Ydelser</a>, så kan du tilføje klippekort, abonnementer og faste opgaver med ét klik.</p><% } %></form>
+<% const uis = UI.list(); if (uis.length) { %><form class="noprint" method="post" action="/quotes/<%= q.id %>/ui" style="margin-top:1rem"><%- include('partials/csrf') %><h3>Tilføj UniFi-udstyr</h3>
+<div class="row"><div><label>Vare</label><input name="sku" id="ui-sku" list="ui-list" required autocomplete="off" placeholder="Søg på navn eller varenummer"></div>
+<datalist id="ui-list" translate="no"><% uis.forEach(p => { const c = UI.cost(p.price, p.currency), g = UI.cost(p.care, p.currency); %><option value="<%= p.sku %>" data-cost="<%= kr(c) %>" data-sale="<%= UI.salePrice(c) %>" data-care="<%= g == null ? '' : kr(g) %>"><%= p.name %> · <%= kr(c) %></option><% }) %></datalist>
+<div style="max-width:100px"><label>Antal</label><input name="qty" inputmode="decimal" value="1"></div><div style="max-width:170px"><label>Salgspris pr. stk.</label><input name="unit_price" id="ui-price" inputmode="decimal" placeholder="Kostpris + avance"></div>
+<label class="shrink"><input type="checkbox" name="care" value="1" id="ui-care" style="width:auto"> Med UI Care</label><button class="btn shrink">Tilføj</button></div>
+<p class="small muted" id="ui-info" hidden><span>Kostpris</span> <strong id="ui-cost"></strong><span id="ui-carebox"> · <span>UI Care</span> <strong id="ui-carecost"></strong></span></p>
+<p class="small muted">Priserne hentes dagligt fra UniFi-butikken. Se dem alle og ret avancen under <a href="/ui-prices">UniFi-priser</a>.</p></form>
+<script>{ const $ = (i) => document.getElementById(i), up = () => { const o = [...$('ui-list').options].find(x => x.value.toLowerCase() === $('ui-sku').value.trim().toLowerCase()); $('ui-info').hidden = !o;
+  if (o) { $('ui-cost').textContent = o.dataset.cost; $('ui-carecost').textContent = o.dataset.care; $('ui-carebox').hidden = !o.dataset.care; $('ui-price').placeholder = o.dataset.sale.replace('.', ','); }
+  $('ui-care').disabled = !!o && !o.dataset.care; if ($('ui-care').disabled) $('ui-care').checked = false; };
+  $('ui-sku').addEventListener('input', up); }</script><% } %>
 <% } else { %><p class="small muted noprint">Tilbuddet er besvaret og kan ikke længere rettes. Lav et nyt tilbud for at tilbyde mere.</p><% } %></div>
+<% const mg = Q.margin(lines); if (mg) { %><div class="card noprint"><h2>Kostpris og avance</h2><p class="small muted">Kun til internt brug. Kunden ser det ikke, og det kommer ikke med på udskriften.</p>
+<table><tr><th>Linje</th><th class="right">Kostpris</th><th class="right">Salgspris</th><th class="right">Avance</th></tr><% mg.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="right"><%= kr(l.qty * l.cost) %></td><td class="right"><%= kr(l.qty * l.unit_price) %></td><td class="right"><%= kr(l.qty * (l.unit_price - l.cost)) %></td></tr><% }) %>
+<tr><td><strong>I alt</strong></td><td class="right"><strong><%= kr(mg.cost) %></strong></td><td class="right"><strong><%= kr(mg.sale) %></strong></td><td class="right"><strong><%= kr(mg.profit) %><%= mg.pct == null ? '' : ' (' + mg.pct.toFixed(1).replace('.', ',') + ' %)' %></strong></td></tr></table></div><% } %>
 <% if (q.status === 'accepted') { const bl = lines.filter(l => l.billed && l.billed !== 'package'); %>
 <div class="card noprint"><h2>Fakturering</h2>
 <% if (bl.length) { %><table><tr><th>Linje</th><th>Lagt i faktureringen som</th></tr><% bl.forEach(l => { const [k, id] = l.billed.split(':'); %><tr><td><%= l.description %></td><td>

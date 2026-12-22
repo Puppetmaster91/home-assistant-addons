@@ -151,6 +151,7 @@ app.use(require('./routes/mileage'));
 app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
+app.use(require('./routes/uistore'));
 app.use(require('./routes/recurring'));
 app.use(require('./routes/templates'));
 app.use(require('./routes/kb'));
@@ -178,6 +179,7 @@ async function tick() {
   try { DEV.fill(); } catch (e) { console.error('Enheds-fejl:', e.message); }
   require('./backup').tick();
   require('./renewals').tick();
+  require('./uistore').tick().catch((e) => console.error('UniFi-priser:', e.message));
   require('./recurring').tick();
   require('./billing').tick();
   require('./xpay').tick();

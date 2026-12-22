@@ -1,3 +1,9 @@
+## 0.73.0
+- UniFi-priser (Salg → UniFi-priser): portalen henter én gang i døgnet varer, priser, UI Care og lagerstatus fra UniFi-butikken i Danmark. Du ser prisen ekskl. og inkl. moms, med og uden UI Care, og om varen er på lager eller hvornår den ventes.
+- Prishistorik på hver vare. Den begynder den dag, varen hentes første gang.
+- Fluebenet Føres: fjern det på varer, du ikke vil føre. Så vises de ikke på listen eller på tilbud.
+- Tilbud: søg en UniFi-vare frem og læg den på med kostpris, avance og evt. UI Care. Kostpris og avance vises kun internt, aldrig for kunden.
+
 ## 0.72.0
 - Privatkunder får automatisk et kundenummer med to forbogstaver og et løbenummer, fx MA0001. Tallet er unikt på tværs af alle private kunder. Nummeret følger kunden, også hvis navnet ændres, og bruges aldrig igen. Det vises på kunden, i kundelisten og på fakturaen i portalen. Private kunder, der allerede er oprettet, får et nummer i stedet for forkortelsen.
 

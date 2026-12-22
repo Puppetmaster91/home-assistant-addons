@@ -42,7 +42,7 @@ router.get('/quotes/:id', requireRole(...SALES), (req, res) => {
   const q = db.prepare('SELECT q.*, c.name cname FROM quotes q LEFT JOIN customers c ON c.id=q.customer_id WHERE q.id=?').get(req.params.id);
   if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
   const lines = Q.lines(q.id);
-  res.render('quote', { title: q.title, q, lines, services: require('../services').list(), SV: require('../services'), SUBS: require('../subscriptions'), totals: quoteTotals(lines), print: req.query.print === '1', HOURS, Q, rate: Q.rateFor(q),
+  res.render('quote', { title: q.title, q, lines, UI: require('../uistore'), services: require('../services').list(), SV: require('../services'), SUBS: require('../subscriptions'), totals: quoteTotals(lines), print: req.query.print === '1', HOURS, Q, rate: Q.rateFor(q),
     decider: q.decided_by ? db.prepare('SELECT name FROM users WHERE id=?').get(q.decided_by) : null,
     project: q.project_id ? db.prepare('SELECT id, subject, status FROM tickets WHERE id=?').get(q.project_id) : null,
     order: q.order_id ? db.prepare('SELECT id, status FROM orders WHERE id=?').get(q.order_id) : null, SHOP: require('../shop') });
@@ -53,6 +53,14 @@ router.post('/quotes/:id/lines', requireRole(...SALES), (req, res) => {
   if (!q) return res.redirect('/quotes');
   if (!Q.editable(q)) flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
   else try { Q.addLine(q, req.body); } catch (e) { flash(req, 'error', e.message); }
+  res.redirect('/quotes/' + q.id);
+});
+// Vare fra UniFi-priserne, evt. med UI Care
+router.post('/quotes/:id/ui', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id);
+  if (!q) return res.redirect('/quotes');
+  if (!Q.editable(q)) flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
+  else try { require('../uistore').addToQuote(q, req.body); } catch (e) { flash(req, 'error', e.message); }
   res.redirect('/quotes/' + q.id);
 });
 router.post('/quotes/:id/lines/:line/delete', requireRole(...SALES), (req, res) => {

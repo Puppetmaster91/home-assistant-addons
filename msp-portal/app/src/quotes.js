@@ -19,6 +19,9 @@ if (!has('quote_lines', 'kind')) {
 // Enhed på materialer (timer fra tilbud står som timer på fakturaen)
 if (!has('materials', 'unit')) db.exec('ALTER TABLE materials ADD COLUMN unit TEXT');
 
+// Kostpris pr. stk. (fx fra UniFi-priser): kun internt, aldrig til kunden
+if (!has('quote_lines', 'cost')) db.exec('ALTER TABLE quote_lines ADD COLUMN cost REAL');
+
 const KINDS = { once: 'Engangsbeløb', hours: 'Timer', sub: 'Abonnement', card: 'Klippekort' };
 const STATUS = { draft: ['', 'kladde'], sent: ['warn', 'afventer kunden'], accepted: ['ok', 'godkendt'], rejected: ['bad', 'afvist'] };
 const BILL_ONCE = { accept: 'På næste faktura, når kunden godkender', manual: 'Når vi lægger dem på (fx ved levering)' };
@@ -50,7 +53,7 @@ const expired = (q) => !!(q.valid_until && q.valid_until < today());
 
 const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 // Ny linje fra formularen. Timer uden pris får tilbuddets timepris.
-function addLine(q, b) {
+function addLine(q, b, cost = null) {
   // Fra prislisten: ydelsens felter er standard, og det, der er skrevet i formularen, vinder
   const sv = b.service_id ? SV.get(b.service_id) : null;
   if (b.service_id && !sv) throw new Error('Ydelsen findes ikke.');
@@ -72,8 +75,15 @@ function addLine(q, b) {
   const pm = SUBS.PERIODS[b.period_months] ? Number(b.period_months) : 1;
   const sort = db.prepare('SELECT COALESCE(MAX(sort),0)+1 n FROM quote_lines WHERE quote_id=?').get(q.id).n;
   const basis = kind === 'sub' && sv ? sv.basis : 'fixed';
-  db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,period_months,sort,basis,device_type,service_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(q.id, description, qty, price, kind === 'sub' ? 1 : 0, kind, kind === 'sub' ? pm : 1, sort, basis, basis === 'devices' ? sv.device_type : null, sv ? sv.id : null);
+  db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,period_months,sort,basis,device_type,service_id,cost) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(q.id, description, qty, price, kind === 'sub' ? 1 : 0, kind, kind === 'sub' ? pm : 1, sort, basis, basis === 'devices' ? sv.device_type : null, sv ? sv.id : null, cost);
+}
+// Avance på de linjer, der har en kostpris
+function margin(ls) {
+  const w = ls.filter((l) => l.cost != null), sum = (f) => r2(w.reduce((a, l) => a + l.qty * f(l), 0));
+  if (!w.length) return null;
+  const cost = sum((l) => l.cost), sale = sum((l) => l.unit_price);
+  return { lines: w, cost, sale, profit: r2(sale - cost), pct: cost ? (sale / cost - 1) * 100 : null };
 }
 
 // Opret kunden ud fra et tilbud til en ny kunde. Returnerer kunde-id.
@@ -160,4 +170,4 @@ async function notifyDecision(q, ok, name, note) {
     text: [`${name} har ${ok ? 'godkendt' : 'afvist'} tilbuddet "${q.title}" i portalen.`, note ? `Kommentar: ${note}` : '', ok ? 'Abonnementer og klippekort er oprettet, og engangsbeløb er lagt i faktureringen efter tilbuddets indstilling.' : '', portalLink(`/quotes/${q.id}`)].filter(Boolean).join('\n\n') });
 }
 
-module.exports = { KINDS, STATUS, BILL_ONCE, lines, totals, kindLabel, rateFor, editable, expired, addLine, ensureCustomer, bill, unbilledOnce, accept, reject, notifySent, notifyDecision, today };
+module.exports = { KINDS, STATUS, BILL_ONCE, lines, totals, kindLabel, rateFor, editable, expired, addLine, margin, ensureCustomer, bill, unbilledOnce, accept, reject, notifySent, notifyDecision, today };
