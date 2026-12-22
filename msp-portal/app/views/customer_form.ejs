@@ -23,10 +23,11 @@
 </script>
 <h2 style="margin-top:1.5rem">Pakke og pris</h2>
 <div class="row">
-  <div><label>Pakke</label><select name="package"><% for (const { key: k, name: v } of PKG.options(c.package)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } %></select></div>
+  <div><label>Pakke</label><select name="package"><% for (const { key: k, name: v } of PKG.options(c.package)) { %><option value="<%= k %>" <%= c.package===k?'selected':'' %>><%= v %></option><% } if (!PKG.isOwn(c.package)) { %><option value="<%= PKG.OWN %>">Egen virksomhed</option><% } %></select></div>
   <div><label>Netværksstørrelse</label><select name="network_size"><% for (const [k,v] of Object.entries(SIZES)) { %><option value="<%= k %>" <%= c.network_size===k?'selected':'' %>><%= v %></option><% } %></select></div>
   <div><label>Afstand (km)</label><input type="number" step="0.1" name="distance_km" value="<%= c.distance_km %>"></div>
 </div>
+<p class="small muted" style="margin-top:0">Vælg Egen virksomhed til dit eget netværk. Så virker overvågning, sager og adgangskoder som normalt, men der laves ingen fakturaer, intet sendes til Numina, og det tæller ikke med som kunde.</p>
 <div class="row"><div><label>Månedsrapport som PDF til kundens e-mail</label><select name="report_mail"><option value="0">Sendes ikke automatisk</option><option value="1" <%= c.report_mail == 1 ? 'selected' : '' %>>Den 1. i hver måned</option><option value="2" <%= c.report_mail == 2 ? 'selected' : '' %>>Sammen med månedens faktura</option></select></div></div>
 <p class="small muted" style="margin-top:0">Sammen med fakturaen: rapporten for fakturaens måned sendes, når fakturaen er sendt til Dinero eller Numina eller markeret som sendt. Er fakturaen bogført dér, vedhæftes den også.</p>
 <% if (can('director')) { %>

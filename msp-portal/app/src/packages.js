@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS packages (
     setSetting('packages.seeded', '1');
   })(); }
 
+// Egen virksomhed: får overvågning, sager og adgangskoder som en kunde, men er ikke kunde. Faktureres ikke, sendes ikke til regnskabsprogrammet og
+// tæller ikke med i kundetal og fortjeneste. Vælges kun på kunden selv; pakken kan ikke rettes eller slettes.
+const OWN = 'own', isOwn = (key) => key === OWN;
+const ownCustomer = (id) => isOwn(db.prepare('SELECT package FROM customers WHERE id=?').get(id)?.package); // tid her er aldrig fakturerbar
+db.prepare("INSERT OR IGNORE INTO packages(key,name,billing,active,public,sort) VALUES (?, 'Egen virksomhed', 'free', 0, 0, 999)").run(OWN);
+
 // Holdes i hukommelsen; NAMES (key → navn) er det samme objekt hele tiden, så lib.PACKAGES altid er opdateret
 const NAMES = {};
 let cache = [];
@@ -38,7 +44,7 @@ function reload() {
 }
 reload();
 
-const list = () => cache;
+const list = () => cache.filter((p) => !isOwn(p.key));
 const get = (key) => cache.find((p) => p.key === key) || null;
 const billing = (key) => get(key)?.billing || 'usage';
 // Valgmuligheder i formularer: de aktive og den, der allerede er valgt
@@ -94,11 +100,13 @@ function create(b) {
   return row.key;
 }
 function update(key, b) {
+  if (isOwn(key)) throw new Error('Pakken til egen virksomhed kan ikke rettes.');
   const f = fields(b, key);
   db.prepare(`UPDATE packages SET ${Object.keys(f).map((c) => `${c}=@${c}`).join(',')} WHERE key=@key`).run({ ...f, key });
   reload();
 }
 function remove(key) {
+  if (isOwn(key)) throw new Error('Pakken til egen virksomhed kan ikke slettes.');
   const u = usage(key), n = u.customers + u.quotes + u.recurring;
   if (n) throw new Error('Pakken er i brug og kan ikke slettes. Fjern fluebenet ved "Kan vælges", så skjules den for nye kunder og tilbud.');
   if (!cache.some((p) => p.key !== key && p.active)) throw new Error('Mindst én pakke skal kunne vælges.');
@@ -106,4 +114,4 @@ function remove(key) {
   reload();
 }
 
-module.exports = { BILLING, NAMES, FREE_SQL, list, get, billing, options, defaultKey, css, price, usage, create, update, remove };
+module.exports = { OWN, isOwn, ownCustomer, BILLING, NAMES, FREE_SQL, list, get, billing, options, defaultKey, css, price, usage, create, update, remove };

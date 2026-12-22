@@ -3761,3 +3761,7 @@ Fakturaen er rettet i Numina, og rettelserne er hentet ind. Se den igennem, og t
 Skriv en gyldig mailadresse (højst 5, adskilt af komma). => Enter a valid email address (at most 5, separated by commas).
 {0} faktura bogført og sendt til kunderne. => {0} invoice booked and sent to the customers.
 {0} fakturaer bogført og sendt til kunderne. => {0} invoices booked and sent to the customers.
+# Egen virksomhed
+Egen virksomhed => Own company
+Vælg Egen virksomhed til dit eget netværk. Så virker overvågning, sager og adgangskoder som normalt, men der laves ingen fakturaer, intet sendes til Numina, og det tæller ikke med som kunde. => Choose Own company for your own network. Monitoring, cases and passwords then work as usual, but no invoices are made, nothing is sent to Numina, and it does not count as a customer.
+Ingen, egen virksomhed => None, own company

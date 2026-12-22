@@ -65,10 +65,11 @@ router.get('/customers', requireRole(...STAFF), (req, res) => {
     .map((c) => ({ ...c, st: lib.customerStatus(c.id), up: lib.uptime(c.id), price: lib.driftPrice(c) }));
   const groups = groupsAll();
   const ids = new Set(groups.map((g) => g.id));
-  const act = customers.filter((c) => c.active !== 0), ended = customers.filter((c) => c.active === 0);
+  const own = customers.filter((c) => c.active !== 0 && lib.PKG.isOwn(c.package)), act = customers.filter((c) => c.active !== 0 && !lib.PKG.isOwn(c.package)), ended = customers.filter((c) => c.active === 0);
   const sections = [...groups.map((g) => ({ ...g, customers: act.filter((c) => c.group_id === g.id) })),
     { id: 0, name: 'Uden gruppe', customers: act.filter((c) => !ids.has(c.group_id)) }]
     .filter((g) => g.id || g.customers.length || !groups.length);
+  if (own.length) sections.unshift({ id: -2, name: 'Egen virksomhed', customers: own });
   if (ended.length) sections.push({ id: -1, name: 'Ophørte kunder', customers: ended });
   res.render('customers', { title: 'Kunder', customers, groups, sections });
 });
@@ -147,6 +148,7 @@ function customerFields(b, user) {
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
   if (!is(user, 'director')) { for (const k of ['no_sla', 'sla_response', 'sla_resolve', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
+  if (lib.PKG.isOwn(f.package)) Object.assign(f, { no_sla: 1, monthly_price_override: null }); // egen virksomhed: ingen frister og ingen pris
   return f;
 }
 const CC = require('../custcode');
@@ -590,7 +592,7 @@ router.post('/customers/:id/time', requireRole('director', 'support'), (req, res
   const b = req.body;
   const minutes = Math.round(Number(b.hours || 0) * 60) + Number(b.minutes || 0);
   if (minutes > 0) db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
-    .run(req.params.id, req.user.id, b.ticket_id || null, b.date || new Date().toISOString().slice(0, 10), minutes, b.description || null, b.billable ? 1 : 0, rateIn(b.rate));
+    .run(req.params.id, req.user.id, b.ticket_id || null, b.date || new Date().toISOString().slice(0, 10), minutes, b.description || null, b.billable && !lib.PKG.ownCustomer(req.params.id) ? 1 : 0, rateIn(b.rate));
   res.redirect(b.back || `/customers/${req.params.id}?tab=time`);
 });
 router.post('/customers/:id/materials', requireRole('director', 'support'), (req, res) => {

@@ -23,7 +23,7 @@ router.post('/quotes', requireRole(...SALES), (req, res) => {
   // Eksisterende kunde: kundens egen pakke gælder, og der foreslås ingen driftslinje (kunden har allerede en aftale)
   const cust = b.customer_id ? db.prepare('SELECT id, package FROM customers WHERE id=?').get(b.customer_id) : null;
   if (!cust && !String(b.prospect_name || '').trim()) { flash(req, 'error', 'Vælg en kunde, eller skriv navnet på en ny kunde.'); return res.redirect('/quotes'); }
-  const pkg = cust ? cust.package : (lib.PACKAGES[b.package] ? b.package : lib.PKG.defaultKey());
+  const pkg = cust ? cust.package : (lib.PACKAGES[b.package] && !lib.PKG.isOwn(b.package) ? b.package : lib.PKG.defaultKey());
   const id = db.prepare('INSERT INTO quotes(customer_id,prospect_name,title,package,valid_until,created_by) VALUES (?,?,?,?,?,?)')
     .run(cust ? cust.id : null, cust ? null : String(b.prospect_name).trim().slice(0, 200), b.title || 'Tilbud', pkg, b.valid_until || null, req.user.id).lastInsertRowid;
   // Ny kunde med en pakke til fast månedspris: forslag til driftslinje ud fra størrelse og afstand

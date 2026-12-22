@@ -50,7 +50,7 @@ function addTime(id, { customerId, ticketId, billable, rate }) {
   const tk = ticketId ? db.prepare('SELECT id FROM tickets WHERE id=? AND customer_id=?').get(ticketId, customerId) : null;
   const s = String(rate ?? '').trim().replace(',', '.'), r = s !== '' && Number(s) >= 0 ? Number(s) : null;
   const te = db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
-    .run(customerId, o.user_id, tk?.id || null, o.date, o.minutes, o.note || 'Overarbejde', billable ? 1 : 0, r).lastInsertRowid;
+    .run(customerId, o.user_id, tk?.id || null, o.date, o.minutes, o.note || 'Overarbejde', billable && !require('./packages').ownCustomer(customerId) ? 1 : 0, r).lastInsertRowid;
   db.prepare('UPDATE overtime SET time_entry_id=? WHERE id=?').run(te, id);
 }
 // Fjernes overarbejdet, fjernes tiden på kunden også, medmindre den er faktureret (så returneres true)

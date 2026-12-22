@@ -138,6 +138,7 @@ function profit(months = 12, customerId = null) {
   const cost = costRate(s);
   const rows = [];
   for (const c of db.prepare(`SELECT * FROM customers${customerId ? ' WHERE id=?' : ''} ORDER BY name`).all(...(customerId ? [customerId] : []))) {
+    if (lib.PKG.isOwn(c.package)) continue;
     const billing = lib.PKG.billing(c.package), L = ledger(c, s), ms = keys.map((k) => L.by.get(k)).filter(Boolean);
     const work = sum(ms, (m) => m.work), goods = sum(ms, (m) => m.goods), tm = { n: sum(ms, (m) => m.min), nb: sum(ms, (m) => m.nb) };
     if (!tm.n && Math.abs(work) < 0.005 && Math.abs(goods) < 0.005) continue;

@@ -1,3 +1,6 @@
+## 0.69.0
+- Egen virksomhed: vælg det som pakke på din egen virksomhed (Rediger → Pakke). Overvågning, topologi, sager og adgangskoder virker som normalt, men der laves ingen fakturaer, intet sendes til Numina, der er ingen SLA-frister, og den tæller ikke med i antal kunder og fortjeneste. Den står for sig øverst i kundelisten.
+
 ## 0.68.0
 - Fakturakladder laves automatisk den 1. i måneden for den måned, der lige er gået, og du får en mail, når de er klar. Du godkender stadig selv. Kan ændres eller slås fra under Indstillinger → Fakturering og moms → Automatiske kladder.
 - Kladder, der ikke er godkendt, følger med over i den næste måneds kladde, så kunden får én samlet faktura. Rettede priser, rabatter og egne linjer kommer med. Godkendte fakturaer røres ikke.

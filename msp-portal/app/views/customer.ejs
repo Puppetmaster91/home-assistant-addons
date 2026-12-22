@@ -24,7 +24,7 @@
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer';
-   if (may('billing')) tabs.billing = 'Fakturering';
+   if (may('billing') && !PKG.isOwn(c.package)) tabs.billing = 'Fakturering';
    if (may('vault') && locals.vaultCount !== undefined) tabs.vault = 'Adgangskoder' + (vaultCount ? ' (' + vaultCount + ')' : ''); // kun når boksen er slået til
    if (!Object.hasOwn(tabs, tab)) tab = 'overview'; // fanen findes ikke, eller brugeren har ikke adgang %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
@@ -48,7 +48,7 @@
 <% if (c.status_token) { %><form class="inline" method="post" action="/customers/<%= c.id %>/status-link"><%- include('partials/csrf') %><input type="hidden" name="off" value="1"><button class="btn sm sec">Slå linket fra</button></form><% } %></div><% } %>
 <div class="card"><h2>Kontakt</h2>
 <p><%= c.contact_name || '–' %><br><% if (c.email) { %><a href="mailto:<%= c.email %>"><%= c.email %></a><br><% } %><%= c.phone || '' %><br><span class="muted small">CVR <%= c.cvr || '–' %></span></p>
-<% if (can('director')) { %><p class="small">Pris: <strong><%= PKG.billing(c.package) === 'monthly' ? kr(price) + ' / md.' : PKG.billing(c.package) === 'usage' ? kr(rate) + ' / time' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
+<% if (can('director')) { %><p class="small">Pris: <strong><%= PKG.billing(c.package) === 'monthly' ? kr(price) + ' / md.' : PKG.billing(c.package) === 'usage' ? kr(rate) + ' / time' : PKG.isOwn(c.package) ? 'Ingen, egen virksomhed' : 'Gratis' %></strong> <span class="muted">(<%= SIZES[c.network_size] %>, <%= c.distance_km %> km)</span></p><% } %>
 <% if (can('director') && c.vendor === 'unifi') { const ua = unifiAccess(c); %><p class="small">UniFi-adgang: <span class="pill <%= ua[0] %>"><%= ua[1] %></span><%= c.ukey_mode === 'fabric' && c.fabric_name ? ' · ' + c.fabric_name : '' %></p><% } %>
 <% if (can('director','support') && NB.enabled()) { %><p class="small">NetBox: <% if (c.netbox_error) { %><span class="pill bad">fejl</span> <span class="muted"><%= c.netbox_error %></span><% } else if (c.netbox_synced_at) { %><span class="pill ok">synkroniseret</span> <span class="muted"><%= fmtDate(c.netbox_synced_at) %></span><% } else { %><span class="pill">venter</span><% } %>
 <form class="inline" method="post" action="/customers/<%= c.id %>/netbox"><%- include('partials/csrf') %><button class="btn sm sec">Synkronisér nu</button></form></p><% } %>
@@ -281,7 +281,7 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div class="row"><div><label>Dato</label><input type="date" name="date" value="<%= new Date().toISOString().slice(0,10) %>"></div><div><label>Timer</label><input type="number" step="0.25" name="hours" value="0.5"></div><div><label>Timepris (kr.)</label><input type="number" step="0.01" min="0" name="rate" placeholder="<%= Number(c.hourly_rate || settings.hourly_rate || 0) %>" title="Tom = kundens timepris"></div></div>
 <label>Sag</label><select name="ticket_id"><option value="">–</option><% tickets.forEach(t => { %><option value="<%= t.id %>">#<%= t.id %> <%= t.subject %></option><% }) %></select>
 <label>Beskrivelse</label><input name="description">
-<label><input type="checkbox" name="billable" checked style="width:auto"> Fakturerbar<%= PKG.billing(c.package) === 'monthly' ? ' (fast månedspris: typisk kun arbejde uden for aftalen)' : '' %></label>
+<label><input type="checkbox" name="billable" <%= PKG.billing(c.package) === 'free' ? '' : 'checked' %> style="width:auto"> Fakturerbar<%= PKG.billing(c.package) === 'monthly' ? ' (fast månedspris: typisk kun arbejde uden for aftalen)' : '' %></label>
 <p><button class="btn">Gem</button></p></form>
 <h3>Materialer</h3>
 <form method="post" action="/customers/<%= c.id %>/materials"><%- include('partials/csrf') %>

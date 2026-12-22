@@ -43,7 +43,7 @@ router.post('/timesheet/entry', ANY, (req, res) => {
     const tk = b.ticket_id ? db.prepare('SELECT id FROM tickets WHERE id=? AND customer_id=?').get(b.ticket_id, cust.id) : null;
     const rate = String(b.rate ?? '').trim() === '' ? null : Number(String(b.rate).trim().replace(',', '.'));
     db.prepare('INSERT INTO time_entries(customer_id,user_id,ticket_id,date,minutes,description,billable,rate) VALUES (?,?,?,?,?,?,?,?)')
-      .run(cust.id, req.user.id, tk?.id || null, date, minutes, b.description || null, b.billable ? 1 : 0, Number.isFinite(rate) && rate >= 0 ? rate : null);
+      .run(cust.id, req.user.id, tk?.id || null, date, minutes, b.description || null, b.billable && !require('../packages').ownCustomer(cust.id) ? 1 : 0, Number.isFinite(rate) && rate >= 0 ? rate : null);
   } else {
     db.prepare('INSERT INTO internal_time(user_id,date,minutes,category,description) VALUES (?,?,?,?,?)')
       .run(req.user.id, date, minutes, H.ICATS.includes(b.category) ? b.category : 'Andet', b.description || null);

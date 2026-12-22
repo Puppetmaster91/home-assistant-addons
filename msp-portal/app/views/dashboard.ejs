@@ -3,7 +3,7 @@
 <% if (locals.noAccess && can('director','support')) { %><div class="flash error"><%= noAccess === 1 ? 'Én UniFi-console' : noAccess + ' UniFi-consoles' %> kan ikke nås med portalens nøgler, sandsynligvis en ny fabric. <a href="/sites#fabric">Se under UniFi-sites</a></div><% } %>
 <% const down = customers.filter(c => c.st.state !== 'ok' && c.st.state !== 'unknown').length; %>
 <div class="grid g4">
-  <div class="card stat"><div class="n"><%= customers.length %></div><div class="l">Kunder</div></div>
+  <div class="card stat"><div class="n"><%= customers.filter(c => !PKG.isOwn(c.package)).length %></div><div class="l">Kunder</div></div>
   <div class="card stat"><div class="n" style="color:<%= down ? 'var(--bad)' : 'var(--ok)' %>"><%= down %></div><div class="l">Kunder med problemer</div></div>
   <div class="card stat"><div class="n"><%= tickets.length %></div><div class="l">Åbne sager (<%= tickets.filter(t => t.sla === 'breached').length %> over SLA)</div></div>
   <% if (can('director')) { %><div class="card stat"><div class="n"><%= kr(mrr).replace(' kr.','') %></div><div class="l">Fast månedlig omsætning (kr.)</div></div><% } %>
