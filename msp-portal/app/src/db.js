@@ -164,7 +164,7 @@ const DEFAULT_SETTINGS = {
   company_name: 'NMIT Netværk',
   price_small: '399', price_medium: '799', price_large: '1499',
   price_per_km: '4', free_km: '10',
-  hourly_rate: '650', vat_rate: '25', vat_exempt: '0',
+  hourly_rate: '650', vat_rate: '25', vat_exempt: '0', min_invoice: '0',
   max_access_hours: '8', default_lang: 'da', default_access_hours: '2',
   // SLA i timer: [svar, løsning] pr. pakke
   sla_drift_response: '4', sla_drift_resolve: '24',

@@ -21,9 +21,10 @@ const lines = (id) => db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?
 
 // ---------- Ikke-faktureret ----------
 // Glemt tid: ældre end LATE_DAYS, eller fra en tidligere måned, som kunden allerede har fået en faktura for
-const LATE_DAYS = 45;
-const lateSql = "(t.date<@old OR (t.date<@month AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=t.customer_id AND i.period>=substr(t.date,1,7))))";
-const lateArgs = () => { const d = today(); return { old: addDays(d, -LATE_DAYS), month: d.slice(0, 8) + '01' }; };
+// Udskudt tid tæller først som glemt efter HOLD_DAYS
+const LATE_DAYS = 45, HOLD_DAYS = 180;
+const lateSql = "(t.date<@hold OR (t.deferred IS NULL AND (t.date<@old OR (t.date<@month AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=t.customer_id AND i.period>=substr(t.date,1,7))))))";
+const lateArgs = () => { const d = today(); return { hold: addDays(d, -HOLD_DAYS), old: addDays(d, -LATE_DAYS), month: d.slice(0, 8) + '01' }; };
 const FREE = lib.PKG.FREE_SQL;
 
 // Kundens ufakturerede tid og materialer, regnet som i billing.generate: klippekort bruges først (ældste kort først).
@@ -57,7 +58,8 @@ function unbilled() {
     OR EXISTS (SELECT 1 FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL)
     OR EXISTS (SELECT 1 FROM mileage k WHERE k.customer_id=c.id AND ${MI.UNBILLED})) ORDER BY name`).all().map((c) => {
     const p = pending(c, s), late = p.times.filter((t) => t.late);
-    return { id: c.id, name: c.name, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)), km: r2(sum(p.trips, (m) => m.km)), kmValue: r2(sum(p.trips, (m) => m.value)),
+    const all = [...p.times, ...p.mats, ...p.trips];
+    return { id: c.id, name: c.name, deferred: all.every((x) => x.deferred) ? (all.some((x) => x.deferred === 'manual') ? 'manual' : 'min') : null, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)), km: r2(sum(p.trips, (m) => m.km)), kmValue: r2(sum(p.trips, (m) => m.value)),
       late, lateMinutes: sum(late, (t) => t.minutes), lateValue: r2(sum(late, (t) => t.value)) };
   }).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat + b.kmValue - a.timeValue - a.mat - a.kmValue);
 }
@@ -181,4 +183,4 @@ function day(user, mine) {
   return { deadlines: dl, cases, pme };
 }
 
-module.exports = { LATE_DAYS, LEVELS, pending, unbilled, badCount, overdue, reminders, reminderText, logReminder, profit, day };
+module.exports = { today, LATE_DAYS, HOLD_DAYS, LEVELS, pending, unbilled, badCount, overdue, reminders, reminderText, logReminder, profit, day };

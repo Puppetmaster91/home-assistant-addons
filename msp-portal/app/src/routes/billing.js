@@ -28,8 +28,34 @@ router.post('/billing/generate', requirePerm('billing'), (req, res) => {
   const period = isPeriod(req.body.period) ? req.body.period : new Date().toISOString().slice(0, 7);
   const ids = billing.generate(period);
   audit(req.user.id, 'billing.generated', null, `${period}: ${ids.length} kladder`, req.ip);
-  flash(req, 'ok', ids.length ? `${ids.length} fakturakladde(r) oprettet eller opdateret for ${period}.` : `Intet nyt at fakturere for ${period}.`);
+  const held = ids.held.length ? ` ${ids.held.length === 1 ? '1 kunde er udskudt' : `${ids.held.length} kunder er udskudt`} til senere.` : '';
+  flash(req, 'ok', (ids.length ? `${ids.length} fakturakladde(r) oprettet eller opdateret for ${period}.` : `Intet nyt at fakturere for ${period}.`) + held);
   res.redirect('/billing?p=' + period);
+});
+// Udskyd det, en kunde skylder, til der er mere at fakturere, eller fakturér det nu
+router.post('/billing/customers/:id/defer', requirePerm('billing'), (req, res) => {
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
+  if (!c) return res.status(404).end();
+  if (billing.defer(c.id)) audit(req.user.id, 'billing.deferred', c.id, null, req.ip);
+  flash(req, 'ok', 'Udskudt. Det kommer med, når kunden skal have en større faktura.');
+  res.redirect('/billing#unbilled');
+});
+router.post('/billing/customers/:id/invoice', requirePerm('billing'), (req, res) => {
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
+  if (!c) return res.status(404).end();
+  const period = E.today().slice(0, 7), [id] = billing.generate(period, { customerId: c.id, force: true });
+  if (!id) { flash(req, 'error', 'Der er intet at fakturere til kunden.'); return res.redirect('/billing#unbilled'); }
+  audit(req.user.id, 'billing.generated', c.id, `${period}: #${id}`, req.ip);
+  flash(req, 'ok', 'Kladden er klar. Se den igennem, og godkend den.');
+  res.redirect('/billing/' + id);
+});
+router.post('/billing/:id/defer', requirePerm('billing'), (req, res) => {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(req.params.id);
+  if (!inv || !billing.canDefer(inv, db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id))) { flash(req, 'error', 'Kun kladder med tid, materialer og kørsel kan udskydes.'); return res.redirect(inv ? '/billing/' + inv.id : '/billing'); }
+  db.transaction(() => { billing.discard(inv); billing.defer(inv.customer_id); })();
+  audit(req.user.id, 'billing.deferred', inv.customer_id, `#${inv.id}, ${inv.total} kr.`, req.ip);
+  flash(req, 'ok', 'Udskudt. Det kommer med, når kunden skal have en større faktura.');
+  res.redirect('/billing?p=' + inv.period + '#unbilled');
 });
 // Godkend alle kladder i en periode: de låses og kan sendes til Dinero
 router.post('/billing/approve', requirePerm('billing'), (req, res) => {
@@ -101,7 +127,8 @@ router.get('/billing/:id', requirePerm('billing'), (req, res) => {
   const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
   if (!inv) return res.status(404).end();
   inv.approver = inv.approved_by ? db.prepare('SELECT name FROM users WHERE id=?').get(inv.approved_by)?.name : null;
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, rem: E.reminders(inv.id), isOverdue: E.overdue(inv.id).length > 0, E, dinero: billing.dineroConfigured(), lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id), B: billing });
+  const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id);
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, rem: E.reminders(inv.id), isOverdue: E.overdue(inv.id).length > 0, E, dinero: billing.dineroConfigured(), lines, canDefer: billing.canDefer(inv, lines), B: billing });
 });
 // Ret stykpris og rabat på en linje, så længe fakturaen er en kladde i portalen
 router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
@@ -175,13 +202,7 @@ router.post('/billing/:id/dinero', requirePerm('billing'), async (req, res) => {
 router.post('/billing/:id/delete', requirePerm('billing'), (req, res) => {
   const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND status='draft' AND dinero_guid IS NULL").get(req.params.id);
   if (!inv) return res.redirect('/billing');
-  // Abonnementer på kladden faktureres igen næste gang
-  for (const l of db.prepare('SELECT renewal_id FROM invoice_lines WHERE invoice_id=? AND renewal_id IS NOT NULL').all(inv.id)) db.prepare('UPDATE renewals SET billed_to=NULL WHERE id=?').run(l.renewal_id);
-  db.prepare('UPDATE time_entries SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
-  require('../hourcards').release(inv.id);
-  require('../mileage').release(inv.id);
-  db.prepare('UPDATE materials SET invoice_id=NULL WHERE invoice_id=?').run(req.params.id);
-  db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(req.params.id);
+  billing.discard(inv); // abonnementer, tid m.m. på kladden faktureres igen næste gang
   res.redirect('/billing?p=' + inv.period);
 });
 
