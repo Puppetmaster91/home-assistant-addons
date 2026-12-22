@@ -1,3 +1,6 @@
+## 0.75.1
+- UniFi-priser: varer, der er kommet i butikken inden for de seneste 30 dage, har mærket "ny" og kan vælges under Vis → Nye varer. Varerne fra portalens første hentning regnes ikke som nye.
+
 ## 0.75.0
 - Prisrobot på UniFi-priser: åbn en vare, skriv den pris, du vil have besked ved, og evt. hvor mange kroner den skal falde yderligere, før du får besked igen. Mailen går til den bruger, der har lavet robotten. Falder flere varer samtidig, kommer de i én mail. Stiger prisen over grænsen igen, begynder robotten forfra.
 - Dine robotter står samlet under UniFi-priser → Prisrobotter.

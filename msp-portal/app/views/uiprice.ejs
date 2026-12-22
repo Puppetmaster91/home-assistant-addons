@@ -8,7 +8,7 @@
 <% if (c != null) { %><tr><td>UI Care</td><td class="right"><%= kr(c) %></td><td class="right"><%= kr(UI.incVat(c)) %></td></tr>
 <tr><td><strong>Med UI Care</strong></td><td class="right"><strong><%= kr(a + c) %></strong></td><td class="right"><strong><%= kr(UI.incVat(a + c)) %></strong></td></tr><% } %></table>
 <% if (p.surcharge) { %><p class="small muted">Prisen er med butikkens tillæg på <%= kr(UI.dkk(p.surcharge, p.currency)) %> ekskl. moms.</p><% } %>
-<p><% if (p.gone_on) { %><span class="pill">udgået</span><% } else if (p.in_stock != null) { %><span class="pill <%= p.in_stock ? 'ok' : 'warn' %>"><%= p.in_stock ? 'på lager' : 'udsolgt' %></span><% } %><% if (!p.gone_on && !p.in_stock && p.restock_on) { %><span class="small muted">ventes <%= fmtDate(p.restock_on) %></span><% } %><% if (!p.carried) { %> <span class="pill">føres ikke</span><% } %></p>
+<p><% if (UI.isNew(p)) { %><span class="pill info">ny</span> <% } %><% if (p.gone_on) { %><span class="pill">udgået</span><% } else if (p.in_stock != null) { %><span class="pill <%= p.in_stock ? 'ok' : 'warn' %>"><%= p.in_stock ? 'på lager' : 'udsolgt' %></span><% } %><% if (!p.gone_on && !p.in_stock && p.restock_on) { %><span class="small muted">ventes <%= fmtDate(p.restock_on) %></span><% } %><% if (!p.carried) { %> <span class="pill">føres ikke</span><% } %></p>
 <% if (p.gone_on) { %><p class="small muted">Varen har ikke været i butikken siden <%= fmtDate(p.gone_on) %>.</p><% } %></div>
 <div class="card"><h2>Læg på tilbud</h2>
 <% if (quotes.length) { %><form id="uiq" method="post" action="/quotes/<%= quotes[0].id %>/ui"><%- include('partials/csrf') %><input type="hidden" name="sku" value="<%= p.sku %>">

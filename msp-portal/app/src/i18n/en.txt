@@ -3903,3 +3903,4 @@ Prisrobotten er gemt. Prisen er allerede nået, så du får først en mail ved e
 Prisrobotten er slettet. => The price robot is deleted.
 Skriv den pris, robotten skal holde øje med. => Enter the price the robot should watch for.
 Beløbet for yderligere fald skal være over 0 eller tomt. => The amount for further drops must be above 0 or empty.
+Nye varer (30 dage) => New products (30 days)

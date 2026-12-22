@@ -7,7 +7,7 @@ const { canApprove } = require('../quotes');
 const { requireRole, flash } = require('../auth');
 
 const SALES = requireRole('director', 'sales');
-const SHOW = ['all', 'stock', 'changed', 'off', 'gone'];
+const SHOW = ['all', 'stock', 'new', 'changed', 'off', 'gone'];
 
 // Faner som i butikken: hovedkategorier øverst, underkategorier under. Uden søgning og valg vises den første kategori.
 router.get('/ui-prices', SALES, (req, res) => {

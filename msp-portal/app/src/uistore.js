@@ -39,10 +39,15 @@ const history = (id) => db.prepare('SELECT day, price, care FROM ui_prices WHERE
 // [[hovedkategori, [underkategorier]]] i butikkens rækkefølge
 const categories = () => { try { return JSON.parse(getSettings()['uistore.cats'] || '[]'); } catch { return []; } };
 const state = () => { try { return JSON.parse(getSettings()['uistore.state'] || 'null'); } catch { return null; } };
+// Ny = kommet i butikken inden for 30 dage. Varerne fra portalens allerførste hentning er ikke nye.
+const NEW_DAYS = 30;
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const firstDay = () => db.prepare('SELECT MIN(first_seen) d FROM ui_products').get().d;
+const isNew = (p, first = firstDay()) => !p.gone_on && p.first_seen > first && p.first_seen >= daysAgo(NEW_DAYS);
 function list({ q = '', cat = '', show = 'all' } = {}) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean), since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  return db.prepare('SELECT * FROM ui_products ORDER BY cat_sort IS NULL, cat_sort, name').all().filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
-    && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || (p.cats || '').includes(`|${cat}|`))
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), since = daysAgo(30), first = firstDay();
+  return db.prepare('SELECT * FROM ui_products ORDER BY cat_sort IS NULL, cat_sort, name').all().map((p) => ({ ...p, isNew: isNew(p, first) })).filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
+    && (show !== 'new' || p.isNew) && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || (p.cats || '').includes(`|${cat}|`))
     && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
 }
 
@@ -201,4 +206,4 @@ async function tick() {
   await refresh();
 }
 
-module.exports = { opt, img, dkk, incVat, cost, salePrice, get, history, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };
+module.exports = { opt, img, dkk, incVat, cost, salePrice, get, history, isNew, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };
