@@ -1,3 +1,8 @@
+## 0.63.0
+- Kunden har fået fanen Fakturering, som erstatter Abonnementer og klippekort: ubetalte og forfaldne fakturaer, det, der ikke er faktureret endnu, og hvad der er udskudt, indtægt pr. måned, tallene år for år, alle kundens fakturaer og de faste aftaler. Udskyd og Fakturér nu findes også her. Fanen ses kun af medarbejdere med rettigheden Fakturering, aldrig af kunden.
+- Kundens overblik viser ubetalte fakturaer og det, der ikke er sendt endnu, heraf udskudt (samme rettighed).
+- Rettet: fanen Adgangskoder blev vist på kunden, selv om boksen var slået fra, og var tom.
+
 ## 0.62.0
 - Ny menu på telefon: hamburgermenuen er væk, og alt er samlet i én svævende menu i bunden med Start, Sager, Tid og Menu. Menu åbner et ark fra bunden med resten af siderne, så intet står to steder. En rød prik viser, at noget i arket venter på dig.
 - Den blå plusknap i midten registrerer tid, kørsel og overarbejde eller opretter en ny sag, uanset hvilken side du står på.

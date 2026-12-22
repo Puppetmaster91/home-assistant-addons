@@ -24,8 +24,9 @@
    if (can('director','support')) tabs.maint = 'Vedligehold' + (activeMaint.length ? ' (' + activeMaint.length + ')' : '');
    Object.assign(tabs, { warranty: 'Garanti og licenser' + (renewals.some(r => r.s.state !== 'ok') ? ' (' + renewals.filter(r => r.s.state !== 'ok').length + ')' : ''), docs: 'Dokumentation (' + docs.length + ')', tickets: 'Sager', access: 'Adgang & log' });
    if (can('director','support')) tabs.time = 'Tid & materialer';
-   if (may('billing')) tabs.subs = 'Abonnementer og klippekort';
-   if (may('vault')) tabs.vault = 'Adgangskoder' + (locals.vaultCount ? ' (' + vaultCount + ')' : ''); %>
+   if (may('billing')) tabs.billing = 'Fakturering';
+   if (may('vault') && locals.vaultCount !== undefined) tabs.vault = 'Adgangskoder' + (vaultCount ? ' (' + vaultCount + ')' : ''); // kun når boksen er slået til
+   if (!Object.hasOwn(tabs, tab)) tab = 'overview'; // fanen findes ikke, eller brugeren har ikke adgang %>
 <nav class="tabs"><% for (const [k,v] of Object.entries(tabs)) { %><a class="<%= tab===k?'on':'' %>" href="?tab=<%= k %>"><%= v %></a><% } %></nav>
 
 <% if (tab === 'overview') { %>
@@ -34,7 +35,9 @@
   <div class="card stat"><div class="n"><%= up != null ? up.toFixed(2) : '–' %> %</div><div class="l">Oppetid 30 dage<%= c.no_sla ? ' · ingen garanti' : '' %></div></div>
   <div class="card stat"><div class="n"><%= up7 != null ? up7.toFixed(2) : '–' %> %</div><div class="l">Oppetid 7 dage</div></div>
   <div class="card stat"><div class="n"><%= tickets.filter(t => !CASES.isClosed(t)).length %></div><div class="l">Åbne sager</div></div>
-</div>
+<% if (locals.eco && !eco.free) { %>  <div class="card stat"><div class="n"><%= kr(eco.unpaid) %></div><div class="l"><a href="?tab=billing">Ubetalte fakturaer</a><%= vatExempt(settings) ? '' : ' inkl. moms' %><% if (eco.overdueN) { %> <span class="pill bad"><%= eco.overdueN %> forfalden</span><% } %></div></div>
+  <div class="card stat"><div class="n"><%= kr(eco.pend.total + eco.ready) %></div><div class="l"><a href="?tab=billing">Ikke sendt endnu</a><%= exVat(settings) %><% if (eco.pend.deferredValue) { %><div>heraf udskudt <%= kr(eco.pend.deferredValue) %></div><% } %></div></div>
+<% } %></div>
 <div class="grid g2">
 <div class="card"><h2>Oppetid, seneste 30 dage</h2><%- include('partials/spark', { daily }) %>
 <h3>Alarmer</h3><table><% alerts.slice(0,6).forEach(a => { %><tr><td class="small"><%= fmtDate(a.created_at) %></td><td class="small"><%= a.message %></td><td><span class="pill <%= a.resolved_at ? 'ok' : 'bad' %>"><%= a.resolved_at ? 'løst' : 'aktiv' %></span></td></tr><% }) %>
@@ -236,7 +239,8 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 </div>
 <% } %>
 
-<% if (tab === 'subs' && locals.subs) { %>
+<% if (tab === 'billing' && locals.subs) { %>
+<%- include('partials/custbilling') %>
 <% const subForm = (x, act) => { %><form method="post" action="<%= act %>"><%- include('partials/csrf') %>
 <div class="row"><div><label>Navn på fakturaen</label><input name="name" required value="<%= x.name || '' %>" placeholder="Fx Overvågning af netværk"></div>
 <div><label>Grundlag</label><select name="basis"><% for (const [k,v] of Object.entries(SUBS.BASES)) { %><option value="<%= k %>" <%= (x.basis || 'fixed') === k ? 'selected' : '' %>><%= v.label %></option><% } %></select></div>
@@ -248,7 +252,7 @@ document.querySelectorAll('.shot[data-src]').forEach((a) => a.addEventListener('
 <div><label>Fra</label><input type="date" name="start_on" value="<%= x.start_on || '' %>"></div><div><label>Til</label><input type="date" name="end_on" value="<%= x.end_on || '' %>"></div></div>
 <input type="hidden" name="active" value="0"><label><input type="checkbox" name="active" value="1" <%= x.active === 0 ? '' : 'checked' %> style="width:auto"> Aktiv</label>
 <p><button class="btn shrink">Gem</button></p></form><% } %>
-<div class="card"><h2>Faste abonnementer</h2>
+<div class="card" id="deals"><h2>Faste abonnementer</h2>
 <p class="small muted">Abonnementer kommer med i den månedlige fakturakørsel. Antallet hentes fra kundens enheder, overvågning og brugere, når kørslen laves, så fakturaen følger det faktiske antal. Prisen er pr. måned; kvartalsvise og årlige faktureres forud fra startmåneden.</p>
 <% if (subs.length) { %><table><tr><th>Abonnement</th><th>Grundlag</th><th class="right">Antal nu</th><th class="right">Pris pr. mdr.</th><th class="right">Pr. måned</th><th></th></tr>
 <% subs.forEach(x => { %><tr><td><%= x.name %><% if (!x.active) { %> <span class="pill">inaktiv</span><% } %><div class="small muted"><%= SUBS.PERIODS[x.period_months] %><%= x.start_on ? ' fra ' + x.start_on : '' %><%= x.end_on ? ' til ' + x.end_on : '' %></div></td>

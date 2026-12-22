@@ -51,17 +51,19 @@ function pending(c, s = getSettings()) {
   return { times, mats, trips, left };
 }
 const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+// Det ufakturerede for én kunde lagt sammen
+function summary(c, s = getSettings()) {
+  const p = pending(c, s), late = p.times.filter((t) => t.late);
+  const all = [...p.times, ...p.mats, ...p.trips];
+  return { id: c.id, name: c.name, deferred: all.every((x) => x.deferred) ? (all.some((x) => x.deferred === 'manual') ? 'manual' : 'min') : null, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)), km: r2(sum(p.trips, (m) => m.km)), kmValue: r2(sum(p.trips, (m) => m.value)),
+    deferredValue: r2(sum(all.filter((x) => x.deferred), (x) => x.value)), late, lateMinutes: sum(late, (t) => t.minutes), lateValue: r2(sum(late, (t) => t.value)) };
+}
 // Alle betalende kunder med noget ufaktureret, glemt tid øverst
 function unbilled() {
   const s = getSettings();
   return db.prepare(`SELECT * FROM customers c WHERE package NOT IN ${FREE} AND (EXISTS (SELECT 1 FROM time_entries t WHERE t.customer_id=c.id AND t.billable=1 AND t.invoice_id IS NULL)
     OR EXISTS (SELECT 1 FROM materials m WHERE m.customer_id=c.id AND m.invoice_id IS NULL)
-    OR EXISTS (SELECT 1 FROM mileage k WHERE k.customer_id=c.id AND ${MI.UNBILLED})) ORDER BY name`).all().map((c) => {
-    const p = pending(c, s), late = p.times.filter((t) => t.late);
-    const all = [...p.times, ...p.mats, ...p.trips];
-    return { id: c.id, name: c.name, deferred: all.every((x) => x.deferred) ? (all.some((x) => x.deferred === 'manual') ? 'manual' : 'min') : null, minutes: sum(p.times, (t) => t.minutes), covered: sum(p.times, (t) => t.covered), timeValue: r2(sum(p.times, (t) => t.value)), mat: r2(sum(p.mats, (m) => m.value)), km: r2(sum(p.trips, (m) => m.km)), kmValue: r2(sum(p.trips, (m) => m.value)),
-      late, lateMinutes: sum(late, (t) => t.minutes), lateValue: r2(sum(late, (t) => t.value)) };
-  }).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat + b.kmValue - a.timeValue - a.mat - a.kmValue);
+    OR EXISTS (SELECT 1 FROM mileage k WHERE k.customer_id=c.id AND ${MI.UNBILLED})) ORDER BY name`).all().map((c) => summary(c, s)).sort((a, b) => b.lateMinutes - a.lateMinutes || b.timeValue + b.mat + b.kmValue - a.timeValue - a.mat - a.kmValue);
 }
 // Til menuen: forfaldne fakturaer plus kunder med glemt tid
 const badCount = () => overdue().length + db.prepare(`SELECT COUNT(DISTINCT t.customer_id) n FROM time_entries t JOIN customers c ON c.id=t.customer_id
@@ -103,45 +105,47 @@ const logReminder = (id, level, via, to, userId) => db.prepare('INSERT INTO invo
 //  - faste abonnementer fordeles på de måneder, de dækker
 //  - klippekort tæller, når timerne bruges (og resten, når kortet udløber), ikke når de købes
 // Varer (materialer pr. stk.) og licenser står for sig, fordi indkøbsprisen ikke kendes.
-function profit(months = 12) {
+const costRate = (s = getSettings()) => (Number(s.cost_rate) > 0 ? Number(s.cost_rate) : null);
+// Kundens tal pr. måned (YYYY-MM → { work, goods, min, nb }) og perioder med en faktura
+function ledger(c, s = getSettings()) {
+  const by = new Map(), p = pending(c, s), free = lib.PKG.billing(c.package) === 'free';
+  const at = (d) => { const k = d.slice(0, 7); if (!by.has(k)) by.set(k, { work: 0, goods: 0, min: 0, nb: 0 }); return by.get(k); };
+  const cardPrice = new Map(), cards = db.prepare('SELECT * FROM hour_cards WHERE customer_id=?').all(c.id);
+  for (const l of db.prepare('SELECT l.*, i.period FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.customer_id=?').all(c.id)) {
+    const net = B.net(l);
+    if (l.subscription_id) {
+      const pm = Number((l.description.match(/\((\d+) mdr\.\)/) || [])[1]) || 1;
+      for (let k = 0; k < pm; k++) at(addMonth(l.period, k)).work += net / pm;
+    } else if (l.hour_card_id) { const h = cards.find((x) => x.id === l.hour_card_id); if (h) cardPrice.set(h.id, net / (h.hours * 60)); }
+    else if (l.renewal_id || (l.material_id && l.unit !== 'timer')) at(l.period).goods += net;
+    else at(l.period).work += net;
+  }
+  for (const h of cards) {
+    if (!cardPrice.has(h.id)) cardPrice.set(h.id, h.price / (h.hours * 60));
+    for (const u of db.prepare('SELECT u.minutes, t.date FROM hour_card_use u JOIN time_entries t ON t.id=u.time_entry_id WHERE u.card_id=?').all(h.id)) at(u.date).work += u.minutes * cardPrice.get(h.id);
+    if (h.expires_on && h.expires_on < today()) at(h.expires_on).work += p.left.get(h.id) * cardPrice.get(h.id);
+  }
+  if (!free) {
+    for (const t of p.times) at(t.date).work += t.value + sum(t.used, (u) => u.minutes * cardPrice.get(u.id));
+    for (const m of p.mats) at(m.date)[m.unit === 'timer' ? 'work' : 'goods'] += m.value;
+    for (const m of p.trips) at(m.date).work += m.value;
+  }
+  for (const t of db.prepare('SELECT substr(date,1,7) d, SUM(minutes) n, SUM(CASE WHEN billable=1 THEN 0 ELSE minutes END) nb FROM time_entries WHERE customer_id=? GROUP BY d').all(c.id)) { at(t.d).min += t.n; at(t.d).nb += t.nb; }
+  return { by, periods: new Set(db.prepare('SELECT DISTINCT period FROM invoices WHERE customer_id=?').all(c.id).map((i) => i.period)) };
+}
+function profit(months = 12, customerId = null) {
   const s = getSettings(), cur = today().slice(0, 7), from = addMonth(cur, -months), to = addMonth(cur, -1), keys = Array.from({ length: months }, (_, k) => addMonth(from, k));
-  const inWin = (d) => d.slice(0, 7) >= from && d.slice(0, 7) <= to;
-  const cost = Number(s.cost_rate) > 0 ? Number(s.cost_rate) : null;
+  const cost = costRate(s);
   const rows = [];
-  for (const c of db.prepare('SELECT * FROM customers ORDER BY name').all()) {
-    const billing = lib.PKG.billing(c.package), p = pending(c, s);
-    let work = 0, goods = 0;
-    const cardPrice = new Map();
-    // Kvartals- og årsabonnementer fra før perioden kan dække måneder i den
-    const invs = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period>=? AND period<=?').all(c.id, addMonth(from, -11), to);
-    for (const i of invs) for (const l of lines(i.id)) {
-      const net = B.net(l), here = i.period >= from;
-      if (l.subscription_id) {
-        const pm = Number((l.description.match(/\((\d+) mdr\.\)/) || [])[1]) || 1;
-        for (let k = 0; k < pm; k++) { const m = addMonth(i.period, k); if (m >= from && m <= to) work += net / pm; }
-      } else if (l.hour_card_id || !here) continue;
-      else if (l.renewal_id || (l.material_id && l.unit !== 'timer')) goods += net;
-      else work += net;
-    }
-    for (const h of db.prepare('SELECT * FROM hour_cards WHERE customer_id=?').all(c.id)) {
-      const l = h.invoice_id && db.prepare('SELECT * FROM invoice_lines WHERE hour_card_id=? AND invoice_id=?').get(h.id, h.invoice_id);
-      const price = l ? B.net(l) : h.price; cardPrice.set(h.id, price / (h.hours * 60));
-      const used = db.prepare('SELECT u.minutes, t.date FROM hour_card_use u JOIN time_entries t ON t.id=u.time_entry_id WHERE u.card_id=?').all(h.id);
-      work += sum(used.filter((u) => inWin(u.date)), (u) => u.minutes) * cardPrice.get(h.id);
-      if (h.expires_on && h.expires_on < today() && inWin(h.expires_on)) work += p.left.get(h.id) * cardPrice.get(h.id);
-    }
-    if (billing !== 'free') {
-      for (const t of p.times.filter((x) => inWin(x.date))) work += t.value + sum(t.used, (u) => u.minutes * cardPrice.get(u.id));
-      for (const m of p.mats.filter((x) => inWin(x.date))) if (m.unit === 'timer') work += m.value; else goods += m.value;
-      for (const m of p.trips.filter((x) => inWin(x.date))) work += m.value;
-    }
-    const tm = db.prepare('SELECT COALESCE(SUM(minutes),0) n, COALESCE(SUM(CASE WHEN billable=1 THEN 0 ELSE minutes END),0) nb FROM time_entries WHERE customer_id=? AND substr(date,1,7)>=? AND substr(date,1,7)<=?').get(c.id, from, to);
+  for (const c of db.prepare(`SELECT * FROM customers${customerId ? ' WHERE id=?' : ''} ORDER BY name`).all(...(customerId ? [customerId] : []))) {
+    const billing = lib.PKG.billing(c.package), L = ledger(c, s), ms = keys.map((k) => L.by.get(k)).filter(Boolean);
+    const work = sum(ms, (m) => m.work), goods = sum(ms, (m) => m.goods), tm = { n: sum(ms, (m) => m.min), nb: sum(ms, (m) => m.nb) };
     if (!tm.n && Math.abs(work) < 0.005 && Math.abs(goods) < 0.005) continue;
     const hours = tm.n / 60, rate = lib.hourlyRate(c, s), perHour = hours ? work / hours : null;
     // Måneder, hvor driften burde være faktureret, men hvor der ingen faktura er
     const since = (c.created_at || '').slice(0, 7), until = c.active === 0 && c.ended_at ? c.ended_at.slice(0, 7) : to;
     const live = keys.filter((k) => k >= since && k <= until);
-    const missing = billing === 'monthly' && lib.driftPrice(c) > 0 ? live.filter((k) => !invs.some((i) => i.period === k)).length : 0;
+    const missing = billing === 'monthly' && lib.driftPrice(c) > 0 ? live.filter((k) => !L.periods.has(k)).length : 0;
     const result = cost ? work - hours * cost : null;
     const low = billing !== 'free' && perHour != null && perHour < rate - 0.5;
     rows.push({ id: c.id, name: c.name, package: c.package, billing, active: c.active !== 0, hours, nonBillable: tm.nb / 60, work: r2(work), goods: r2(goods), rate, perHour, cost: cost ? r2(hours * cost) : null, result: result == null ? null : r2(result),
@@ -153,6 +157,29 @@ function profit(months = 12) {
   const key = (r) => (r.state === 'free' ? 1e12 : r.result ?? (r.perHour == null ? 1e9 : r.work - r.hours * r.rate));
   rows.sort((a, b) => key(a) - key(b));
   return { rows, from, to, months, cost, total: { work: r2(sum(rows, (r) => r.work)), hours: sum(rows, (r) => r.hours), result: cost ? r2(sum(rows, (r) => r.result)) : null } };
+}
+
+// Alt om én kundes økonomi til fanen Fakturering på kunden (og det korte tal på overblikket med brief)
+function customer(c, { brief = false } = {}) {
+  const s = getSettings(), free = lib.PKG.billing(c.package) === 'free';
+  const od = new Map(overdue().filter((i) => i.customer_id === c.id).map((i) => [i.id, i]));
+  const invoices = db.prepare('SELECT * FROM invoices WHERE customer_id=? ORDER BY period DESC, id DESC').all(c.id)
+    .map((i) => ({ ...i, gross: gross(i, s), overdue: od.has(i.id), sent: i.status === 'exported' && !/^draft$/i.test(i.dinero_status || '') }));
+  const unpaid = invoices.filter((i) => i.sent), ready = invoices.filter((i) => i.status !== 'paid' && !i.sent);
+  const out = { free, pend: free ? null : summary(c, s), unpaid: r2(sum(unpaid, (i) => i.gross)), unpaidN: unpaid.length, overdueN: od.size, overdueSum: r2(sum([...od.values()], (i) => i.gross)), ready: r2(sum(ready, (i) => i.total)), readyN: ready.length };
+  if (out.pend) out.pend.total = r2(out.pend.timeValue + out.pend.mat + out.pend.kmValue);
+  if (brief) return out;
+  const { by } = ledger(c, s), cur = today().slice(0, 7), cost = costRate(s), E0 = { work: 0, goods: 0, min: 0, nb: 0 };
+  const first = [...by.keys()].filter((k) => k <= cur).sort()[0];
+  const years = [];
+  for (let y = Number(cur.slice(0, 4)); first && y >= Number(first.slice(0, 4)); y--) {
+    const ms = [...by].filter(([k]) => k.startsWith(String(y)) && k <= cur).map((x) => x[1]), work = sum(ms, (m) => m.work), hours = sum(ms, (m) => m.min) / 60;
+    years.push({ y, now: y === Number(cur.slice(0, 4)), from: y === Number(first.slice(0, 4)) && first.slice(5) !== '01' ? first : null, work: r2(work), goods: r2(sum(ms, (m) => m.goods)), hours, perHour: hours ? work / hours : null, result: cost ? r2(work - hours * cost) : null });
+  }
+  // Ændring kun mellem to hele år; et påbegyndt år kan ikke sammenlignes
+  years.forEach((r, i) => { const p = years[i + 1]; r.change = p && !r.now && !p.from && p.work > 0 ? Math.round(((r.work - p.work) / p.work) * 100) : null; });
+  const keys = Array.from({ length: 12 }, (_, k) => addMonth(cur, k - 12)), months = keys.map((k) => ({ k, ...(by.get(k) || E0) }));
+  return { ...out, invoices, years, months, cost, trend: require('./hr').trend(months.map((m) => m.work)), row: profit(12, c.id).rows[0] || null };
 }
 
 // ---------- Dagen i dag ----------
@@ -183,4 +210,4 @@ function day(user, mine) {
   return { deadlines: dl, cases, pme };
 }
 
-module.exports = { today, LATE_DAYS, HOLD_DAYS, LEVELS, pending, unbilled, badCount, overdue, reminders, reminderText, logReminder, profit, day };
+module.exports = { today, LATE_DAYS, HOLD_DAYS, LEVELS, pending, unbilled, customer, badCount, overdue, reminders, reminderText, logReminder, profit, day };

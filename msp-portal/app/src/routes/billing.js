@@ -38,13 +38,13 @@ router.post('/billing/customers/:id/defer', requirePerm('billing'), (req, res) =
   if (!c) return res.status(404).end();
   if (billing.defer(c.id)) audit(req.user.id, 'billing.deferred', c.id, null, req.ip);
   flash(req, 'ok', 'Udskudt. Det kommer med, når kunden skal have en større faktura.');
-  res.redirect('/billing#unbilled');
+  res.redirect(req.body.from === 'customer' ? `/customers/${c.id}?tab=billing` : '/billing#unbilled');
 });
 router.post('/billing/customers/:id/invoice', requirePerm('billing'), (req, res) => {
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(req.params.id);
   if (!c) return res.status(404).end();
   const period = E.today().slice(0, 7), [id] = billing.generate(period, { customerId: c.id, force: true });
-  if (!id) { flash(req, 'error', 'Der er intet at fakturere til kunden.'); return res.redirect('/billing#unbilled'); }
+  if (!id) { flash(req, 'error', 'Der er intet at fakturere til kunden.'); return res.redirect(req.body.from === 'customer' ? `/customers/${c.id}?tab=billing` : '/billing#unbilled'); }
   audit(req.user.id, 'billing.generated', c.id, `${period}: #${id}`, req.ip);
   flash(req, 'ok', 'Kladden er klar. Se den igennem, og godkend den.');
   res.redirect('/billing/' + id);
@@ -207,7 +207,7 @@ router.post('/billing/:id/delete', requirePerm('billing'), (req, res) => {
 });
 
 // ---------- Faste abonnementer pr. kunde ----------
-const subsBack = (id) => `/customers/${id}?tab=subs`;
+const subsBack = (id) => `/customers/${id}?tab=billing#deals`;
 router.post('/customers/:id/subscriptions', requirePerm('billing'), (req, res) => {
   const c = db.prepare('SELECT id FROM customers WHERE id=?').get(req.params.id);
   if (!c) return res.status(404).end();

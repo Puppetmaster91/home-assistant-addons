@@ -19,7 +19,7 @@
 <% if (q.status === 'accepted') { const bl = lines.filter(l => l.billed && l.billed !== 'package'); %>
 <div class="card noprint"><h2>Fakturering</h2>
 <% if (bl.length) { %><table><tr><th>Linje</th><th>Lagt i faktureringen som</th></tr><% bl.forEach(l => { const [k, id] = l.billed.split(':'); %><tr><td><%= l.description %></td><td>
-<% if (k === 'subscription') { %><a href="/customers/<%= q.customer_id %>?tab=subs">Abonnement</a><% } else if (k === 'hour_card') { %><a href="/customers/<%= q.customer_id %>?tab=subs">Klippekort</a><% } else if (k === 'order') { %><a href="/webshop/orders/<%= id %>">Ordre #<%= id %></a> (faktureres ved levering)<% } else { %><a href="/customers/<%= q.customer_id %>?tab=time">Materiale</a> til næste fakturakørsel<% } %></td></tr><% }) %></table><% } %>
+<% if (k === 'subscription') { %><a href="/customers/<%= q.customer_id %>?tab=billing#deals">Abonnement</a><% } else if (k === 'hour_card') { %><a href="/customers/<%= q.customer_id %>?tab=billing#deals">Klippekort</a><% } else if (k === 'order') { %><a href="/webshop/orders/<%= id %>">Ordre #<%= id %></a> (faktureres ved levering)<% } else { %><a href="/customers/<%= q.customer_id %>?tab=time">Materiale</a> til næste fakturakørsel<% } %></td></tr><% }) %></table><% } %>
 <% if (Q.unbilledOnce(q)) { %><p class="small muted">Engangsbeløb og timer er ikke faktureret endnu. Læg dem på næste faktura, når arbejdet er leveret.</p>
 <form method="post" action="/quotes/<%= q.id %>/bill"><%- include('partials/csrf') %><button class="btn">Læg engangsbeløb på næste faktura</button></form><% } else if (!bl.length) { %><p class="small muted">Ingen linjer at fakturere.</p><% } %></div><% } %>
 <div class="card noprint" id="convert"><h2>Projekt og ordre</h2>

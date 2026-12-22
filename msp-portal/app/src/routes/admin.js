@@ -262,7 +262,7 @@ router.post('/scopes/:id/delete', requireRole('director', 'support'), (req, res)
 router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
-  const tab = req.query.tab || 'overview';
+  const tab = req.query.tab === 'subs' ? 'billing' : req.query.tab || 'overview'; // subs: gamle links
   const newProbe = req.session.newProbe || null; delete req.session.newProbe;
   const data = {
     c, tab, newProbe, MON: require('../monitors'), CHK: require('../checks'),
@@ -313,8 +313,9 @@ router.get('/customers/:id', requireRole(...STAFF), async (req, res) => {
       res.set('Cache-Control', 'no-store, private');
     }
   }
-  if (tab === 'subs' || tab === 'time') data.cards = require('../hourcards').forCustomer(c.id);
-  if (tab === 'subs' && require('../auth').may(req.user, 'billing')) { const S = require('../subscriptions'); data.subs = S.forCustomer(c.id); data.SUBS = S; data.DTYPES = require('../devices').TYPES; }
+  if (tab === 'billing' || tab === 'time') data.cards = require('../hourcards').forCustomer(c.id);
+  if (may(req.user, 'billing') && (tab === 'billing' || tab === 'overview')) data.eco = require('../economy').customer(c, { brief: tab === 'overview' });
+  if (tab === 'billing' && may(req.user, 'billing')) { const S = require('../subscriptions'); data.subs = S.forCustomer(c.id); data.SUBS = S; data.DTYPES = require('../devices').TYPES; }
   if (tab === 'cctv') {
     try { data.protect = await unifi.protectCameras(c); } catch (e) { data.protectError = e.message; }
   }

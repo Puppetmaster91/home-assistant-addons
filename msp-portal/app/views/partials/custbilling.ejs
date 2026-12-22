@@ -1,0 +1,35 @@
+<%# Fanen Fakturering på kunden: skyldigt beløb, udvikling og fakturaer. Tallene kommer fra economy.customer(). %>
+<% const k0 = (n) => Math.round(n).toLocaleString('da-DK') + ' kr.', h1 = (n) => n.toLocaleString('da-DK', { maximumFractionDigits: 1 }), T2 = (m) => (m / 60).toFixed(2).replace('.', ','), P = eco.pend, R = eco.row;
+const MON = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'], ml = (k) => MON[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4); %>
+<div class="grid g4">
+<div class="card stat"><div class="n"><%= kr(eco.unpaid) %></div><div class="l">ubetalte fakturaer<%= vatExempt(settings) ? '' : ' inkl. moms' %><% if (eco.overdueN) { %><div class="bad-text">heraf forfaldent <%= kr(eco.overdueSum) %></div><% } %></div></div>
+<% if (P) { %><div class="card stat"><div class="n"><%= kr(P.total) %></div><div class="l">ikke faktureret endnu<%= exVat(settings) %><% if (P.deferredValue) { %><div>heraf udskudt <%= kr(P.deferredValue) %></div><% } %></div></div><% } %>
+<% if (eco.readyN) { %><div class="card stat"><div class="n"><%= kr(eco.ready) %></div><div class="l">på fakturaer, der ikke er sendt<%= exVat(settings) %></div></div><% } %>
+<% if (R) { %><div class="card stat"><div class="n"><%= k0(R.result ?? R.work) %></div><div class="l"><%= R.result != null ? 'fortjeneste seneste 12 mdr.' : 'indtægt seneste 12 mdr.' %> <%- include('trend', { t: eco.trend }) %></div></div><% } %>
+</div>
+
+<% if (P && (P.minutes || P.mat || P.km)) { %><div class="card" id="owed"><div class="tbar"><h2>Ikke faktureret endnu</h2><div class="acts">
+<% if (P.deferred !== 'manual') { %><form method="post" action="/billing/customers/<%= c.id %>/defer"><%- include('csrf') %><input type="hidden" name="from" value="customer"><button class="btn sec">Udskyd</button></form><% } %>
+<form method="post" action="/billing/customers/<%= c.id %>/invoice"><%- include('csrf') %><input type="hidden" name="from" value="customer"><button class="btn">Fakturér nu</button></form></div></div>
+<table><tr><td>Tid <span class="small muted"><%= T2(P.minutes) %> timer</span><% if (P.covered) { %> <span class="small muted"><%= T2(P.covered) %> på klippekort</span><% } %></td><td class="right"><%= kr(P.timeValue) %></td></tr>
+<% if (P.mat) { %><tr><td>Materialer</td><td class="right"><%= kr(P.mat) %></td></tr><% } %><% if (P.km) { %><tr><td>Kørsel <span class="small muted"><%= P.km.toLocaleString('da-DK') %> km</span></td><td class="right"><%= kr(P.kmValue) %></td></tr><% } %></table>
+<p class="small muted"><% if (P.deferred) { %><span class="pill info"><%= P.deferred === 'min' ? 'udskudt, under mindstebeløbet' : 'udskudt' %></span> <% } %><% if (P.late.length) { %><span class="pill bad"><%= T2(P.lateMinutes) %> timer glemt</span> <% } %><% if (can('director','support')) { %><a href="?tab=time">Se hver registrering</a><% } %></p></div><% } %>
+
+<% if (eco.years.length) { const top = Math.max(1, ...eco.months.map(m => m.work)), step = 10 ** Math.floor(Math.log10(top)), max = Math.ceil(top / step) * step, W = 900, HT = 220, PL = 64, PB = 26, PT = 12, bw = (W - PL - 10) / 12, y = (v) => PT + (1 - Math.max(0, v) / max) * (HT - PT - PB); %>
+<div class="grid g2"><div class="card"><h2>Indtægt pr. måned</h2>
+<svg class="mchart" viewBox="0 0 <%= W %> <%= HT %>" role="img" aria-label="Indtægt pr. måned">
+<% [0, .5, 1].forEach(f => { %><line class="grid" x1="<%= PL %>" x2="<%= W - 10 %>" y1="<%= y(max * f) %>" y2="<%= y(max * f) %>"/><text x="<%= PL - 6 %>" y="<%= y(max * f) + 4 %>" text-anchor="end"><%= Math.round(max * f).toLocaleString('da-DK') %></text><% }) %>
+<% eco.months.forEach((m, i) => { const x = PL + bw * i, t = `${ml(m.k)}: ${k0(m.work)}, ${h1(m.min / 60)} timer`; %><g><title><%= t %></title><rect x="<%= x.toFixed(1) %>" y="<%= PT %>" width="<%= bw.toFixed(1) %>" height="<%= HT - PT - PB %>" fill="transparent"/><rect class="cbar" x="<%= (x + bw * .28).toFixed(1) %>" width="<%= (bw * .44).toFixed(1) %>" y="<%= y(m.work).toFixed(1) %>" height="<%= (HT - PB - y(m.work)).toFixed(1) %>" rx="3"/></g><text x="<%= (x + bw / 2).toFixed(1) %>" y="<%= HT - 8 %>" text-anchor="middle"><%= MON[Number(m.k.slice(5)) - 1] %></text><% }) %></svg>
+<p class="small muted">Aftaler og arbejde i de seneste 12 hele måneder<%= exVat(settings) %>. <a href="/billing/profit">Sådan regnes det, og sammenlign med andre kunder</a></p></div>
+<div class="card" style="overflow-x:auto"><div class="tbar"><h2>År for år</h2><% if (R) { %><span class="pill <%= { loss: 'bad', low: 'warn', ok: 'ok', free: '' }[R.state] %>"><%= { loss: 'Underskud', low: 'Under timeprisen', ok: 'God', free: 'Gratis' }[R.state] %></span><% } %></div>
+<table class="ts"><tr><th>År</th><th class="num">Indtægt</th><th class="num">Timer</th><th class="num">Pr. time</th><% if (eco.cost) { %><th class="num">Fortjeneste</th><% } %><th class="num">Varer og licenser</th></tr>
+<% eco.years.forEach(r => { %><tr><td><strong><%= r.y %></strong><% if (r.now) { %><div class="small muted">indtil nu</div><% } else if (r.from) { %><div class="small muted">fra <%= ml(r.from) %></div><% } %></td><td class="num nowrap"><%= k0(r.work) %><% if (r.change != null) { %><div class="small muted"><%= (r.change > 0 ? '+' : '') + r.change %> %</div><% } %></td><td class="num"><%= h1(r.hours) %></td><td class="num nowrap"><%= r.perHour != null ? k0(r.perHour) : '–' %></td>
+<% if (eco.cost) { %><td class="num nowrap"><strong class="<%= r.result < 0 ? 'bad-text' : '' %>"><%= k0(r.result) %></strong></td><% } %><td class="num nowrap muted"><%= r.goods ? k0(r.goods) : '–' %></td></tr><% }) %></table>
+<% if (R && R.raise) { %><p class="small">Hæv med <%= k0(R.raise) %> pr. måned for at nå timeprisen</p><% } %>
+<% if (!eco.cost) { %><p class="small muted">Skriv din <a href="/billing/profit#cost">kostpris pr. time</a> for at se fortjenesten.</p><% } %></div></div><% } %>
+
+<div class="card" id="invoices"><h2>Fakturaer</h2><table><% if (eco.invoices.length) { %><tr><th>Faktura</th><th>Periode</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr><% } %>
+<% const invRow = (i) => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a><%= i.dinero_ref ? ' · Dinero ' + i.dinero_ref : '' %></td><td><%= i.period %></td><td><span class="pill <%= i.overdue ? 'bad' : { paid: 'ok', exported: 'warn', approved: 'warn' }[i.status] || '' %>"><%= i.overdue ? 'forfalden' : { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid: 'betalt' }[i.status] %></span><% if (i.overdue) { %> <a class="btn sm" href="/billing/<%= i.id %>/reminder">Skriv rykker</a><% } %></td><td class="right nowrap"><%= kr(i.total) %></td></tr><% };
+eco.invoices.slice(0, 12).forEach(invRow); %>
+<% if (!eco.invoices.length) { %><tr><td class="muted">Ingen fakturaer endnu.</td></tr><% } %></table>
+<% if (eco.invoices.length > 12) { %><details><summary class="small">Vis ældre fakturaer</summary><table><% eco.invoices.slice(12).forEach(invRow); %></table></details><% } %></div>
