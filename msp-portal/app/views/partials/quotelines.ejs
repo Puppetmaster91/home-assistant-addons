@@ -1,6 +1,6 @@
 <%# Tilbuddets linjer og totaler. edit = vis slet-knapper (kun mens tilbuddet kan rettes) %>
 <table><tr><th>Beskrivelse</th><th class="right">Antal</th><th class="right">Stykpris</th><th class="right">I alt</th><% if (edit) { %><th class="noprint"></th><% } %></tr>
-<% lines.forEach(l => { const kl = Q.kindLabel(l); %><tr><td><%= l.description %><% if (kl) { %><div class="small muted"><%= kl %></div><% } %></td><td class="right"><%= String(l.qty).replace('.', ',') %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %><%= l.kind === 'sub' ? ' /md.' : '' %></td>
+<% lines.forEach(l => { const kl = Q.kindLabel(l); %><tr><% if (l.parent_id) { %><td style="padding-left:1.8rem"><span class="muted" aria-hidden="true">↳ </span><% } else { %><td><% } %><%= l.description %><% if (kl) { %><div class="small muted"><%= kl %></div><% } %></td><td class="right"><%= String(l.qty).replace('.', ',') %></td><td class="right"><%= kr(l.unit_price) %></td><td class="right"><%= kr(l.qty*l.unit_price) %><%= l.kind === 'sub' ? ' /md.' : '' %></td>
 <% if (edit) { %><td class="noprint right"><form method="post" action="/quotes/<%= q.id %>/lines/<%= l.id %>/delete"><%- include('csrf') %><button class="btn sm sec">×</button></form></td><% } %></tr><% }) %>
 <% const cs = edit ? 1 : 0; %>
 <% if (vatExempt(settings)) { %><tr><td colspan="3" class="right"><strong>Engangsbeløb</strong></td><td class="right"><strong><%= kr(totals.once) %></strong></td><% if (cs) { %><td></td><% } %></tr>

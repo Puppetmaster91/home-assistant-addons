@@ -10,6 +10,8 @@ const Q = require('../quotes');
 require('../shop');
 const HOURS = /\b(timer?|time|arbejde|installation|opsætning|konfiguration|montering)\b/i;
 const quoteTotals = Q.totals;
+// Tjek avancen efter en ændring, og sig til, hvis tilbuddet nu skal godkendes
+const recheck = (req, q) => { const m = Q.check(q, req.user); if (m) flash(req, 'error', m); };
 const getQ = (id) => db.prepare('SELECT * FROM quotes WHERE id=?').get(id);
 
 router.get('/quotes', requireRole(...SALES), (req, res) => {
@@ -52,7 +54,7 @@ router.post('/quotes/:id/lines', requireRole(...SALES), (req, res) => {
   const q = getQ(req.params.id);
   if (!q) return res.redirect('/quotes');
   if (!Q.editable(q)) flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
-  else try { Q.addLine(q, req.body); } catch (e) { flash(req, 'error', e.message); }
+  else try { Q.addLine(q, req.body); recheck(req, q); } catch (e) { flash(req, 'error', e.message); }
   res.redirect('/quotes/' + q.id);
 });
 // Vare fra UniFi-priserne, evt. med UI Care
@@ -60,14 +62,56 @@ router.post('/quotes/:id/ui', requireRole(...SALES), (req, res) => {
   const q = getQ(req.params.id);
   if (!q) return res.redirect('/quotes');
   if (!Q.editable(q)) flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
-  else try { require('../uistore').addToQuote(q, req.body); } catch (e) { flash(req, 'error', e.message); }
+  else try { require('../uistore').addToQuote(q, req.body); recheck(req, q); } catch (e) { flash(req, 'error', e.message); }
   res.redirect('/quotes/' + q.id);
 });
 router.post('/quotes/:id/lines/:line/delete', requireRole(...SALES), (req, res) => {
   const q = getQ(req.params.id);
-  if (q && Q.editable(q)) db.prepare('DELETE FROM quote_lines WHERE id=? AND quote_id=?').run(req.params.line, q.id);
+  if (q && Q.editable(q)) { Q.removeLine(q, req.params.line); recheck(req, q); }
   else flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.');
   res.redirect('/quotes/' + req.params.id);
+});
+// Avance pr. linje (m_<linje-id>) eller samme avance på alle linjer (all)
+router.post('/quotes/:id/margin', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id), b = req.body, back = `/quotes/${req.params.id}#avance`;
+  if (!q) return res.redirect('/quotes');
+  if (!Q.editable(q)) { flash(req, 'error', 'Tilbuddet er besvaret og kan ikke længere rettes.'); return res.redirect(back); }
+  try {
+    const all = String(b.all || '').trim();
+    const n = Q.setMarkup(q, Object.fromEntries(Q.lines(q.id).map((l) => [l.id, all || b[`m_${l.id}`]])));
+    if (n) audit(req.user.id, 'quote.margin', q.customer_id, `#${q.id}: ${Q.lines(q.id).filter((l) => q.touched.has(l.id)).map((l) => `${l.description} ${Q.markupOf(l).toFixed(1).replace('.', ',')} %`).join(', ')}`, req.ip);
+    flash(req, 'ok', n ? 'Avancen er rettet.' : 'Ingen ændringer.');
+    recheck(req, q);
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(back);
+});
+// Sælgeren beder om godkendelse af lav avance; ledelsen eller en med rettigheden quotes.approve svarer
+router.post('/quotes/:id/approval/ask', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id), note = String(req.body.note || '').trim().slice(0, 1000);
+  if (!q) return res.redirect('/quotes');
+  if (!Q.needsApproval(q)) flash(req, 'error', 'Tilbuddet kræver ikke godkendelse.');
+  else {
+    Q.askApproval(q, req.user, note);
+    audit(req.user.id, 'quote.approval_requested', q.customer_id, `#${q.id}${note ? ': ' + note : ''}`, req.ip);
+    Q.notifyApproval(q, req.user, 'ask', note).catch((e) => console.error('Tilbudsmail:', e.message));
+    flash(req, 'ok', 'Tilbuddet er sendt til intern godkendelse.');
+  }
+  res.redirect(`/quotes/${q.id}#godkend`);
+});
+router.post('/quotes/:id/approval', requireRole(...SALES), (req, res) => {
+  const q = getQ(req.params.id), ok = req.body.ok === '1', note = String(req.body.note || '').trim().slice(0, 1000);
+  if (!q) return res.redirect('/quotes');
+  if (!Q.canApprove(req.user)) return res.status(403).render('error', { title: 'Ingen adgang', message: 'Du kan ikke godkende tilbud.' });
+  if (!Q.needsApproval(q)) flash(req, 'error', 'Tilbuddet kræver ikke godkendelse.');
+  else if (req.body.key !== Q.lineKey(q.id)) flash(req, 'error', 'Tilbuddet er ændret, siden du åbnede siden. Se det igennem igen.');
+  else {
+    const asked = q.asked_by;
+    Q.decideApproval(q, req.user, ok, note);
+    audit(req.user.id, ok ? 'quote.approval_granted' : 'quote.approval_refused', q.customer_id, `#${q.id}${note ? ': ' + note : ''}`, req.ip);
+    if (asked && asked !== req.user.id) Q.notifyApproval(q, req.user, ok ? 'ok' : 'no', note).catch((e) => console.error('Tilbudsmail:', e.message));
+    flash(req, 'ok', ok ? 'Avancen er godkendt. Tilbuddet kan nu sendes.' : 'Avancen er afvist.');
+  }
+  res.redirect('/quotes/' + q.id);
 });
 // Oplysninger: titel, gyldighed, timepris, tekst til kunden og hvornår engangsbeløb faktureres
 router.post('/quotes/:id/edit', requireRole(...SALES), (req, res) => {
@@ -88,6 +132,7 @@ router.post('/quotes/:id/send', requireRole(...SALES), (req, res) => {
   if (!q.customer_id) { flash(req, 'error', 'Tilbud til en ny kunde kan ikke godkendes i portalen, da kunden ikke har et login endnu. Registrér svaret under Status.'); return res.redirect('/quotes/' + q.id); }
   if (!Q.lines(q.id).length) { flash(req, 'error', 'Tilføj mindst én linje, før tilbuddet sendes.'); return res.redirect('/quotes/' + q.id); }
   if (!Q.editable(q)) { flash(req, 'error', 'Tilbuddet er allerede besvaret.'); return res.redirect('/quotes/' + q.id); }
+  if (Q.needsApproval(q)) { flash(req, 'error', 'Avancen er under grænsen. Tilbuddet skal godkendes internt først.'); return res.redirect(`/quotes/${q.id}#godkend`); }
   db.prepare("UPDATE quotes SET status='sent', sent_at=datetime('now') WHERE id=?").run(q.id);
   audit(req.user.id, 'quote.sent', q.customer_id, `#${q.id}`, req.ip);
   Q.notifySent(q).catch((e) => console.error('Tilbudsmail:', e.message));
@@ -100,6 +145,7 @@ router.post('/quotes/:id/status', requireRole(...SALES), (req, res) => {
   const status = ['draft', 'sent', 'accepted', 'rejected'].includes(req.body.status) ? req.body.status : q.status;
   if (status === q.status) return res.redirect('/quotes/' + q.id);
   if (q.status === 'accepted' && q.billed_at) { flash(req, 'error', 'Tilbuddet er godkendt og lagt i faktureringen. Ret abonnementer, klippekort og materialer på kunden.'); return res.redirect('/quotes/' + q.id); }
+  if (['sent', 'accepted'].includes(status)) if (Q.needsApproval(q)) { flash(req, 'error', 'Avancen er under grænsen. Tilbuddet skal godkendes internt først.'); return res.redirect(`/quotes/${q.id}#godkend`); }
   const who = String(req.body.decided_name || '').trim().slice(0, 120) || 'kunden';
   const via = `${String(req.body.how || '').trim().slice(0, 60) || 'registreret'} af ${req.user.name}`;
   if (status === 'accepted') {
@@ -130,6 +176,7 @@ router.post('/quotes/:id/convert', requireRole(...SALES), (req, res) => {
   const q = db.prepare('SELECT * FROM quotes WHERE id=?').get(req.params.id);
   if (!q) return res.redirect('/quotes');
   if (!q.customer_id) { flash(req, 'error', 'Sæt tilbuddet til Accepteret først, så kunden bliver oprettet.'); return res.redirect('/quotes/' + q.id); }
+  if (Q.needsApproval(q)) { flash(req, 'error', 'Avancen er under grænsen. Tilbuddet skal godkendes internt først.'); return res.redirect(`/quotes/${q.id}#godkend`); }
   const b = req.body, pick = (k) => new Set([].concat(b[k] || []).map(Number));
   const lines = Q.lines(q.id);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(q.customer_id);

@@ -7,6 +7,7 @@
 <div class="card">
 <%- include('partials/sender') %>
 <h2><%= q.title %></h2>
+<% if (Q.needsApproval(q)) { %><p class="bad-text"><strong>Kladde: ikke godkendt internt endnu</strong></p><% } %>
 <p>Til: <strong><%= q.cname || q.prospect_name %></strong><br><span class="small muted"><%= fmtDate(q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
 <% if (q.notes) { %><p style="white-space:pre-line"><%= q.notes %></p><% } %>
 <%- include('partials/quotelines', { edit: ed }) %>
@@ -27,9 +28,20 @@
   $('ui-care').disabled = !!o && !o.dataset.care; if ($('ui-care').disabled) $('ui-care').checked = false; };
   $('ui-sku').addEventListener('input', up); }</script><% } %>
 <% } else { %><p class="small muted noprint">Tilbuddet er besvaret og kan ikke længere rettes. Lav et nyt tilbud for at tilbyde mere.</p><% } %></div>
-<% const mg = Q.margin(lines); if (mg) { %><div class="card noprint"><h2>Kostpris og avance</h2><p class="small muted">Kun til internt brug. Kunden ser det ikke, og det kommer ikke med på udskriften.</p>
-<table><tr><th>Linje</th><th class="right">Kostpris</th><th class="right">Salgspris</th><th class="right">Avance</th></tr><% mg.lines.forEach(l => { %><tr><td><%= l.description %></td><td class="right"><%= kr(l.qty * l.cost) %></td><td class="right"><%= kr(l.qty * l.unit_price) %></td><td class="right"><%= kr(l.qty * (l.unit_price - l.cost)) %></td></tr><% }) %>
-<tr><td><strong>I alt</strong></td><td class="right"><strong><%= kr(mg.cost) %></strong></td><td class="right"><strong><%= kr(mg.sale) %></strong></td><td class="right"><strong><%= kr(mg.profit) %><%= mg.pct == null ? '' : ' (' + mg.pct.toFixed(1).replace('.', ',') + ' %)' %></strong></td></tr></table></div><% } %>
+<% const mg = Q.margin(lines), need = Q.needsApproval(q), boss = Q.canApprove(user), p1 = (n) => n.toFixed(1).replace('.', ','), mn = String(Q.minMarkup()).replace('.', ','); if (mg) { %><div class="card noprint" id="avance"><h2>Kostpris og avance</h2><p class="small muted">Kun til internt brug. Kunden ser det ikke, og det kommer ikke med på udskriften.</p>
+<form method="post" action="/quotes/<%= q.id %>/margin"><%- include('partials/csrf') %><table class="stack"><tr><th>Linje</th><th class="right">Kostpris</th><th class="right">Salgspris</th><th class="right">Avance</th><th class="right">Avance i %</th></tr>
+<% mg.lines.forEach(l => { const pc = Q.markupOf(l); %><tr><td<% if (l.parent_id) { %> style="padding-left:1.8rem"<% } %>><%= l.description %><% if (Q.low(l)) { %> <span class="pill warn">under grænsen</span><% } %></td><td class="right" data-label="Kostpris"><%= kr(l.qty * l.cost) %></td><td class="right" data-label="Salgspris"><%= kr(l.qty * l.unit_price) %></td><td class="right" data-label="Avance"><%= kr(l.qty * (l.unit_price - l.cost)) %></td>
+<td class="right" data-label="Avance i %"><% if (ed && pc != null) { %><input name="m_<%= l.id %>" value="<%= p1(pc) %>" inputmode="decimal" aria-label="Avance i %" style="width:90px;text-align:right"><% } else { %><%= pc == null ? '–' : p1(pc) + ' %' %><% } %></td></tr><% }) %>
+<tr><td><strong>I alt</strong></td><td class="right" data-label="Kostpris"><strong><%= kr(mg.cost) %></strong></td><td class="right" data-label="Salgspris"><strong><%= kr(mg.sale) %></strong></td><td class="right" data-label="Avance"><strong><%= kr(mg.profit) %></strong></td><td class="right" data-label="Avance i %"><strong><%= mg.pct == null ? '–' : p1(mg.pct) + ' %' %></strong></td></tr></table>
+<% if (ed) { %><div class="row" style="margin-top:.5rem"><div style="max-width:220px"><label>Samme avance på alle (%)</label><input name="all" inputmode="decimal" placeholder="Valgfri"></div><button class="btn shrink">Gem avance</button></div>
+<p class="small muted">Avancen er procent oven i kostprisen. Sælgere kan selv gå ned til <%= mn %> %. Lavere skal godkendes, før tilbuddet kan sendes.</p><% } %></form></div><% } %>
+<% if (need) { %><div class="card noprint" id="godkend"><h2>Intern godkendelse</h2>
+<p><span class="pill warn"><%= q.approval === 'pending' ? 'venter på godkendelse' : q.approval === 'rejected' ? 'avance afvist' : 'kræver godkendelse' %></span></p>
+<p class="small">Avancen er under grænsen på <%= mn %> %, så tilbuddet kan ikke sendes endnu.</p>
+<% if (q.approval === 'pending' && q.approval_ask) { %><p class="small"><strong>Begrundelse:</strong> <span><%= q.approval_ask %></span></p><% } %><% if (q.approval === 'rejected' && q.approval_note) { %><p class="small"><strong>Kommentar:</strong> <span><%= q.approval_note %></span></p><% } %>
+<% if (boss) { %><form method="post" action="/quotes/<%= q.id %>/approval"><%- include('partials/csrf') %><input type="hidden" name="key" value="<%= Q.lineKey(q.id) %>"><label>Kommentar</label><input name="note" maxlength="1000"><p><button class="btn ok" name="ok" value="1">Godkend avancen</button> <button class="btn bad" name="ok" value="0">Afvis</button></p></form>
+<% } else if (q.approval === 'pending') { %><p class="small muted">Du får besked på mail, når der er svaret. Du kan også hæve avancen.</p>
+<% } else { %><form method="post" action="/quotes/<%= q.id %>/approval/ask"><%- include('partials/csrf') %><label>Begrundelse (valgfri)</label><input name="note" maxlength="1000" placeholder="Fx stor ordre eller konkurrerende tilbud"><p><button class="btn">Bed om godkendelse</button></p></form><% } %></div><% } %>
 <% if (q.status === 'accepted') { const bl = lines.filter(l => l.billed && l.billed !== 'package'); %>
 <div class="card noprint"><h2>Fakturering</h2>
 <% if (bl.length) { %><table><tr><th>Linje</th><th>Lagt i faktureringen som</th></tr><% bl.forEach(l => { const [k, id] = l.billed.split(':'); %><tr><td><%= l.description %></td><td>
@@ -71,7 +83,7 @@
 <p><button class="btn">Gem</button></p></form><% } %>
 <div class="card"><h2>Kundens godkendelse</h2>
 <% if (ed) { %><% if (q.customer_id) { %><p class="small muted"><%= q.status === 'sent' ? 'Tilbuddet ligger i kundeportalen og venter på kundens svar. Sender du igen, får kunden en ny mail.' : 'Send tilbuddet, så kan kunden se det og godkende eller afvise det i kundeportalen. Kunden får en mail med et link.' %></p>
-<form method="post" action="/quotes/<%= q.id %>/send"><%- include('partials/csrf') %><button class="btn"><%= q.status === 'sent' ? 'Send igen' : 'Send til kunden' %></button></form>
+<form method="post" action="/quotes/<%= q.id %>/send"><%- include('partials/csrf') %><button class="btn" <%= need ? 'disabled' : '' %>><%= q.status === 'sent' ? 'Send igen' : 'Send til kunden' %></button></form>
 <% } else { %><p class="small muted">Tilbud til en ny kunde kan ikke godkendes i portalen, da kunden ikke har et login endnu. Registrér svaret nedenfor.</p><% } %><% } %>
 <% if (q.status === 'accepted') { %><p class="small">Godkendt. Abonnementer og klippekort er oprettet på kunden<%= q.bill_once === 'manual' ? '' : ', og engangsbeløb er lagt på næste faktura' %>.</p><% } %>
 <% if (q.status === 'rejected') { %><p class="small">Afvist.</p><% } %>

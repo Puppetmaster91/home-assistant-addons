@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS ui_prices (
 
 // Butikkens kategorier: main/category er den første, varen står i (overskrifterne); cats er alle, fx '|Switching|Switching › Utility|' (filteret)
 { const has = db.prepare('PRAGMA table_info(ui_products)').all().map((c) => c.name);
-  for (const [c, d] of [['main', 'TEXT'], ['cats', 'TEXT'], ['cat_sort', 'INTEGER']]) if (!has.includes(c)) db.exec(`ALTER TABLE ui_products ADD COLUMN ${c} ${d}`); }
+  for (const [c, d] of [['main', 'TEXT'], ['cats', 'TEXT'], ['cat_sort', 'INTEGER'], ['image', 'TEXT'], ['descr', 'TEXT']]) if (!has.includes(c)) db.exec(`ALTER TABLE ui_products ADD COLUMN ${c} ${d}`); }
 
 const DK_VAT = 25; // butikkens danske moms; uafhængig af, om virksomheden selv er momsregistreret
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
@@ -32,6 +32,8 @@ const incVat = (n) => (n == null ? null : r2(n * (1 + DK_VAT / 100)));
 const cost = (n, currency) => (n == null ? null : lib.vatExempt() ? incVat(dkk(n, currency)) : dkk(n, currency));
 const salePrice = (c) => (c == null ? null : r2(c * (1 + opt().markup / 100)));
 
+// Billede fra butikkens billedserver i den ønskede bredde (serveren kender 96, 256, 384 og 640)
+const img = (p, w = 384) => (p.image ? `https://images.svc.ui.com/?u=${encodeURIComponent(p.image)}&q=75&w=${w}` : '');
 const get = (id) => db.prepare('SELECT * FROM ui_products WHERE id=?').get(id);
 const history = (id) => db.prepare('SELECT day, price, care FROM ui_prices WHERE product_id=? ORDER BY day').all(id);
 // [[hovedkategori, [underkategorier]]] i butikkens rækkefølge
@@ -54,13 +56,13 @@ function store(items, day = today()) {
   let changed = 0;
   db.transaction(() => {
     for (const i of seen.values()) {
-      const v = { sku: i.sku, name: i.name, category: i.category || null, main: i.main || null, cats: i.cats || null, cat_sort: i.cat_sort ?? null, url: i.url || null, currency: i.currency, price: i.price, regular: i.regular ?? null, care: i.care ?? null, surcharge: i.surcharge ?? null, care_on: i.care_on ?? null, sold_out_on: i.sold_out_on ?? null, restock_on: i.restock_on ?? null, in_stock: i.in_stock == null ? null : i.in_stock ? 1 : 0, day };
+      const v = { sku: i.sku, name: i.name, category: i.category || null, main: i.main || null, cats: i.cats || null, cat_sort: i.cat_sort ?? null, image: i.image || null, descr: i.descr || null, url: i.url || null, currency: i.currency, price: i.price, regular: i.regular ?? null, care: i.care ?? null, surcharge: i.surcharge ?? null, care_on: i.care_on ?? null, sold_out_on: i.sold_out_on ?? null, restock_on: i.restock_on ?? null, in_stock: i.in_stock == null ? null : i.in_stock ? 1 : 0, day };
       const old = db.prepare('SELECT * FROM ui_products WHERE sku=?').get(i.sku);
       let id = old?.id;
-      if (!old) id = db.prepare(`INSERT INTO ui_products(sku,name,category,main,cats,cat_sort,url,currency,price,surcharge,regular,care,care_on,in_stock,sold_out_on,restock_on,first_seen,seen_on)
-        VALUES (@sku,@name,@category,@main,@cats,@cat_sort,@url,@currency,@price,@surcharge,@regular,@care,@care_on,@in_stock,@sold_out_on,@restock_on,@day,@day)`).run(v).lastInsertRowid;
+      if (!old) id = db.prepare(`INSERT INTO ui_products(sku,name,category,main,cats,cat_sort,image,descr,url,currency,price,surcharge,regular,care,care_on,in_stock,sold_out_on,restock_on,first_seen,seen_on)
+        VALUES (@sku,@name,@category,@main,@cats,@cat_sort,@image,@descr,@url,@currency,@price,@surcharge,@regular,@care,@care_on,@in_stock,@sold_out_on,@restock_on,@day,@day)`).run(v).lastInsertRowid;
       else {
-        db.prepare('UPDATE ui_products SET name=@name,category=@category,main=@main,cats=@cats,cat_sort=@cat_sort,url=@url,currency=@currency,price=@price,surcharge=@surcharge,regular=@regular,care=@care,care_on=@care_on,in_stock=@in_stock,sold_out_on=@sold_out_on,restock_on=@restock_on,seen_on=@day,gone_on=NULL WHERE sku=@sku').run(v);
+        db.prepare('UPDATE ui_products SET name=@name,category=@category,main=@main,cats=@cats,cat_sort=@cat_sort,image=@image,descr=@descr,url=@url,currency=@currency,price=@price,surcharge=@surcharge,regular=@regular,care=@care,care_on=@care_on,in_stock=@in_stock,sold_out_on=@sold_out_on,restock_on=@restock_on,seen_on=@day,gone_on=NULL WHERE sku=@sku').run(v);
         if (old.price !== i.price) { changed++; db.prepare('UPDATE ui_products SET prev_price=?, changed_on=? WHERE id=?').run(old.price, day, id); }
       }
       if (!old || old.price !== v.price || old.care !== v.care) db.prepare('INSERT INTO ui_prices(product_id,day,price,care) VALUES (?,?,?,?) ON CONFLICT(product_id,day) DO UPDATE SET price=excluded.price, care=excluded.care').run(id, day, v.price, v.care);
@@ -78,8 +80,9 @@ function addToQuote(q, b) {
   if (b.care && care == null) throw new Error('Butikken har ikke UI Care til den vare.');
   const own = String(b.unit_price || '').trim();
   db.transaction(() => {
-    Q.addLine(q, { kind: 'once', description: `${p.name} (${p.sku})`, qty: b.qty, unit_price: own || salePrice(c) }, c);
-    if (b.care) Q.addLine(q, { kind: 'once', description: `UI Care til ${p.name}`, qty: b.qty, unit_price: salePrice(care) }, care);
+    const id = Q.addLine(q, { kind: 'once', description: `${p.name} (${p.sku})`, qty: b.qty, unit_price: own || salePrice(c) }, c);
+    if (b.care) Q.addLine(q, { kind: 'once', description: `UI Care til ${p.name}`, qty: b.qty, unit_price: salePrice(care) }, care, id); // underlinje: slettes med produktet
+    q.touched = new Set(db.prepare('SELECT id FROM quote_lines WHERE id=? OR parent_id=?').all(id, id).map((l) => l.id));
   })();
 }
 
@@ -91,6 +94,7 @@ const carry = (ids, on) => db.transaction(() => { for (const id of ids) db.prepa
 const BASE = process.env.UI_STORE_URL || 'https://eu.store.ui.com';
 const PAUSE = process.env.UI_STORE_URL ? 0 : 700;
 const CARE_DAYS = 7;
+const FORMAT = '2'; // hæv, når varerne får nye felter, der skal hentes efter en opdatering
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function load(path) {
   let err;
@@ -130,7 +134,7 @@ function variants(p, category) {
   return use.map((v) => {
     const extra = use.length > 1 ? (v.optionValueIds || []).map((id) => title[id]).filter(Boolean).join(', ') : '';
     const base = eur(v.displayPrice), price = eur(v.displayPriceWithSurcharges) || base, reg = eur(v.displayRegularPrice);
-    return { sku: v.sku, name: (p.title || p.name) + (extra ? `, ${extra}` : ''), url: `${BASE}/eu/en/category/${category}/products/${p.slug}`, path: `/category/${category}/products/${p.slug}`,
+    return { sku: v.sku, image: /^https:\/\/cdn\.ecomm\.ui\.com\//.test(p.thumbnail?.url || '') ? p.thumbnail.url : null, descr: text((p.shortDescription || '').replace(/<[^>]+>/g, '')).slice(0, 300) || null, name: (p.title || p.name) + (extra ? `, ${extra}` : ''), url: `${BASE}/eu/en/category/${category}/products/${p.slug}`, path: `/category/${category}/products/${p.slug}`,
       currency: v.displayPrice.currency, price, surcharge: price > base ? r2(price - base) : null, regular: reg ? r2(reg + price - base) : null, hasCare: !!v.hasUiCare, in_stock: v.status === 'Available',
       sold_out_on: v.status === 'Available' ? null : (v.soldOutAt || '').slice(0, 10) || null, restock_on: v.status === 'Available' ? null : (v.restockEtaAt || '').slice(0, 10) || null };
   });
@@ -181,7 +185,7 @@ let running = null;
 function refresh() {
   return running ||= (async () => {
     const at = new Date().toISOString();
-    try { const c = await crawl(), r = store(c.items); setSetting('uistore.cats', JSON.stringify(c.cats)); setSetting('uistore.state', JSON.stringify({ at, tried: at, day: today(), ...r })); return r; }
+    try { const c = await crawl(), r = store(c.items); setSetting('uistore.cats', JSON.stringify(c.cats)); setSetting('uistore.format', FORMAT); setSetting('uistore.state', JSON.stringify({ at, tried: at, day: today(), ...r })); return r; }
     catch (e) { setSetting('uistore.state', JSON.stringify({ ...state(), tried: at, error: e.message })); throw e; }
     finally { running = null; }
   })();
@@ -190,11 +194,11 @@ function refresh() {
 async function tick() {
   if (running || !opt().auto) return;
   const s = state();
-  const old = s?.at && !getSettings()['uistore.cats']; // hentet før kategorierne kom med: hent igen med det samme
+  const old = s?.at && getSettings()['uistore.format'] !== FORMAT; // hentet af en ældre version: hent igen med det samme
   if (s?.day === today() && !s.error && !old) return;
   if (s?.at && !old && hourNow() < 5) return;
   if (s?.error && Date.now() - Date.parse(s.tried) < 3 * 36e5) return;
   await refresh();
 }
 
-module.exports = { opt, dkk, incVat, cost, salePrice, get, history, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };
+module.exports = { opt, img, dkk, incVat, cost, salePrice, get, history, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };

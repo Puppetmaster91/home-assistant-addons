@@ -1,3 +1,10 @@
+## 0.74.0
+- Tilbud: UI Care står som en underlinje under produktet. Sletter du produktet, forsvinder UI Care også. UI Care kan stadig slettes alene.
+- Tilbud: ret avancen i procent på hver linje, eller sæt samme avance på alle, under Kostpris og avance.
+- Laveste avance for sælgere (Salg → UniFi-priser, nederst): går en sælger lavere, skal tilbuddet godkendes, før det kan sendes, registreres som accepteret eller blive til en ordre. Ledelse og brugere med den nye rettighed Godkende tilbud kan godkende og får en mail. Et tilbud, der allerede er sendt, trækkes tilbage, hvis avancen rettes ned under grænsen.
+- Kun dem, der kan godkende tilbud, kan rette avancen, grænsen og eurokursen under UniFi-priser.
+- UniFi-priser ligner nu butikken med faner og ikoner, underfaner og varekort med billede. Skift mellem Kort og Liste øverst. Billederne hentes direkte fra butikkens billedserver.
+
 ## 0.73.1
 - UniFi-priser: varerne er delt op i de samme kategorier som i UniFi-butikken, fx Switching, WiFi og Physical Security, med underkategorier som overskrifter. Tryk på en kategori for at folde den ud, eller vælg den i filteret. Står en vare i flere kategorier i butikken, findes den i dem alle med filteret. Varerne hentes igen af sig selv efter opdateringen, så kategorierne kommer med.
 

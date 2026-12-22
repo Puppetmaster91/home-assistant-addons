@@ -21,6 +21,14 @@ if (!has('materials', 'unit')) db.exec('ALTER TABLE materials ADD COLUMN unit TE
 
 // Kostpris pr. stk. (fx fra UniFi-priser): kun internt, aldrig til kunden
 if (!has('quote_lines', 'cost')) db.exec('ALTER TABLE quote_lines ADD COLUMN cost REAL');
+// Underlinjer (UI Care under produktet) og godkendelse af lav avance. approved_price = laveste pris, der er godkendt på linjen
+if (!has('quote_lines', 'parent_id')) {
+  db.exec('ALTER TABLE quote_lines ADD COLUMN parent_id INTEGER');
+  // Linjer fra 0.73: UI Care blev lagt på lige efter produktet
+  db.exec("UPDATE quote_lines SET parent_id=(SELECT p.id FROM quote_lines p WHERE p.id=quote_lines.id-1 AND p.quote_id=quote_lines.quote_id AND p.cost IS NOT NULL AND instr(p.description, substr(quote_lines.description, 13) || ' (')=1) WHERE cost IS NOT NULL AND description LIKE 'UI Care til %'");
+}
+if (!has('quote_lines', 'approved_price')) db.exec('ALTER TABLE quote_lines ADD COLUMN approved_price REAL');
+for (const [c, d] of [['approval', 'TEXT'], ['approval_note', 'TEXT'], ['approval_ask', 'TEXT'], ['approval_by', 'INTEGER'], ['approval_at', 'TEXT'], ['asked_by', 'INTEGER']]) if (!has('quotes', c)) db.exec(`ALTER TABLE quotes ADD COLUMN ${c} ${d}`);
 
 const KINDS = { once: 'Engangsbeløb', hours: 'Timer', sub: 'Abonnement', card: 'Klippekort' };
 const STATUS = { draft: ['', 'kladde'], sent: ['warn', 'afventer kunden'], accepted: ['ok', 'godkendt'], rejected: ['bad', 'afvist'] };
@@ -53,7 +61,7 @@ const expired = (q) => !!(q.valid_until && q.valid_until < today());
 
 const num = (v) => { const t = String(v ?? '').replace(/\s/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
 // Ny linje fra formularen. Timer uden pris får tilbuddets timepris.
-function addLine(q, b, cost = null) {
+function addLine(q, b, cost = null, parentId = null) {
   // Fra prislisten: ydelsens felter er standard, og det, der er skrevet i formularen, vinder
   const sv = b.service_id ? SV.get(b.service_id) : null;
   if (b.service_id && !sv) throw new Error('Ydelsen findes ikke.');
@@ -75,8 +83,8 @@ function addLine(q, b, cost = null) {
   const pm = SUBS.PERIODS[b.period_months] ? Number(b.period_months) : 1;
   const sort = db.prepare('SELECT COALESCE(MAX(sort),0)+1 n FROM quote_lines WHERE quote_id=?').get(q.id).n;
   const basis = kind === 'sub' && sv ? sv.basis : 'fixed';
-  db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,period_months,sort,basis,device_type,service_id,cost) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(q.id, description, qty, price, kind === 'sub' ? 1 : 0, kind, kind === 'sub' ? pm : 1, sort, basis, basis === 'devices' ? sv.device_type : null, sv ? sv.id : null, cost);
+  return db.prepare('INSERT INTO quote_lines(quote_id,description,qty,unit_price,recurring,kind,period_months,sort,basis,device_type,service_id,cost,parent_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(q.id, description, qty, price, kind === 'sub' ? 1 : 0, kind, kind === 'sub' ? pm : 1, sort, basis, basis === 'devices' ? sv.device_type : null, sv ? sv.id : null, cost, parentId).lastInsertRowid;
 }
 // Avance på de linjer, der har en kostpris
 function margin(ls) {
@@ -84,6 +92,66 @@ function margin(ls) {
   if (!w.length) return null;
   const cost = sum((l) => l.cost), sale = sum((l) => l.unit_price);
   return { lines: w, cost, sale, profit: r2(sale - cost), pct: cost ? (sale / cost - 1) * 100 : null };
+}
+
+// Slet en linje sammen med dens underlinjer
+const removeLine = (q, id) => db.prepare('DELETE FROM quote_lines WHERE quote_id=? AND (id=? OR parent_id=?)').run(q.id, id, id);
+
+// ---------- Avance og godkendelse ----------
+// Sælgere må selv gå ned til settings quote_min_markup (procent oven i kostprisen). Lavere kræver godkendelse af ledelsen
+// eller rettigheden quotes.approve, før tilbuddet kan sendes, registreres som accepteret eller laves til ordre.
+const minMarkup = () => { const n = Number(getSettings().quote_min_markup ?? 0); return Number.isFinite(n) ? n : 0; };
+const canApprove = (u) => { const { is, may } = require('./auth'); return is(u, 'director') || may(u, 'quotes.approve'); };
+const markupOf = (l) => (l.cost > 0 ? (l.unit_price / l.cost - 1) * 100 : null);
+const priceAt = (l, pct) => r2(l.cost * (1 + pct / 100));
+const low = (l) => l.cost > 0 && l.unit_price < priceAt(l, minMarkup()) - 0.005 && !(l.approved_price != null && l.unit_price >= l.approved_price - 0.005);
+const lowLines = (id) => lines(id).filter(low);
+const needsApproval = (q) => q.status === 'draft' && lowLines(q.id).length > 0;
+// Fingeraftryk af linjerne, så man kun godkender det, man har set
+const lineKey = (id) => require('crypto').createHash('sha256').update(JSON.stringify(lines(id).map((l) => [l.id, l.qty, l.unit_price]))).digest('hex').slice(0, 16);
+const approveLines = (ls) => { for (const l of ls) db.prepare('UPDATE quote_lines SET approved_price=unit_price WHERE id=?').run(l.id); };
+// Efter enhver ændring af linjerne. Et sendt tilbud trækkes tilbage, hvis det nu kræver godkendelse, så kunden ikke kan nå at sige ja.
+function check(q, user) {
+  let bad = lowLines(q.id);
+  if (bad.length && canApprove(user)) { approveLines(q.status === 'sent' ? bad : bad.filter((l) => q.touched?.has(l.id))); bad = lowLines(q.id); }
+  if (!bad.length) { db.prepare("UPDATE quotes SET approval=NULL, approval_ask=NULL WHERE id=? AND approval IN ('pending','rejected')").run(q.id); return null; }
+  const min = String(minMarkup()).replace('.', ',');
+  if (q.status === 'sent') { db.prepare("UPDATE quotes SET status='draft' WHERE id=?").run(q.id); return `Avancen er nu under grænsen på ${min} %. Tilbuddet er trukket tilbage fra kunden og skal godkendes, før det kan sendes igen.`; }
+  return `Avancen er under grænsen på ${min} %. Tilbuddet skal godkendes, før det kan sendes.`;
+}
+// Ret avancen: { linje-id: procent }. Kun linjer med kostpris. Returnerer antal ændrede linjer.
+function setMarkup(q, map) {
+  const todo = [];
+  for (const l of lines(q.id)) {
+    if (!(l.cost > 0) || map[l.id] === undefined || String(map[l.id]).trim() === '') continue;
+    const pct = num(map[l.id]);
+    if (!Number.isFinite(pct) || pct < -100 || pct > 1000) throw new Error('Avancen skal være et tal mellem -100 og 1000.');
+    if (Math.abs(pct - Number(markupOf(l).toFixed(1))) < 0.001) continue; // uændret i feltet
+    const price = priceAt(l, pct);
+    if (price !== l.unit_price) todo.push([price, l.id]);
+  }
+  db.transaction(() => { for (const t of todo) db.prepare('UPDATE quote_lines SET unit_price=? WHERE id=?').run(...t); })();
+  q.touched = new Set(todo.map((t) => t[1]));
+  return todo.length;
+}
+function askApproval(q, user, note) {
+  db.prepare("UPDATE quotes SET approval='pending', approval_ask=?, approval_note=NULL, asked_by=?, approval_by=NULL, approval_at=datetime('now') WHERE id=?").run(note || null, user.id, q.id);
+}
+function decideApproval(q, user, ok, note) {
+  db.transaction(() => {
+    if (ok) approveLines(lowLines(q.id));
+    db.prepare("UPDATE quotes SET approval=?, approval_note=?, approval_by=?, approval_at=datetime('now') WHERE id=?").run(ok ? 'approved' : 'rejected', note || null, user.id, q.id);
+  })();
+}
+const pendingApprovals = () => db.prepare("SELECT * FROM quotes WHERE approval='pending' AND status='draft'").all().filter(needsApproval).length;
+async function notifyApproval(q, user, step, note) {
+  const mail = require('./mail'); if (!mail.on()) return;
+  const U = require('./users'), R = require('./rbac');
+  const to = step === 'ask' ? [...R.usersWith({ area: 'director' }), ...R.usersWith({ perm: 'quotes.approve' })].filter((u) => U.canLogin(u)) : db.prepare('SELECT email FROM users WHERE id=? AND active=1').all(q.asked_by || q.created_by);
+  const m = margin(lines(q.id)), pct = m?.pct == null ? '' : ` Samlet avance: ${m.pct.toFixed(1).replace('.', ',')} %.`;
+  await mail.send({ to: [...new Set(to.map((u) => u.email))], subject: `Tilbud #${q.id} ${step === 'ask' ? 'venter på godkendelse' : step === 'ok' ? 'er godkendt til at sende' : 'er ikke godkendt'}`,
+    text: [step === 'ask' ? `${user.name} beder om godkendelse af tilbuddet "${q.title}", fordi avancen er under grænsen.${pct}` : `${user.name} har ${step === 'ok' ? 'godkendt' : 'afvist'} avancen på tilbuddet "${q.title}".`,
+      note ? `Kommentar: ${note}` : '', portalLink(`/quotes/${q.id}`)].filter(Boolean).join('\n\n') });
 }
 
 // Opret kunden ud fra et tilbud til en ny kunde. Returnerer kunde-id.
@@ -170,4 +238,4 @@ async function notifyDecision(q, ok, name, note) {
     text: [`${name} har ${ok ? 'godkendt' : 'afvist'} tilbuddet "${q.title}" i portalen.`, note ? `Kommentar: ${note}` : '', ok ? 'Abonnementer og klippekort er oprettet, og engangsbeløb er lagt i faktureringen efter tilbuddets indstilling.' : '', portalLink(`/quotes/${q.id}`)].filter(Boolean).join('\n\n') });
 }
 
-module.exports = { KINDS, STATUS, BILL_ONCE, lines, totals, kindLabel, rateFor, editable, expired, addLine, margin, ensureCustomer, bill, unbilledOnce, accept, reject, notifySent, notifyDecision, today };
+module.exports = { KINDS, STATUS, BILL_ONCE, lines, totals, kindLabel, rateFor, editable, expired, addLine, removeLine, margin, minMarkup, canApprove, markupOf, low, needsApproval, lineKey, check, setMarkup, askApproval, decideApproval, pendingApprovals, notifyApproval, ensureCustomer, bill, unbilledOnce, accept, reject, notifySent, notifyDecision, today };

@@ -2,14 +2,21 @@
 const router = require('express').Router();
 const { db, audit, setSetting } = require('../db');
 const UI = require('../uistore');
+const { canApprove } = require('../quotes');
 const { requireRole, flash } = require('../auth');
 
 const SALES = requireRole('director', 'sales');
 const SHOW = ['all', 'stock', 'changed', 'off', 'gone'];
 
+// Faner som i butikken: hovedkategorier øverst, underkategorier under. Uden søgning og valg vises den første kategori.
 router.get('/ui-prices', SALES, (req, res) => {
-  const q = String(req.query.q || '').trim().slice(0, 100), cat = String(req.query.cat || ''), show = SHOW.includes(req.query.show) ? req.query.show : 'all';
-  res.render('uiprices', { title: 'UniFi-priser', q, cat, show, items: UI.list({ q, cat, show }), cats: UI.categories(), state: UI.state(), UI });
+  const q = String(req.query.q || '').trim().slice(0, 100), show = SHOW.includes(req.query.show) ? req.query.show : 'all', cats = UI.categories();
+  if (['cards', 'list'].includes(req.query.view)) req.session.uiView = req.query.view;
+  const all = UI.list({ q, show }), count = (k) => all.filter((p) => (p.cats || '').includes(`|${k}|`)).length;
+  let cat = String(req.query.cat || '');
+  if (!cat && !q && show === 'all' && cats.length) cat = cats[0][0];
+  const tabs = cats.map(([m, subs]) => ({ name: m, n: count(m), subs: subs.map((x) => ({ name: x, key: `${m} › ${x}`, n: count(`${m} › ${x}`) })) }));
+  res.render('uiprices', { title: 'UniFi-priser', q, cat, show, view: req.session.uiView || 'cards', tabs, items: cat ? all.filter((p) => (p.cats || '').includes(`|${cat}|`)) : all, state: UI.state(), UI, Q: require('../quotes') });
 });
 router.get('/ui-prices/:id', SALES, (req, res) => {
   const p = UI.get(req.params.id);
@@ -39,12 +46,14 @@ router.post('/ui-prices/:id/carry', SALES, (req, res) => {
   audit(req.user.id, 'uistore.updated', null, `${p.sku} ${req.body.on === '1' ? 'føres' : 'føres ikke'}`, req.ip);
   res.json({ ok: true });
 });
+// Avancen og sælgernes grænse sættes af dem, der må godkende tilbud
 router.post('/ui-prices/settings', SALES, (req, res) => {
+  if (!canApprove(req.user)) return res.status(403).render('error', { title: 'Ingen adgang', message: 'Du kan ikke rette avancen.' });
   const num = (v) => { const t = String(v ?? '').trim(); return t === '' ? NaN : Number(t.replace(',', '.')); };
-  const markup = num(req.body.markup), rate = num(req.body.eur_rate);
-  if (!(markup >= 0 && markup <= 500) || !(rate >= 1 && rate <= 20)) { flash(req, 'error', 'Avancen skal være 0-500 %, og eurokursen et tal som 7,46.'); return res.redirect('/ui-prices#indstillinger'); }
-  setSetting('uistore.markup', String(markup)); setSetting('uistore.eur_rate', String(rate)); setSetting('uistore.auto', [].concat(req.body.auto).pop() === '1' ? '1' : '0');
-  audit(req.user.id, 'uistore.updated', null, `avance ${markup} %, eurokurs ${rate}`, req.ip);
+  const markup = num(req.body.markup), min = num(req.body.min_markup), rate = num(req.body.eur_rate);
+  if (!(markup >= 0 && markup <= 500) || !(min >= 0 && min <= markup) || !(rate >= 1 && rate <= 20)) { flash(req, 'error', 'Avancen skal være 0-500 %, den laveste avance højst det samme, og eurokursen et tal som 7,46.'); return res.redirect('/ui-prices#indstillinger'); }
+  setSetting('uistore.markup', String(markup)); setSetting('quote_min_markup', String(min)); setSetting('uistore.eur_rate', String(rate)); setSetting('uistore.auto', [].concat(req.body.auto).pop() === '1' ? '1' : '0');
+  audit(req.user.id, 'uistore.updated', null, `avance ${markup} %, laveste avance ${min} %, eurokurs ${rate}`, req.ip);
   flash(req, 'ok', 'Indstillingerne er gemt.');
   res.redirect('/ui-prices');
 });

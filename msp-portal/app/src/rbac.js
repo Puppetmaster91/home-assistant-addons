@@ -14,6 +14,7 @@ const AREAS = {
 const PERMS = {
   settings: ['Indstillinger og integrationer', 'Firma, moms, pakker, SLA, UniFi, e-mail, AI, webshop og fridage'],
   billing: ['Fakturering', 'Fakturakladder og eksport til Dinero eller Numina'],
+  'quotes.approve': ['Godkende tilbud', 'Godkende tilbud med lavere avance end sælgernes grænse og rette grænsen. Ledelse har den altid.'],
   audit: ['Aktivitetslog', 'Se hvem der har gjort hvad'],
   roles: ['Roller og LDAP', 'Oprette og rette roller, tildele alle roller og opsætte AD/LDAP'],
   'users.admin': ['Slette brugere', 'Slette medarbejdere og kundelogins permanent og GDPR-eksport'],

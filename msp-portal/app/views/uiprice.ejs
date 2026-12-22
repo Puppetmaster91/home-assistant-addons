@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <% const a = UI.dkk(p.price, p.currency), c = UI.dkk(p.care, p.currency), cost = UI.cost(p.price, p.currency), H = hist.map(h => ({ day: h.day, v: UI.dkk(h.price, p.currency), care: UI.dkk(h.care, p.currency) })); %>
 <div class="head"><div><h1 translate="no"><%= p.name %></h1><div class="small muted" translate="no"><%= p.sku %><%= p.main ? ' · ' + p.main + ' › ' + p.category : '' %></div></div><div><a class="btn sec" href="/ui-prices">Alle varer</a><% if (p.url) { %> <a class="btn sec" href="<%= p.url %>" target="_blank" rel="noopener noreferrer">Se i butikken</a><% } %></div></div>
-<div class="grid g2"><div class="card"><h2>Pris nu</h2>
+<div class="grid g2"><div class="card"><% if (p.image) { %><img src="<%= UI.img(p, 640) %>" alt="" referrerpolicy="no-referrer" onerror="this.remove()" style="display:block;max-width:100%;height:220px;object-fit:contain;margin:0 auto .75rem"><% } %><% if (p.descr) { %><p class="small muted" translate="no"><%= p.descr %></p><% } %><h2>Pris nu</h2>
 <table><tr><th></th><th class="right">Ekskl. moms</th><th class="right">Inkl. moms</th></tr>
 <tr><td>Vare</td><td class="right"><%= kr(a) %></td><td class="right"><%= kr(UI.incVat(a)) %></td></tr>
 <% if (p.regular && p.regular > p.price) { const rg = UI.dkk(p.regular, p.currency); %><tr><td>Normalpris</td><td class="right"><%= kr(rg) %></td><td class="right"><%= kr(UI.incVat(rg)) %></td></tr><% } %>
