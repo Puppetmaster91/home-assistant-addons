@@ -103,8 +103,9 @@ const customersOn = () => configured() && C.cfg('numina_use') === '1' && C.cfg('
 const PAYING = () => `active=1 AND package NOT IN ${require('./lib').PKG.FREE_SQL}`;
 let running = null, again = false, last = null;
 // Alle aktive, betalende kunder. Kunder, der er sendt før og ikke er ændret, giver ingen kald
-function syncCustomers() {
-  if (!customersOn()) return Promise.resolve(null);
+// force: brugeren har selv trykket, så kun nøglen kræves
+function syncCustomers({ force = false } = {}) {
+  if (!(force ? configured() : customersOn())) return Promise.resolve(null);
   if (running) { again = true; return running; }
   running = (async () => {
     const res = { at: new Date().toISOString(), created: 0, updated: 0, errors: [] };
@@ -125,7 +126,7 @@ function touch(id) {
   db.prepare(`UPDATE customers SET numina_want=1 WHERE id=? AND ${PAYING()}`).run(id);
   setImmediate(() => syncCustomers().catch((e) => console.error('Numina-kunder:', e.message)));
 }
-function touchAll() { db.prepare(`UPDATE customers SET numina_want=1 WHERE ${PAYING()}`).run(); return syncCustomers(); }
+function touchAll() { db.prepare(`UPDATE customers SET numina_want=1 WHERE ${PAYING()}`).run(); return syncCustomers({ force: true }); }
 const missing = () => db.prepare(`SELECT COUNT(*) n FROM customers WHERE numina_contact IS NULL AND ${PAYING()}`).get().n;
 
 // Momskoden udelades, så salgskontoens egen kode bruges. Rabat i kr. findes ikke hos Numina: linjen sendes med prisen efter rabat.

@@ -3722,7 +3722,9 @@ Send alle kunder til Numina => Send all customers to Numina
 {0} kunde er ikke koblet til Numina endnu => {0} customer is not linked to Numina yet
 {0} kunder er ikke koblet til Numina endnu => {0} customers are not linked to Numina yet
 Kunder sidst tjekket {0} => Customers last checked {0}
-Udfyld API-nøglen, og slå kunderne til først. => Fill in the API key and turn on customers first.
+Indsæt API-nøglen fra Numina først. => Paste the API key from Numina first.
+Kunder i Numina: {0} oprettet og {1} opdateret. Ændringer sendes ikke automatisk, fordi "Hold kunderne ved lige i Numina" er slået fra. => Customers in Numina: {0} created and {1} updated. Changes are not sent automatically because "Keep the customers up to date in Numina" is off.
+Kunder i Numina: {0} oprettet og {1} opdateret. Ændringer sendes ikke automatisk, fordi "Send nye fakturaer til Numina" er slået fra. => Customers in Numina: {0} created and {1} updated. Changes are not sent automatically because "Send new invoices to Numina" is off.
 Kunder i Numina: {0} oprettet og {1} opdateret. => Customers in Numina: {0} created and {1} updated.
 Kunder i Numina: {0} oprettet og {1} opdateret. Fejl: {2} => Customers in Numina: {0} created and {1} updated. Errors: {2}
 # Automatiske kladder, send til kunden og rettelser fra Numina

@@ -743,11 +743,12 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
 // Opret alle aktive, betalende kunder i Numina (dem, der mangler) og send ændringer
 router.post('/settings/numina/customers', requirePerm('settings'), async (req, res) => {
   const C = require('../config'), NU = require('../numina'); saveInteg(req, C.INTEG.numina);
-  if (!NU.customersOn()) flash(req, 'error', 'Udfyld API-nøglen, og slå kunderne til først.');
+  if (!C.cfg('numina_api_key')) flash(req, 'error', 'Indsæt API-nøglen fra Numina først.');
   else {
     const st = await NU.touchAll().catch((e) => ({ created: 0, updated: 0, errors: [e.message] }));
     audit(req.user.id, 'settings.integration', null, `Numina: kunder sendt, ${st.created} oprettet, ${st.updated} opdateret`, req.ip);
-    flash(req, st.errors.length ? 'error' : 'ok', `Kunder i Numina: ${st.created} oprettet og ${st.updated} opdateret.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
+    const off = NU.customersOn() ? '' : ` Ændringer sendes ikke automatisk, fordi ${C.cfg('numina_use') === '1' ? '"Hold kunderne ved lige i Numina"' : '"Send nye fakturaer til Numina"'} er slået fra.`;
+    flash(req, st.errors.length ? 'error' : 'ok', `Kunder i Numina: ${st.created} oprettet og ${st.updated} opdateret.${off}${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
   }
   res.redirect('/settings?edit=numina#integ-numina');
 });

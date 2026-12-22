@@ -1,3 +1,6 @@
+## 0.69.2
+- Numina: Send alle kunder til Numina virker nu, så snart API-nøglen er sat, også når et af fluebenene er slået fra. Kvitteringen siger, hvilket flueben der mangler, for at ændringer sendes automatisk.
+
 ## 0.69.1
 - Egen virksomhed har ikke længere et valg af gruppe, da den altid står i sin egen sektion øverst i kundelisten.
 
