@@ -1,7 +1,8 @@
 <%- include('partials/header') %>
 <% const o = UI.opt(), ex = vatExempt(settings); %>
-<div class="head"><div><h1>UniFi-priser</h1><div class="small muted"><% if (UI.busy()) { %>Henter priser …<% } else if (state && state.at) { %>Sidst hentet <%= fmtDate(state.at) %><% } else { %>Ikke hentet endnu<% } %></div></div>
+<div class="head"><div><h1>Produkter</h1><div class="small muted"><% if (UI.busy()) { %>Henter priser …<% } else if (state && state.at) { %>Sidst hentet <%= fmtDate(state.at) %><% } else { %>Ikke hentet endnu<% } %></div></div>
 <form method="post" action="/ui-prices/refresh"><%- include('partials/csrf') %><a class="btn sec" href="/ui-prices/surcharge">Hukommelsestillæg</a> <a class="btn sec" href="/ui-prices/robots">Prisrobotter<%= watched.size ? ' (' + watched.size + ')' : '' %></a> <button class="btn sec" <%= UI.busy() ? 'disabled' : '' %>>Hent priser nu</button></form></div>
+<%- include('partials/prodtabs', { on: 'ui' }) %>
 <% if (state && state.error) { %><div class="flash error small"><strong>Seneste hentning fejlede:</strong> <span><%= state.error %></span></div><% } %>
 <% const link = (o) => { const p = new URLSearchParams(Object.entries({ cat, show: show === 'all' ? '' : show, ...o }).filter(([, x]) => x)); return '/ui-prices' + (String(p) ? '?' + p : ''); };
 // Egne ikoner i samme enkle stregstil; valgt efter kategoriens navn

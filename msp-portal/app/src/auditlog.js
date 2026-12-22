@@ -15,7 +15,7 @@ const AREAS = {
   vault: ['Adgangskoder', ['vault']],
   cases: ['Sager og vidensbase', ['incident', 'change', 'project', 'problem', 'time', 'material', 'file', 'kb', 'recurring', 'maintenance', 'mail', 'template']],
   monitor: ['Overvågning', ['monitor', 'probe', 'status']],
-  sales: ['Salg og fakturering', ['quote', 'billing', 'subscription', 'hourcard', 'shop', 'uistore']],
+  sales: ['Salg og fakturering', ['quote', 'billing', 'subscription', 'hourcard', 'shop', 'uistore', 'product']],
   hr: ['Personale', ['leave', 'overtime', 'payout', 'payroll', 'vacation', 'oncall', 'mileage', 'hr_request']],
 };
 const WHAT = {
@@ -23,7 +23,7 @@ const WHAT = {
   website: 'Hjemmeside', package: 'Pakke', service: 'Ydelse', customer: 'Kunde', device: 'Enhed', doc: 'Dokument', scope: 'IP-scope', product: 'Produkt', topology: 'Topologi', renewal: 'Fornyelse', contacts: 'Henvendelser',
   report: 'Rapport', network: 'Netværk', access: 'Adgangsvindue', protect: 'Kamera', mtr: 'Internetmåling', vault: 'Adgangskoder', incident: 'Incident', change: 'Change', project: 'Projekt', problem: 'Problem',
   time: 'Tid', material: 'Materiale', file: 'Fil', kb: 'Vidensbase', recurring: 'Gentagende opgave', maintenance: 'PME', mail: 'Mail', template: 'Svarskabelon', monitor: 'Check', probe: 'Probe', status: 'Statusbesked', quote: 'Tilbud',
-  billing: 'Fakturering', subscription: 'Abonnement', hourcard: 'Klippekort', shop: 'Webshop', uistore: 'UniFi-priser', leave: 'Fravær', overtime: 'Overarbejde', payout: 'Udbetaling', payroll: 'Løn', vacation: 'Ferie', oncall: 'Vagt', mileage: 'Kørsel', hr_request: 'HR-anmodning',
+  billing: 'Fakturering', subscription: 'Abonnement', hourcard: 'Klippekort', shop: 'Webshop', uistore: 'UniFi-priser', product: 'Produkt', leave: 'Fravær', overtime: 'Overarbejde', payout: 'Udbetaling', payroll: 'Løn', vacation: 'Ferie', oncall: 'Vagt', mileage: 'Kørsel', hr_request: 'HR-anmodning',
 };
 const DID = {
   numina: 'sendt til Numina', pulled: 'hentet fra Numina', adopted: 'rettelser hentet fra Numina', mailed: 'sendt til kunden', contact_created: 'kunde oprettet i Numina', contact_updated: 'kunde opdateret i Numina', import_read: 'fil læst', imported: 'importeret', import_cleared: 'importliste tømt', import_undone: 'import fortrudt',

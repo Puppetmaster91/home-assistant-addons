@@ -18,17 +18,34 @@
 <div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div><button class="btn shrink">Tilføj</button></div>
 <p class="small muted">Abonnementer pr. enhed eller bruger: skriv det forventede antal. Efter godkendelse faktureres efter kundens faktiske antal. Ret prislisten under <a href="/services">Ydelser</a>.</p>
 <% } else { %><p class="small muted">Du har ingen ydelser endnu. Opret din prisliste under <a href="/services">Ydelser</a>, så kan du tilføje klippekort, abonnementer og faste opgaver med ét klik.</p><% } %></form>
-<% const uis = UI.list(); if (uis.length) { %><form class="noprint" method="post" action="/quotes/<%= q.id %>/ui" style="margin-top:1rem"><%- include('partials/csrf') %><h3>Tilføj UniFi-udstyr</h3>
-<div class="row"><div><label>Vare</label><input name="sku" id="ui-sku" list="ui-list" required autocomplete="off" placeholder="Søg på navn eller varenummer"></div>
-<datalist id="ui-list" translate="no"><% uis.forEach(p => { const c = UI.cost(p.price, p.currency), g = UI.cost(p.care, p.currency); %><option value="<%= p.sku %>" data-cost="<%= kr(c) %>" data-sale="<%= UI.salePrice(c) %>" data-care="<%= g == null ? '' : kr(g) %>"><%= p.name %><%= p.main ? ' · ' + p.main : '' %> · <%= kr(c) %></option><% }) %></datalist>
+<form class="noprint" id="ui-form" method="post" action="/quotes/<%= q.id %>/ui" style="margin-top:1rem"><%- include('partials/csrf') %><h3>Tilføj udstyr</h3><input type="hidden" name="key" id="ui-key">
+<div class="row"><div class="picker"><label for="ui-sku">Vare</label><input name="sku" id="ui-sku" required autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="ui-hits" aria-autocomplete="list" placeholder="Søg på navn eller varenummer"><div class="hits" id="ui-hits" role="listbox" hidden></div></div>
 <div style="max-width:100px"><label>Antal</label><input name="qty" inputmode="decimal" value="1"></div><div style="max-width:170px"><label>Salgspris pr. stk.</label><input name="unit_price" id="ui-price" inputmode="decimal" placeholder="Kostpris + avance"></div>
 <label class="shrink"><input type="checkbox" name="care" value="1" id="ui-care" style="width:auto"> Med UI Care</label><button class="btn shrink">Tilføj</button></div>
 <p class="small muted" id="ui-info" hidden><span>Kostpris</span> <strong id="ui-cost"></strong><span id="ui-carebox"> · <span>UI Care</span> <strong id="ui-carecost"></strong></span></p>
-<p class="small muted">Priserne hentes dagligt fra UniFi-butikken. Se dem alle og ret avancen under <a href="/ui-prices">UniFi-priser</a>.</p></form>
-<script>{ const $ = (i) => document.getElementById(i), up = () => { const o = [...$('ui-list').options].find(x => x.value.toLowerCase() === $('ui-sku').value.trim().toLowerCase()); $('ui-info').hidden = !o;
-  if (o) { $('ui-cost').textContent = o.dataset.cost; $('ui-carecost').textContent = o.dataset.care; $('ui-carebox').hidden = !o.dataset.care; $('ui-price').placeholder = o.dataset.sale.replace('.', ','); }
-  $('ui-care').disabled = !!o && !o.dataset.care; if ($('ui-care').disabled) $('ui-care').checked = false; };
-  $('ui-sku').addEventListener('input', up); }</script><% } %>
+<p class="small muted">Søger i dine <a href="/products">egne produkter</a> og i <a href="/ui-prices">UniFi-priser</a>.</p>
+<span id="ui-l" hidden><i data-l="own">Eget produkt</i><i data-l="none">Ingen varer fundet.</i><i data-l="more">Skriv mere for at se flere.</i><i data-l="out">udsolgt</i><i data-l="fail">Søgningen fejlede. Prøv igen.</i></span></form>
+<script>{ const $ = (i) => document.getElementById(i), inp = $('ui-sku'), box = $('ui-hits'), L = (k) => $('ui-l').querySelector(`[data-l="${k}"]`).textContent;
+  const kr = (n) => n == null ? '–' : n.toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kr.';
+  let timer = 0, ctl = null, hits = [], at = -1;
+  const el = (cls, t) => { const e = document.createElement('div'); e.className = cls; e.textContent = t; return e; };
+  const show = (on) => { box.hidden = !on; inp.setAttribute('aria-expanded', on); if (!on) { at = -1; inp.removeAttribute('aria-activedescendant'); } };
+  const mark = (i) => { at = i; [...box.querySelectorAll('.hit')].forEach((h, n) => { h.classList.toggle('on', n === i); h.setAttribute('aria-selected', n === i); if (n === i) { h.scrollIntoView({ block: 'nearest' }); inp.setAttribute('aria-activedescendant', h.id); } }); };
+  const stop = () => { clearTimeout(timer); ctl?.abort(); ctl = null; };
+  const care = (o) => { $('ui-care').disabled = !!o && o.care == null; if ($('ui-care').disabled) $('ui-care').checked = false; };
+  const pick = (o) => { stop(); $('ui-key').value = o.key; inp.value = o.name + (o.sku ? ` (${o.sku})` : ''); $('ui-cost').textContent = kr(o.cost); $('ui-carecost').textContent = kr(o.care); $('ui-carebox').hidden = o.care == null; $('ui-info').hidden = false; $('ui-price').placeholder = o.sale == null ? '' : String(o.sale).replace('.', ','); care(o); show(false); };
+  const draw = (d) => { hits = d.items; box.replaceChildren(...hits.map((o, i) => { const h = el('hit', ''), a = el('', o.name), b = el('small muted', [o.sku, o.own ? L('own') : o.cat, o.out ? L('out') : ''].filter(Boolean).join(' · ')), t = document.createElement('div');
+      h.id = 'ui-hit-' + i; h.setAttribute('role', 'option'); t.append(a, b); h.append(t, el('nowrap', kr(o.sale))); h.addEventListener('mousedown', (e) => { e.preventDefault(); pick(o); }); return h; }));
+    if (!hits.length) box.append(el('note small muted', L('none'))); else if (d.more) box.append(el('note small muted', L('more')));
+    show(true); if (hits.length) mark(0); };
+  // Vent, til der er en pause i tastningen, og drop svar på en ældre søgning
+  const find = async () => { const c = ctl = new AbortController();
+    try { const r = await fetch('/products/search?q=' + encodeURIComponent(inp.value.trim()), { signal: c.signal }); if (!r.ok) throw new Error(r.status); const d = await r.json(); if (ctl === c) draw(d); }
+    catch (e) { if (e.name !== 'AbortError' && ctl === c) { hits = []; box.replaceChildren(el('note small', L('fail'))); show(true); } } };
+  inp.addEventListener('input', () => { stop(); $('ui-key').value = ''; $('ui-info').hidden = true; $('ui-price').placeholder = ''; care(null); if (inp.value.trim().length < 2) return show(false); timer = setTimeout(find, 250); });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') return show(false); if (e.key === 'Enter' && !$('ui-key').value && inp.value.trim().length > 1) { e.preventDefault(); if (!box.hidden && hits[at]) pick(hits[at]); else { stop(); find(); } return; }
+    if (box.hidden || !hits.length || !['ArrowDown', 'ArrowUp'].includes(e.key)) return; e.preventDefault(); mark((at + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length); });
+  inp.addEventListener('blur', () => show(false)); }</script>
 <% } else { %><p class="small muted noprint">Tilbuddet er besvaret og kan ikke længere rettes. Lav et nyt tilbud for at tilbyde mere.</p><% } %></div>
 <% const mg = Q.margin(lines), need = Q.needsApproval(q), boss = Q.canApprove(user), p1 = (n) => n.toFixed(1).replace('.', ','), mn = String(Q.minMarkup()).replace('.', ','); if (mg) { %><div class="card noprint" id="avance"><h2>Kostpris og avance</h2><p class="small muted">Kun til internt brug. Kunden ser det ikke, og det kommer ikke med på udskriften.</p>
 <form method="post" action="/quotes/<%= q.id %>/margin"><%- include('partials/csrf') %><table class="stack"><tr><th>Linje</th><th class="right">Kostpris</th><th class="right">Salgspris</th><th class="right">Avance</th><th class="right">Avance i %</th></tr>

@@ -1,3 +1,8 @@
+## 0.80.0
+- Tilbud: søgningen efter udstyr er hurtig igen. Den venter, til du holder en pause i tastningen, og viser de bedste 20 fund med pris. Tilbudssiden åbner også hurtigere, fordi hele produktlisten ikke længere hentes med.
+- Menupunktet UniFi-priser hedder nu Produkter og har to faner: UniFi-priser og Egne produkter.
+- Egne produkter: opret udstyr fra andre leverandører med kostpris og evt. fast salgspris. De kan vælges på tilbud sammen med UniFi-varerne og følger samme regler for avance og godkendelse.
+
 ## 0.79.0
 - Integrationer vises nu som kort i grupper (netværk, overvågning, økonomi, mail og kalender) med status og seneste kørsel. Dem, du bruger, står først, og du kan vælge kun at se dem i brug, dem der kræver opmærksomhed, eller dem der ikke er i brug.
 - Hver integration har sin egen side med felterne delt i afsnit, vejledning, test og seneste kørsel. Mail-loggen ligger på siden for e-mail, og felter til en anden kalender eller SMS-udbyder end den valgte skjules.

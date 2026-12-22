@@ -167,6 +167,9 @@ details.cc{border-top:1px solid var(--line);padding:.5rem 0}.ccren{display:flex;
 .setnav .sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:1rem .7rem .3rem}.setmain .card{scroll-margin-top:1rem}.sth{margin:.2rem 0 .75rem}
 .setlink{display:flex;flex-direction:column;color:var(--ink)}.sethit{background:#fff4d6;color:var(--ink);border-radius:4px}
 @media (max-width:900px){.setwrap{grid-template-columns:minmax(0,1fr)}.setnav{position:static;flex-direction:row;flex-wrap:wrap}.setnav .sec{display:none}.setsearch{flex:1 1 100%}}
+/* Søgefelt med resultatliste (udstyr på tilbud) */
+.picker{position:relative}.hits{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;max-height:340px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.hit{display:flex;justify-content:space-between;gap:1rem;padding:.5rem .75rem;cursor:pointer}.hit.on,.hit:hover{background:var(--bg)}.hits .note{padding:.5rem .75rem}
 /* Tilbud og faktura på skærmen: farven kommer fra designet (settings doc_color) */
 .doc{border-top:5px solid var(--doc,var(--brand));padding:1.75rem}.doc>table th{border-bottom:2px solid var(--doc,var(--brand))}.doc>h2{font-size:1.35rem}
 /* UniFi-priser: faner med ikoner, underfaner og varekort som i butikken */

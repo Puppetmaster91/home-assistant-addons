@@ -153,6 +153,7 @@ app.use(require('./routes/shop'));
 app.use(require('./routes/sites'));
 app.use(require('./routes/renewals'));
 app.use(require('./routes/uistore'));
+app.use(require('./routes/products'));
 app.use(require('./routes/recurring'));
 app.use(require('./routes/templates'));
 app.use(require('./routes/kb'));
