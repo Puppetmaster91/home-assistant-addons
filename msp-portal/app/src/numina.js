@@ -91,8 +91,19 @@ function save(inv, r) {
   return st === 'paid';
 }
 const sync = async (inv) => save(inv, await call('GET', `/invoices/${encodeURIComponent(inv.dinero_guid)}`));
+// Alle bogførte fakturaer og kreditnotaer i Numina (kladder og tilbud er ikke sendt til kunden)
+async function booked() {
+  const out = [];
+  for (const type of ['invoice', 'creditNote']) for (let offset = 0, more = true; more;) {
+    const r = await call('GET', `/invoices?type=${type}&limit=500&offset=${offset}`), list = r.invoices || [];
+    out.push(...list.filter((i) => i.type === type && i.status !== 'draft' && i.invoice_number != null));
+    more = !!r.has_more && r.next_offset > offset; offset = r.next_offset;
+  }
+  return out;
+}
+const contact = (id) => call('GET', `/contacts/${encodeURIComponent(id)}`);
 async function pdf(guid) {
   const buf = await call('GET', `/invoices/${encodeURIComponent(guid)}/pdf`, { pdf: true });
   return buf.subarray(0, 5).toString() === '%PDF-' ? buf : null;
 }
-module.exports = { configured, book, test, push, sync, pdf };
+module.exports = { configured, book, test, push, sync, save, booked, contact, UNIT, pdf };

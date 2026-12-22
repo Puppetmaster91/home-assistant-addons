@@ -4,6 +4,7 @@ const billing = require('../billing');
 const { requireRole, requirePerm, is, flash } = require('../auth');
 
 const SUBS = require('../subscriptions');
+const DI = require('../dineroimport');
 const E = require('../economy');
 // Månedsrapport til kunder, der vil have den sammen med fakturaen (sendes i baggrunden, når fakturaen er sendt)
 const withReport = (ids) => { for (const id of ids) if (!db.prepare('SELECT source FROM invoices WHERE id=?').get(id)?.source) require('../report').sendWithInvoice(id).catch((e) => console.error('Rapport med faktura:', e.message)); };
@@ -20,7 +21,7 @@ router.get('/billing', requirePerm('billing'), (req, res) => {
   const subs = SUBS.all();
   const cards = require('../hourcards').overview();
   const overdue = E.overdue(), unbilled = E.unbilled();
-  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, E, B: billing, S: SUBS, dinero: billing.configured(), system: billing.system(), book: billing.cfgBook(),
+  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, E, B: billing, S: SUBS, dinero: billing.configured(), system: billing.system(), waiting: DI.waiting(), book: billing.cfgBook(),
     toSend: db.prepare("SELECT COUNT(*) n FROM invoices WHERE status='approved' AND dinero_guid IS NULL").get().n, period });
 });
 
@@ -66,7 +67,7 @@ router.post('/billing/approve', requirePerm('billing'), (req, res) => {
   res.redirect('/billing?p=' + (period || ''));
 });
 router.post('/billing/sync', requirePerm('billing'), async (req, res) => {
-  try { const r = await billing.syncAll(); flash(req, r.errors.length ? 'error' : 'ok', `Status hentet fra ${billing.system()} for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.${r.errors.length ? ' Fejl: ' + r.errors.slice(0, 5).join(' · ') : ''}`); }
+  try { const r = await billing.refresh(); flash(req, r.errors.length ? 'error' : 'ok', `Status hentet fra ${billing.system()} for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.${r.pulled.added ? ` ${r.pulled.added} nye fakturaer hentet ind.` : ''}${r.pulled.waiting ? ` ${r.pulled.waiting} mangler en kunde.` : ''}${r.errors.length ? ' Fejl: ' + r.errors.slice(0, 5).join(' · ') : ''}`); }
   catch (e) { flash(req, 'error', e.message); }
   res.redirect('/billing' + (isPeriod(req.body.period) ? '?p=' + req.body.period : ''));
 });
@@ -82,7 +83,6 @@ router.get('/billing/export.csv', requirePerm('billing'), (req, res) => {
 });
 
 // ---------- Gamle fakturaer fra Dinero (CSV) ----------
-const DI = require('../dineroimport');
 const csvUpload = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 20 } }).array('files', 20);
 router.get('/billing/import', requirePerm('billing'), (req, res) => {
   const diag = req.session.importDiag; delete req.session.importDiag;
@@ -108,9 +108,9 @@ router.post('/billing/import/clear', requirePerm('billing'), (req, res) => {
   DI.clear(); audit(req.user.id, 'billing.import_cleared', null, null, req.ip); flash(req, 'ok', 'Listen er tømt.'); res.redirect('/billing/import');
 });
 router.post('/billing/:id/import-undo', requirePerm('billing'), (req, res) => {
-  const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND source='dinero'").get(req.params.id);
+  const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND source IN ('dinero','numina')").get(req.params.id);
   if (!inv) return res.status(404).end();
-  DI.undo(inv.id); audit(req.user.id, 'billing.import_undone', inv.customer_id, `Dinero ${inv.dinero_ref}, ${inv.total} kr.`, req.ip);
+  DI.undo(inv.id); audit(req.user.id, 'billing.import_undone', inv.customer_id, `${billing.systemOf(inv)} ${inv.dinero_ref}, ${inv.total} kr.`, req.ip);
   flash(req, 'ok', 'Importen er fortrudt. Fakturaen er tilbage på listen, så du kan vælge en anden kunde.'); res.redirect('/billing/import');
 });
 

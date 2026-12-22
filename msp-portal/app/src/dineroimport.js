@@ -1,6 +1,7 @@
 // Import af gamle fakturaer fra en CSV-fil (Dinero uden API). To slags filer: Dineros posteringer, hvor kunden ikke står,
 // og en almindelig fakturaliste med kunde. Rækkerne ligger i dinero_import, til der er valgt en kunde; så oprettes en faktura
 // med source='dinero', som kun tæller i statistikken (ikke i fakturakørsel, eksport, rykkere eller kundeportalen).
+// Fakturaer, der er lavet i Numina, går samme vej (pullNumina) med source='numina'. De følger betalingen i Numina og kan rykkes.
 const { db } = require('./db');
 require('./billing'); // kolonnen invoices.source
 const lib = require('./lib');
@@ -9,6 +10,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS dinero_import (
   id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE NOT NULL, number TEXT NOT NULL, date TEXT NOT NULL, text TEXT, cname TEXT,
   total REAL NOT NULL, gross REAL, paid INTEGER NOT NULL DEFAULT 1, skip INTEGER NOT NULL DEFAULT 0, dup_of INTEGER,
   customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL, invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL)`);
+for (const c of ['guid', 'contact', 'data']) if (!db.prepare('PRAGMA table_info(dinero_import)').all().some((x) => x.name === c)) db.exec(`ALTER TABLE dinero_import ADD COLUMN ${c} TEXT`); // kun fakturaer fra Numina
 const PAGE = 100;
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -109,7 +111,7 @@ function stage(buf) {
   if (!p) throw new Error('Filen kan ikke genkendes. Brug posteringerne fra Dinero som CSV eller en liste med kolonnerne Fakturanr., Dato, Kunde og Beløb ekskl. moms.');
   const customers = db.prepare('SELECT id, name, cvr FROM customers').all().map((c) => ({ ...c, n: norm(c.name) })), res = { added: 0, known: 0, other: p.other, bad: p.bad };
   if (!p.list.length) res.diag = p.diag || { lines: p.bad, bad: p.bad, sample: null, accounts: [] };
-  const refs = db.prepare("SELECT id, dinero_ref FROM invoices WHERE source IS NULL AND ext IS NULL AND dinero_ref IS NOT NULL").all();
+  const refs = db.prepare("SELECT id, dinero_ref, source, substr(created_at,1,10) d FROM invoices WHERE ((source IS NULL AND ext IS NULL) OR source='numina') AND dinero_ref IS NOT NULL").all();
   db.transaction(() => {
     for (const x of p.list) {
       const key = [x.number, x.date, x.total < 0 ? 'k' : 'f'].join('|'), old = db.prepare('SELECT * FROM dinero_import WHERE key=?').get(key), cust = guess(x, customers);
@@ -118,7 +120,7 @@ function stage(buf) {
         if (!old.invoice_id) db.prepare('UPDATE dinero_import SET skip=0, cname=COALESCE(?,cname), customer_id=COALESCE(?,customer_id), gross=COALESCE(?,gross), paid=? WHERE id=?').run(x.cname, cust, x.gross, x.cname ? x.paid : old.paid, old.id);
         continue;
       }
-      const dup = refs.find((r) => r.dinero_ref.trim() === x.number && x.total > 0);
+      const dup = refs.find((r) => r.dinero_ref.trim() === x.number && x.total > 0 && (!r.source || r.d === x.date));
       db.prepare('INSERT INTO dinero_import(key,number,date,text,cname,total,gross,paid,customer_id,dup_of) VALUES (?,?,?,?,?,?,?,?,?,?)').run(key, x.number, x.date, x.text || null, x.cname, x.total, x.gross, x.paid, cust, dup ? dup.id : null);
       res.added++;
     }
@@ -128,7 +130,7 @@ function stage(buf) {
 
 const PENDING = 'invoice_id IS NULL AND skip=0';
 const pending = () => db.prepare(`SELECT * FROM dinero_import WHERE ${PENDING} ORDER BY cname IS NULL, cname, date DESC, id LIMIT ${PAGE}`).all();
-const counts = () => db.prepare(`SELECT COALESCE(SUM(${PENDING}),0) pending, COALESCE(SUM(invoice_id IS NOT NULL),0) done, COALESCE(SUM(invoice_id IS NULL AND skip=1),0) skipped FROM dinero_import`).get();
+const counts = () => db.prepare(`SELECT COALESCE(SUM(${PENDING}),0) pending, COALESCE(SUM(invoice_id IS NOT NULL),0) done, COALESCE(SUM(invoice_id IS NULL AND skip=1),0) skipped, COALESCE(SUM(invoice_id IS NULL AND guid IS NULL),0) clearable FROM dinero_import`).get();
 // En faktura fra portalen med samme kunde og beløb i samme eller nærmeste måned er sandsynligvis den samme
 function twin(x, cid) {
   const [y, m] = x.date.split('-').map(Number), near = [-1, 0, 1].map((k) => new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7));
@@ -144,6 +146,11 @@ function commit(b) {
       if (v === 'skip') { db.prepare('UPDATE dinero_import SET skip=1 WHERE id=?').run(x.id); res.skipped++; continue; }
       const cid = Number(v), paid = x.total < 0 || !b[`u_${x.id}`] ? 1 : 0;
       if (!cid || !db.prepare('SELECT 1 FROM customers WHERE id=?').get(cid)) { db.prepare('UPDATE dinero_import SET customer_id=NULL, paid=? WHERE id=?').run(paid, x.id); continue; }
+      if (x.guid) {
+        const dup = same(x, cid);
+        if (dup && !b[`ok_${x.id}`]) { db.prepare('UPDATE dinero_import SET customer_id=?, dup_of=? WHERE id=?').run(cid, dup, x.id); res.dup++; continue; }
+        addNumina(x, cid); res.done++; continue;
+      }
       const dup = x.dup_of && db.prepare('SELECT 1 FROM invoices WHERE id=?').get(x.dup_of) ? x.dup_of : twin(x, cid);
       if (dup && !b[`ok_${x.id}`]) { db.prepare('UPDATE dinero_import SET customer_id=?, paid=?, dup_of=? WHERE id=?').run(cid, paid, dup, x.id); res.dup++; continue; }
       const id = db.prepare("INSERT INTO invoices(customer_id,period,status,total,dinero_ref,dinero_total,source,created_at) VALUES (?,?,?,?,?,?,'dinero',?)").run(cid, x.date.slice(0, 7), paid ? 'paid' : 'exported', x.total, x.number, x.gross, x.date + ' 12:00:00').lastInsertRowid;
@@ -153,8 +160,55 @@ function commit(b) {
   })();
   return res;
 }
-const clear = () => db.prepare('DELETE FROM dinero_import WHERE invoice_id IS NULL').run().changes;
+// ---------- Fakturaer lavet i Numina ----------
+// Samme beløb til samme kunde i samme måned, som portalen ikke selv har sendt til Numina: måske skrevet ind begge steder
+const same = (x, cid) => db.prepare('SELECT id FROM invoices WHERE source IS NULL AND dinero_guid IS NULL AND customer_id=? AND ABS(total-?)<0.01 AND period=?').get(cid, x.total, x.date.slice(0, 7))?.id || null;
+function addNumina(x, cid) {
+  const NU = require('./numina'), r = JSON.parse(x.data), credit = x.total < 0;
+  const id = db.prepare("INSERT INTO invoices(customer_id,period,status,total,dinero_ref,dinero_guid,ext,source,created_at) VALUES (?,?,?,?,?,?,'numina','numina',?)").run(cid, x.date.slice(0, 7), credit ? 'paid' : 'exported', x.total, x.number, x.guid, x.date + ' 12:00:00').lastInsertRowid;
+  const line = db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,discount) VALUES (?,?,?,?,?,?)'), unit = Object.fromEntries(Object.entries(NU.UNIT).map(([k, v]) => [v, k]));
+  const lines = (r.items || []).map((l) => ({ description: l.description || 'Linje', qty: Number(l.quantity), unit: unit[l.unit] || 'stk.', unit_price: Number(l.unit_price), discount: Number(l.discount_percent) || 0 }));
+  // Linjerne bruges kun, når de giver fakturaens beløb (ikke ved kreditnotaer, anden valuta og fakturaer flyttet fra et andet program)
+  if (!credit && lines.length && Math.abs(lines.reduce((a, l) => a + require('./billing').net(l), 0) - x.total) < 0.02) for (const l of lines) line.run(id, l.description, l.qty, l.unit, l.unit_price, l.discount);
+  else line.run(id, `${credit ? 'Kreditnota' : 'Faktura'} ${x.number} fra Numina`, 1, 'stk.', x.total, 0);
+  if (!credit) NU.save({ id }, r);
+  db.prepare('UPDATE dinero_import SET customer_id=?, invoice_id=? WHERE id=?').run(cid, id, x.id);
+  // Husk koblingen, så kundens næste faktura kommer ind af sig selv
+  if (x.contact) db.prepare('UPDATE customers SET numina_contact=COALESCE(numina_contact, ?) WHERE id=?').run(x.contact, cid);
+}
+async function pullNumina() {
+  const NU = require('./numina'), res = { added: 0, waiting: 0 }, contacts = new Map();
+  const known = new Set([...db.prepare("SELECT dinero_guid g FROM invoices WHERE ext='numina'").all(), ...db.prepare('SELECT guid g FROM dinero_import WHERE guid IS NOT NULL').all()].map((x) => x.g));
+  const fresh = (await NU.booked()).filter((r) => !known.has(r.id) && date(r.issue_date));
+  for (const r of fresh) if (r.contact_id && !contacts.has(r.contact_id)) contacts.set(r.contact_id, await NU.contact(r.contact_id).catch((e) => { if (e.status !== 404) throw e; return null; }));
+  const customers = db.prepare('SELECT id, name, cvr, numina_contact FROM customers').all().map((c) => ({ ...c, n: norm(c.name) }));
+  db.transaction(() => {
+    for (const r of fresh) {
+      if (db.prepare("SELECT 1 FROM invoices WHERE ext='numina' AND dinero_guid=?").get(r.id)) continue;
+      const credit = r.type === 'creditNote', number = String(r.invoice_number), d = date(r.issue_date), rate = r.currency && r.currency !== 'DKK' ? Number(r.currency_rate) || 1 : 1;
+      const total = r2(Math.abs(Number(r.subtotal) || 0) * rate * (credit ? -1 : 1));
+      // Flyttet til Numina fra Dinero, og allerede i portalen
+      if (r.imported_from && (db.prepare('SELECT 1 FROM dinero_import WHERE guid IS NULL AND key=?').get([number, d, credit ? 'k' : 'f'].join('|')) || (!credit && db.prepare('SELECT 1 FROM invoices WHERE ext IS NULL AND source IS NULL AND dinero_ref=? AND ABS(total-?)<0.01').get(number, total)))) continue;
+      const ct = contacts.get(r.contact_id), linked = customers.filter((c) => r.contact_id && c.numina_contact === r.contact_id);
+      const cid = linked.length === 1 ? linked[0].id : guess({ cname: r.contact_name || ct?.name, cvr: ct?.cvr ? String(ct.cvr) : null }, customers);
+      const id = db.prepare('INSERT OR IGNORE INTO dinero_import(key,number,date,cname,total,paid,customer_id,guid,contact,data) VALUES (?,?,?,?,?,1,?,?,?,?)').run('numina|' + r.id, number, d, r.contact_name || ct?.name || null, total, cid, r.id, r.contact_id || null, JSON.stringify(r)).lastInsertRowid;
+      const x = db.prepare('SELECT * FROM dinero_import WHERE guid=? AND id=?').get(r.id, id);
+      if (!x) continue;
+      const dup = cid && same(x, cid);
+      if (cid && !dup) { addNumina(x, cid); res.added++; }
+      else { if (dup) db.prepare('UPDATE dinero_import SET dup_of=? WHERE id=?').run(dup, x.id); res.waiting++; }
+    }
+  })();
+  return res;
+}
+const waiting = () => db.prepare(`SELECT COUNT(*) n FROM dinero_import WHERE guid IS NOT NULL AND ${PENDING}`).get().n;
+const clear = () => db.prepare('DELETE FROM dinero_import WHERE guid IS NULL AND invoice_id IS NULL').run().changes;
 // Fortryd én importeret faktura; den kommer tilbage på listen, så en anden kunde kan vælges
-const undo = (id) => db.prepare("DELETE FROM invoices WHERE id=? AND source='dinero'").run(id).changes;
+const undo = (id) => db.transaction(() => {
+  const x = db.prepare('SELECT * FROM dinero_import WHERE invoice_id=?').get(id);
+  if (x?.contact) db.prepare('UPDATE customers SET numina_contact=NULL WHERE id=? AND numina_contact=?').run(x.customer_id, x.contact);
+  if (x) db.prepare('UPDATE dinero_import SET customer_id=NULL WHERE id=?').run(x.id);
+  return db.prepare("DELETE FROM invoices WHERE id=? AND source IN ('dinero','numina')").run(id).changes;
+})();
 
-module.exports = { PAGE, parse, stage, pending, counts, commit, clear, undo };
+module.exports = { PAGE, parse, stage, pending, counts, commit, clear, undo, pullNumina, waiting };

@@ -3,6 +3,7 @@
 <% const pill = (i) => ({paid:'ok',exported:'warn',approved:'warn'}[i.status] || ''); %>
 <% const lateRows = unbilled.filter(u => u.late.length), hrs = (m) => (m / 60).toFixed(2).replace('.', ','); %>
 <% if (overdue.length) { %><div class="card" id="overdue"><h2>Forfaldne fakturaer</h2><%- include('partials/overdue', { list: overdue }) %></div><% } %>
+<% if (waiting) { %><div class="card" id="numina"><h2>Fakturaer fra Numina mangler en kunde</h2><p class="small"><%= waiting %> <%= waiting === 1 ? 'faktura' : 'fakturaer' %> er lavet i Numina, men portalen ved ikke, hvilken kunde de hører til, eller de findes måske allerede. <a class="btn sm" href="/billing/import#match">Vælg kunde</a></p></div><% } %>
 <% if (lateRows.length) { %><div class="card" id="late"><h2>Tid, der mangler på en faktura</h2>
 <p class="small muted">Tiden er over <%= E.LATE_DAYS %> dage gammel eller fra en måned, som kunden allerede har fået en faktura for. Lav kladder for den aktuelle måned, så kommer den med. Er den udskudt, så tryk Fakturér nu ved kunden. Skal den ikke faktureres, så slet den eller registrér den uden Fakturerbar.</p>
 <% lateRows.forEach(u => { %><details><summary><strong translate="no"><%= u.name %></strong> · <%= hrs(u.lateMinutes) %> timer · <%= kr(u.lateValue) %></summary><table class="small">
@@ -14,9 +15,10 @@
 <form method="post" action="/billing/generate" class="row"><%- include('partials/csrf') %><div><label>Periode</label><input type="month" name="period" value="<%= period %>"></div><button class="btn shrink">Lav kladder</button></form>
 <form method="get" action="/billing" class="row"><div><label>Vis kørsel for</label><input type="month" name="p" value="<%= period %>"></div><button class="btn sec shrink">Vis</button></form></div>
 <div class="card"><h2><%= system %></h2>
-<% if (dinero) { %><p class="small"><%= system %> API er sat op. Godkendte fakturaer sendes til <%= system %> med kunden som kontakt<%= book ? ' og bogføres med det samme' : ` og lægges som kladder i ${system}, hvor du bogfører dem` %>. Kunden oprettes i <%= system %>, hvis den ikke findes (ud fra CVR, e-mail eller navn). Betalingsstatus hentes fra <%= system %> hver 6. time.</p>
+<% if (dinero) { %><p class="small"><%= system %> API er sat op. Godkendte fakturaer sendes til <%= system %> med kunden som kontakt<%= book ? ' og bogføres med det samme' : ` og lægges som kladder i ${system}, hvor du bogfører dem` %>. Kunden oprettes i <%= system %>, hvis den ikke findes (ud fra CVR, e-mail eller navn). Betalingsstatus hentes fra <%= system %> hver <%= system === 'Numina' ? 'time' : '6. time' %>.</p>
+<% if (system === 'Numina') { %><p class="small">Fakturaer, der er bogført i Numina, hentes også ind på kunden.</p><% } %>
 <form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><button class="btn" <%= toSend ? '' : 'disabled' %>>Send <%= toSend %> <%= toSend === 1 ? 'godkendt faktura' : 'godkendte fakturaer' %> til <%= system %></button></form>
-<form method="post" action="/billing/sync" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn sec">Hent betalingsstatus</button></form>
+<form method="post" action="/billing/sync" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn sec"><%= system === 'Numina' ? 'Hent fra Numina nu' : 'Hent betalingsstatus' %></button></form>
 <a class="btn sec" href="/billing/export.csv">CSV</a>
 <% } else { %>
 <p class="small">Der er ingen forbindelse til et regnskabsprogram. Eksportér de godkendte fakturaer som CSV og opret dem i dit regnskabsprogram, eller udfyld <a href="/settings?edit=numina#integ-numina">Numina</a> eller <a href="/settings?edit=dinero#integ-dinero">Dinero</a> under Indstillinger → Integrationer.</p>
@@ -44,7 +46,7 @@
 <tr><td colspan="3" class="right"><strong>I alt</strong></td><td class="right"><strong><%= kr(unbilled.reduce((a, u) => a + u.timeValue, 0)) %></strong></td><td class="right"><strong><%= kr(unbilled.reduce((a, u) => a + u.mat, 0)) %></strong></td><td class="right"><strong><%= kr(unbilled.reduce((a, u) => a + u.kmValue, 0)) %></strong></td><td></td></tr></table>
 <p class="small muted">Udskyd lader kunden skylde beløbet. Det lægges på, næste gang kunden har andet at blive faktureret for. Du kan også holde alle små regninger tilbage med et <a href="/settings#mininvoice">mindste fakturabeløb</a><% if (B.minInvoice(settings)) { %> (nu <%= kr(B.minInvoice(settings)) %>)<% } %>. Efter <%= E.HOLD_DAYS %> dage får du en advarsel om udskudt tid.</p></div><% } %>
 <div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
-<% invoices.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a><% if (i.source) { %> <span class="small muted">Dinero <%= i.dinero_ref %></span><% } %></td><td><%= i.period %></td><td><%= i.cname %></td>
+<% invoices.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a><% if (i.source) { %> <span class="small muted"><%= B.systemOf(i) %> <%= i.dinero_ref %></span><% } %></td><td><%= i.period %></td><td><%= i.cname %></td>
 <td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status, i) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %>
 <% if (!invoices.length) { %><tr><td class="muted" colspan="5">Ingen fakturaer endnu.</td></tr><% } %></table></div>
 <%- include('partials/footer') %>

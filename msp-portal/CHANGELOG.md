@@ -1,3 +1,6 @@
+## 0.66.0
+- Numina går nu begge veje: fakturaer og kreditnotaer, der er bogført i Numina, hentes ind på kunden i portalen hver time (eller med Hent fra Numina nu). De tæller med i ubetalt, forfaldent og statistikken. Kunden findes ud fra kontakten, CVR eller navn; ellers vælger du kunden under Fakturering. Kan slås fra under Indstillinger → Integrationer → Numina.
+
 ## 0.65.0
 - Ny integration: Numina. Godkendte fakturaer kan sendes til Numina i stedet for Dinero, med kunden som kontakt. Fakturanummer og betalingsstatus hentes tilbage. API er med i Numinas gratis plan. Udfyld API-nøglen under Indstillinger → Integrationer → Numina.
 - Fakturaer, der allerede er sendt til Dinero, følger stadig Dinero. En faktura, der fejler, når betalingsstatus hentes, stopper ikke længere resten.

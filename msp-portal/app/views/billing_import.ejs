@@ -7,7 +7,7 @@
 <div class="card"><h2>Sådan bruges de</h2>
 <p class="small">Fakturaerne tæller kun med i indtægt og år for år under Fakturering på kunden og i Fortjeneste pr. kunde. De kommer ikke med i fakturakørslen, eksporten eller rykkere, og kunden kan ikke se dem.</p>
 <p class="small muted"><%= n.done %> importeret · <%= n.pending %> venter · <%= n.skipped %> valgt fra</p>
-<% if (n.pending || n.skipped) { %><form method="post" action="/billing/import/clear" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Tøm listen? Fakturaer, der allerede er importeret, bliver."><%- include('partials/csrf') %><button class="btn sm sec">Tøm listen</button></form><% } %></div></div>
+<% if (n.clearable) { %><form method="post" action="/billing/import/clear" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Tøm listen? Fakturaer, der allerede er importeret, bliver."><%- include('partials/csrf') %><button class="btn sm sec">Tøm listen</button></form><% } %></div></div>
 <% if (diag) { %><div class="card" id="diag"><h2>Ingen fakturaer i filen</h2>
 <p class="small">Filen har <%= diag.lines %> linjer, men ingen af dem ligner omsætning. Her er, hvad portalen fandt. Fakturaer ligger normalt på konto 1000-1999. Mangler de her, så er filen måske hentet for et andet år eller kun for nogle konti.</p>
 <% if (diag.sample) { %><p class="small">Linjer, der ikke kunne læses: <%= diag.bad %>. Den første har dato og beløb skrevet som: <code><%= diag.sample %></code></p><% } %>
@@ -15,10 +15,10 @@
 <% if (rows.length) { %><form class="card" method="post" action="/billing/import/save" id="match"><%- include('partials/csrf') %><h2>Vælg kunde</h2>
 <p class="small muted">Se forslagene igennem. Fakturaer uden kunde bliver på listen, så du kan tage dem senere. Mangler kunden, så opret den først under Kunder.<% if (n.pending > rows.length) { %> <span>Siden viser de første <%= rows.length %>. Resten kommer, når du har gemt.</span><% } %></p>
 <table class="stack"><tr><th>Faktura</th><th>Dato</th><th>Tekst</th><th class="right">Beløb<%= exVat(settings) %></th><th>Kunde</th><th>Ikke betalt</th></tr>
-<% rows.forEach(r => { %><tr><td data-label="Faktura"><%= r.number %><% if (r.total < 0) { %> <span class="pill">kreditnota</span><% } %></td><td data-label="Dato" class="nowrap"><%= fmtDate(r.date) %></td><td data-label="Tekst" class="small" translate="no"><%= [r.cname, r.text].filter(Boolean).join(' · ') || '–' %></td><td data-label="Beløb" class="right nowrap"><%= kr(r.total) %></td>
+<% rows.forEach(r => { %><tr><td data-label="Faktura"><%= r.number %><% if (r.guid) { %> <span class="pill info">Numina</span><% } %><% if (r.total < 0) { %> <span class="pill">kreditnota</span><% } %></td><td data-label="Dato" class="nowrap"><%= fmtDate(r.date) %></td><td data-label="Tekst" class="small" translate="no"><%= [r.cname, r.text].filter(Boolean).join(' · ') || '–' %></td><td data-label="Beløb" class="right nowrap"><%= kr(r.total) %></td>
 <td data-label="Kunde"><select name="c_<%= r.id %>" data-n="<%= r.cname || '' %>" aria-label="Kunde"><option value="">Vælg kunde</option><option value="skip">Medtag ikke</option><% customers.forEach(c => { %><option value="<%= c.id %>" translate="no" <%= c.id === r.customer_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select>
 <% if (r.dup_of) { %><div class="small"><span class="pill warn">findes måske allerede</span> <a href="/billing/<%= r.dup_of %>">Faktura #<%= r.dup_of %></a> <label class="small"><input type="checkbox" name="ok_<%= r.id %>" value="1"> Importér alligevel</label></div><% } %></td>
-<td data-label="Ikke betalt"><% if (r.total > 0) { %><input type="checkbox" name="u_<%= r.id %>" value="1" aria-label="Ikke betalt" <%= r.paid ? '' : 'checked' %>><% } %></td></tr><% }) %></table>
+<td data-label="Ikke betalt"><% if (r.total > 0 && !r.guid) { %><input type="checkbox" name="u_<%= r.id %>" value="1" aria-label="Ikke betalt" <%= r.paid ? '' : 'checked' %>><% } %></td></tr><% }) %></table>
 <p><button class="btn">Importér dem med kunde</button></p></form>
 <script>
 // Samme kundenavn i filen: vælg kunden én gang
