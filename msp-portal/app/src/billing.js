@@ -24,6 +24,9 @@ if (!has('invoice_lines', 'material_id')) db.transaction(() => {
   for (const m of db.prepare('SELECT * FROM materials WHERE invoice_id IS NOT NULL').all()) db.prepare(`UPDATE invoice_lines SET material_id=? WHERE id=(SELECT id FROM invoice_lines WHERE ${free} AND description=? AND qty=? LIMIT 1)`).run(m.id, m.invoice_id, `${m.date}: ${m.description}`, m.qty);
   for (const h of db.prepare('SELECT * FROM hour_cards WHERE invoice_id IS NOT NULL').all()) db.prepare(`UPDATE invoice_lines SET hour_card_id=? WHERE id=(SELECT id FROM invoice_lines WHERE ${free} AND unit='stk.' AND substr(description,1,length(?))=? LIMIT 1)`).run(h.id, h.invoice_id, h.name, h.name);
 })();
+// Udskudt fakturering: 'manual' = udskudt af en bruger, 'min' = holdt tilbage under mindste fakturabeløb, NULL = kommer med næste gang
+for (const t of ['time_entries', 'materials', 'mileage']) if (!has(t, 'deferred')) db.exec(`ALTER TABLE ${t} ADD COLUMN deferred TEXT`);
+for (const c of ['time_entry_id', 'mileage_id']) if (!has('invoice_lines', c)) db.exec(`ALTER TABLE invoice_lines ADD COLUMN ${c} INTEGER`);
 if (!has('invoices', 'dinero_total')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_total REAL'); // beløb inkl. moms fra Dinero
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
@@ -39,12 +42,29 @@ function recalc(id) {
 const rateOf = (t, c, s) => (t.rate != null && t.rate !== '' ? Number(t.rate) : hourlyRate(c, s));
 const addMonths = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); };
 
-// Lav fakturakladder for en periode (YYYY-MM) for alle betalende kunder.
-function generate(period) {
+// Mindste fakturabeløb uden moms (0 = slået fra)
+const minInvoice = (s = getSettings()) => { const n = Number(String(s.min_invoice || '').replace(',', '.')); return n > 0 ? n : 0; };
+const OWED = [['time_entries', 'billable=1'], ['materials', '1=1'], ['mileage', 'billable=1']];
+// Udskyd alt, kunden skylder nu. Det kommer med, når der er andet at fakturere (se generate), eller med "Fakturér nu".
+const defer = (cid) => db.transaction(() => OWED.reduce((a, [t, w]) => a + db.prepare(`UPDATE ${t} SET deferred='manual' WHERE customer_id=? AND invoice_id IS NULL AND ${w}`).run(cid).changes, 0))();
+// En kladde kan udskydes, når den kun består af tid, materialer og kørsel. Resten hører til en bestemt periode eller er skrevet i hånden.
+const canDefer = (inv, ls) => inv.status === 'draft' && !inv.dinero_guid && ls.length > 0 && ls.every((l) => l.time_entry_id || l.material_id || l.mileage_id);
+// Slet en kladde, så det på den kan faktureres igen
+const discard = (inv) => db.transaction(() => {
+  for (const l of db.prepare('SELECT renewal_id FROM invoice_lines WHERE invoice_id=? AND renewal_id IS NOT NULL').all(inv.id)) db.prepare('UPDATE renewals SET billed_to=NULL WHERE id=?').run(l.renewal_id);
+  for (const t of ['time_entries', 'materials']) db.prepare(`UPDATE ${t} SET invoice_id=NULL WHERE invoice_id=?`).run(inv.id);
+  HC.release(inv.id); MI.release(inv.id);
+  db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(inv.id);
+})();
+
+// Lav fakturakladder for en periode (YYYY-MM) for alle betalende kunder, eller kun for customerId.
+// Tid, materialer og kørsel holdes tilbage, når de er udskudt og der ikke er andet nyt, eller når de tilsammen er under
+// mindste fakturabeløb. force fakturerer alligevel. Kunder, der er holdt tilbage, står i listens egenskab held.
+function generate(period, { customerId = null, force = false } = {}) {
   const s = getSettings();
-  const created = [];
-  const customers = db.prepare(`SELECT * FROM customers WHERE package NOT IN ${PKG.FREE_SQL}`).all();
-    const [y, m] = period.split('-').map(Number);
+  const created = [], min = minInvoice(s); created.held = [];
+  const customers = db.prepare(`SELECT * FROM customers WHERE package NOT IN ${PKG.FREE_SQL}`).all().filter((c) => !customerId || c.id === customerId);
+  const [y, m] = period.split('-').map(Number);
   const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   db.transaction(() => {
     for (const c of customers) {
@@ -62,12 +82,21 @@ function generate(period) {
       const subs = db.prepare('SELECT * FROM renewals WHERE customer_id=? AND bill=1 AND price>0 AND period_months>0 AND expires_on<? AND (billed_to IS NULL OR billed_to<=expires_on)').all(c.id, to);
       for (const r of subs) { const next = addMonths(r.expires_on, r.period_months); lines.push({ d: `${r.name}${r.quantity ? ` (${r.quantity} stk.)` : ''}, ${r.expires_on} til ${next}`, q: r.quantity || 1, u: 'stk.', p: r.quantity ? r.price / r.quantity : r.price, rn: r.id, to: next }); }
       const times = db.prepare('SELECT t.*, k.kind tkind, k.subject ttitle FROM time_entries t LEFT JOIN tickets k ON k.id=t.ticket_id WHERE t.customer_id=? AND t.billable=1 AND t.invoice_id IS NULL AND t.date<? ORDER BY t.date').all(c.id, to);
-      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id, t });
+      for (const t of times) lines.push({ d: `${t.date}: ${t.ttitle ? `${require('./cases').ref({ kind: t.tkind, id: t.ticket_id })} ${t.ttitle}: ` : ''}${t.description || 'Arbejde'}`, q: Math.round((t.minutes / 60) * 100) / 100, u: 'timer', p: rateOf(t, c, s), te: t.id, t, df: t.deferred });
       const mats = db.prepare('SELECT * FROM materials WHERE customer_id=? AND invoice_id IS NULL AND date<?').all(c.id, to);
-      for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: mm.unit || 'stk.', p: mm.unit_price, ma: mm.id });
+      for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: mm.unit || 'stk.', p: mm.unit_price, ma: mm.id, df: mm.deferred });
       // Godkendt kørsel til kunden, pris pr. km fra indstillingerne
-      for (const k of MI.unbilled(c.id, to)) lines.push({ d: `${k.date}: Kørsel, ${k.from_addr} til ${k.to_addr}`.slice(0, 250), q: k.km, u: 'km', p: MI.billRate(), mi: k.id });
+      for (const k of MI.unbilled(c.id, to)) lines.push({ d: `${k.date}: Kørsel, ${k.from_addr} til ${k.to_addr}`.slice(0, 250), q: k.km, u: 'km', p: MI.billRate(), mi: k.id, df: k.deferred });
       if (!lines.length) continue;
+      if (!force && lines.every((l) => l.te || l.ma || l.mi)) {
+        // Klippekort er trukket fra beløbet, så det er det, kunden faktisk skal betale
+        const owed = () => { const p = require('./economy').pending(c, s); return [...p.times, ...p.mats, ...p.trips].filter((x) => x.date < to).reduce((a, x) => a + x.value, 0); };
+        const small = min > 0 && !open && owed() < min;
+        if (small || lines.every((l) => l.df === 'manual')) {
+          if (small) for (const l of lines) if (!l.df) db.prepare(`UPDATE ${l.te ? 'time_entries' : l.ma ? 'materials' : 'mileage'} SET deferred='min' WHERE id=?`).run(l.te || l.ma || l.mi);
+          created.held.push(c.id); continue;
+        }
+      }
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
       const hrs = (m) => String(Math.round((m / 60) * 100) / 100).replace('.', ',');
       for (const l of lines) {
@@ -77,17 +106,16 @@ function generate(period) {
           const used = HC.draw(l.t, inv), covered = used.reduce((a, u) => a + u.minutes, 0);
           for (const u of used) {
             const left = Math.round(u.card.hours * 60) - HC.usedMin(u.card.id);
-            db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price) VALUES (?,?,?,?,?)').run(inv, `${l.d} (trukket fra ${u.card.name}, rest ${hrs(left)} timer)`, Math.round((u.minutes / 60) * 100) / 100, 'timer', 0);
+            db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,time_entry_id) VALUES (?,?,?,?,?,?)').run(inv, `${l.d} (trukket fra ${u.card.name}, rest ${hrs(left)} timer)`, Math.round((u.minutes / 60) * 100) / 100, 'timer', 0, l.te);
           }
-          db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
+          db.prepare('UPDATE time_entries SET invoice_id=?, deferred=NULL WHERE id=?').run(inv, l.te);
           if (covered >= l.t.minutes) continue;
           l.q = Math.round(((l.t.minutes - covered) / 60) * 100) / 100;
         }
-        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id,material_id,hour_card_id) VALUES (?,?,?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null, l.ma || null, l.hc || null);
+        db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,renewal_id,subscription_id,material_id,hour_card_id,time_entry_id,mileage_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(inv, l.d, l.q, l.u, l.p, l.rn || null, l.su || null, l.ma || null, l.hc || null, l.te || null, l.mi || null);
         if (l.rn) db.prepare('UPDATE renewals SET billed_to=? WHERE id=?').run(l.to, l.rn);
-        if (l.te) db.prepare('UPDATE time_entries SET invoice_id=? WHERE id=?').run(inv, l.te);
-        if (l.ma) db.prepare('UPDATE materials SET invoice_id=? WHERE id=?').run(inv, l.ma);
-        if (l.mi) db.prepare('UPDATE mileage SET invoice_id=? WHERE id=?').run(inv, l.mi);
+        if (l.ma) db.prepare('UPDATE materials SET invoice_id=?, deferred=NULL WHERE id=?').run(inv, l.ma);
+        if (l.mi) db.prepare('UPDATE mileage SET invoice_id=?, deferred=NULL WHERE id=?').run(inv, l.mi);
       }
       recalc(inv);
       created.push(inv);
@@ -234,4 +262,4 @@ const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid:
 // Dineros betalingsstatus på dansk
 const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', draft: 'kladde i Dinero', partiallypaid: 'delvist betalt' };
 const payLabel = (s) => (s ? PAY[String(s).toLowerCase()] || s : '');
-module.exports = { STATUS, payLabel, syncDinero, syncOne, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };
+module.exports = { STATUS, payLabel, syncDinero, syncOne, minInvoice, defer, canDefer, discard, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };

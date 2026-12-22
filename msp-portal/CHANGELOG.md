@@ -1,3 +1,8 @@
+## 0.61.0
+- Små regninger kan udskydes: tryk Udskyd ved kunden under Fakturering eller på en kladde, så skylder kunden beløbet, og det lægges på, næste gang der er andet at fakturere. Fakturér nu laver kladden med det samme.
+- Mindste fakturabeløb under Indstillinger → Fakturering og moms: regninger under beløbet venter automatisk, til der er mere. Slået fra som standard.
+- Udskudt tid tæller ikke som glemt, men giver en advarsel, når den er over 180 dage gammel.
+
 ## 0.60.0
 - Svarbiblioteket kan kun rettes af brugere med den nye rettighed Svarbibliotek. Administratorer har den; andre roller får den under Roller og AD. Support kan stadig se og bruge teksterne på sagerne.
 - Svarbiblioteket er delt op i fanerne Global, Incident, Change, Projekt og Problem. Teksterne fra før ligger nu på hver sin fane. På sagen vises sagstypens egne tekster først og derefter de globale.

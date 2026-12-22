@@ -860,7 +860,7 @@ router.post('/settings/security', requirePerm('settings'), (req, res) => {
   res.redirect('/settings#security');
 });
 // Kun disse nøgler kan gemmes her. Andre (fx boksens godkendte netværk og to-faktor-kravet) har egne regler og egne adresser.
-const SETTING_LABELS = { default_lang: 'standardsprog', public_url: 'offentlig adresse', vat_rate: 'momssats', vat_exempt: 'momsfritaget', hourly_rate: 'timepris', km_bill_rate: 'pris pr. km', sla_mult_low: 'SLA-faktor lav', sla_mult_normal: 'SLA-faktor normal',
+const SETTING_LABELS = { default_lang: 'standardsprog', public_url: 'offentlig adresse', vat_rate: 'momssats', vat_exempt: 'momsfritaget', hourly_rate: 'timepris', min_invoice: 'mindste fakturabeløb', km_bill_rate: 'pris pr. km', sla_mult_low: 'SLA-faktor lav', sla_mult_normal: 'SLA-faktor normal',
   sla_mult_high: 'SLA-faktor høj', sla_mult_critical: 'SLA-faktor kritisk', sla_warn_pct: 'SLA-advarsel (%)', sla_notify: 'SLA-advarsler', default_access_hours: 'standardadgang (timer)', max_access_hours: 'højeste adgang (timer)',
   pub_prices: 'priser på forsiden', shop_prices: 'priser i webshoppen' };
 router.post('/settings', requirePerm('settings'), (req, res) => {

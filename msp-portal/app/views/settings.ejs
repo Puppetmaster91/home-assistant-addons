@@ -31,6 +31,10 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 <input type="hidden" name="vat_exempt" value="0"><label><input type="checkbox" name="vat_exempt" value="1" style="width:auto" <%= settings.vat_exempt === '1' ? 'checked' : '' %>> Momsfritaget (fx omsætning under momsgrænsen på 50.000 kr. om året)</label>
 <p class="small muted">Som momsfritaget lægges der ikke moms på fakturaer og tilbud, og "ekskl. moms" fjernes fra priserne. Fakturaen får teksten "Der er ikke beregnet moms, da virksomheden ikke er momsregistreret." Sender du fakturaer til Dinero, så vælg en salgskonto uden moms under Indstillinger → Integrationer → Dinero.</p>
 <p><button class="btn">Gem</button></p></form>
+<form class="card" id="mininvoice" method="post" action="/settings" data-k="udskyd små fakturaer minimum defer"><%- include('partials/csrf') %><input type="hidden" name="back" value="mininvoice"><h2>Mindste fakturabeløb</h2>
+<label for="mi-a">Lav ikke fakturaer under<%= exVat() %> (kr.)</label><input id="mi-a" type="number" min="0" step="1" name="min_invoice" value="<%= Number(settings.min_invoice) || '' %>" placeholder="0" style="max-width:10rem">
+<p class="small muted">Er kundens tid, materialer og kørsel tilsammen under beløbet, udskydes det, indtil der er mere at fakturere. Kunder med fast aftale, abonnement eller licens på månedens faktura får det med der. Tomt eller 0 slår det fra.</p>
+<p><button class="btn">Gem</button></p></form>
 <form class="card" id="rate" method="post" action="/settings" data-k="hourly rate pris"><%- include('partials/csrf') %><input type="hidden" name="back" value="rate"><h2>Timepris</h2>
 <label>Standardtimepris<%= exVat() %> (kr.)</label><input type="number" name="hourly_rate" value="<%= settings.hourly_rate %>" style="max-width:10rem">
 <p class="small muted">Bruges, når hverken kunden eller pakken har sin egen timepris. Månedspriserne står på pakkerne under <a href="/services#pakker">Ydelser</a>.</p>

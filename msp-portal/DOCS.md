@@ -121,6 +121,8 @@ Er du momsfritaget (Indstillinger → Fakturering og moms), så vælg en salgsko
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
+Udskyd små regninger: tryk Udskyd ved kunden under Ikke-faktureret tid, materialer og kørsel, eller Udskyd til senere faktura på en kladde. Kunden skylder så beløbet, og det kommer med i den næste fakturakørsel, hvor kunden har andet at blive faktureret for, fx ny tid, et abonnement eller den faste aftale. Fakturér nu laver en kladde med det samme. Under Indstillinger → Fakturering og moms kan du sætte et mindste fakturabeløb, så alle regninger under beløbet automatisk venter, til der er mere. Klippekort er trukket fra, før beløbet sammenlignes. Udskudt tid giver en advarsel, når den er over 180 dage gammel.
+
 Glemt tid: Fakturering viser fakturerbar tid, der er over 45 dage gammel, eller som ligger i en tidligere måned, kunden allerede har fået en faktura for. Lav kladder for den aktuelle måned, så kommer tiden med. Beløbene er regnet som i fakturakørslen, så tid på et klippekort koster 0 kr.
 
 Rykkere: en faktura er forfalden, når Dinero siger det, eller når forfaldsdatoen fra Dinero er passeret. Fakturaer, der kun er eksporteret som CSV, har ingen forfaldsdato i portalen og kommer ikke med. Tryk Skriv rykker, ret teksten, og vælg Send på mail, Kopiér teksten eller Notér som sendt. Før en mail sendes, hentes betalingsstatus fra Dinero, og er fakturaen betalt, sendes den ikke. Der lægges ikke gebyr eller renter på.
