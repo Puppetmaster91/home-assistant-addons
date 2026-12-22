@@ -8,6 +8,10 @@
 <p class="small">Fakturaerne tæller kun med i indtægt og år for år under Fakturering på kunden og i Fortjeneste pr. kunde. De kommer ikke med i fakturakørslen, eksporten eller rykkere, og kunden kan ikke se dem.</p>
 <p class="small muted"><%= n.done %> importeret · <%= n.pending %> venter · <%= n.skipped %> valgt fra</p>
 <% if (n.pending || n.skipped) { %><form method="post" action="/billing/import/clear" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Tøm listen? Fakturaer, der allerede er importeret, bliver."><%- include('partials/csrf') %><button class="btn sm sec">Tøm listen</button></form><% } %></div></div>
+<% if (diag) { %><div class="card" id="diag"><h2>Ingen fakturaer i filen</h2>
+<p class="small">Filen har <%= diag.lines %> linjer, men ingen af dem ligner omsætning. Her er, hvad portalen fandt. Fakturaer ligger normalt på konto 1000-1999. Mangler de her, så er filen måske hentet for et andet år eller kun for nogle konti.</p>
+<% if (diag.sample) { %><p class="small">Linjer, der ikke kunne læses: <%= diag.bad %>. Den første har dato og beløb skrevet som: <code><%= diag.sample %></code></p><% } %>
+<% if (diag.accounts.length) { %><table class="small"><tr><th>Konto</th><th>Navn</th><th>Bilagstype</th><th class="right">Linjer</th></tr><% diag.accounts.forEach(x => { %><tr><td><%= x.acc || '–' %></td><td translate="no"><%= x.name %></td><td><%= x.type || '–' %></td><td class="right"><%= x.n %></td></tr><% }) %></table><% } %></div><% } %>
 <% if (rows.length) { %><form class="card" method="post" action="/billing/import/save" id="match"><%- include('partials/csrf') %><h2>Vælg kunde</h2>
 <p class="small muted">Se forslagene igennem. Fakturaer uden kunde bliver på listen, så du kan tage dem senere. Mangler kunden, så opret den først under Kunder.<% if (n.pending > rows.length) { %> <span>Siden viser de første <%= rows.length %>. Resten kommer, når du har gemt.</span><% } %></p>
 <table class="stack"><tr><th>Faktura</th><th>Dato</th><th>Tekst</th><th class="right">Beløb<%= exVat(settings) %></th><th>Kunde</th><th>Ikke betalt</th></tr>

@@ -85,15 +85,17 @@ router.get('/billing/export.csv', requirePerm('billing'), (req, res) => {
 const DI = require('../dineroimport');
 const csvUpload = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 20 } }).array('files', 20);
 router.get('/billing/import', requirePerm('billing'), (req, res) => {
-  res.render('billing_import', { title: 'Gamle fakturaer fra Dinero', rows: DI.pending(), n: DI.counts(), customers: db.prepare('SELECT id, name FROM customers ORDER BY name').all() });
+  const diag = req.session.importDiag; delete req.session.importDiag;
+  res.render('billing_import', { diag, title: 'Gamle fakturaer fra Dinero', rows: DI.pending(), n: DI.counts(), customers: db.prepare('SELECT id, name FROM customers ORDER BY name').all() });
 });
 router.post('/billing/import', requirePerm('billing'), (req, res) => csvUpload(req, res, (e) => {
-  const files = req.files || [], t = { added: 0, known: 0, other: 0, bad: 0 }, errs = [];
+  const files = req.files || [], t = { added: 0, known: 0, other: 0, bad: 0 }, errs = [], diag = [];
   if (e || !files.length) { flash(req, 'error', e ? 'Filerne kunne ikke læses. Højst 20 filer på 10 MB ad gangen.' : 'Vælg en fil.'); return res.redirect('/billing/import'); }
-  for (const f of files) try { const r = DI.stage(f.buffer); for (const k in t) t[k] += r[k]; } catch (x) { errs.push(x.message); }
+  for (const f of files) try { const r = DI.stage(f.buffer); if (r.diag) diag.push(r.diag); for (const k in t) t[k] += r[k]; } catch (x) { errs.push(x.message); }
   audit(req.user.id, 'billing.import_read', null, `${files.length} filer, ${t.added} nye fakturaer`, req.ip);
-  const msg = [`${t.added} nye fakturaer fundet.`, t.known && `${t.known} var der i forvejen.`, t.other && `${t.other} bilag med omsætning ligner ikke fakturaer og er sprunget over.`, t.bad && `${t.bad} linjer kunne ikke læses.`, errs.length && [...new Set(errs)].join(' ')].filter(Boolean).join(' ');
-  flash(req, errs.length ? 'error' : 'ok', msg);
+  const msg = [`${t.added} nye fakturaer fundet.`, t.known && `${t.known} var der i forvejen.`, t.other && `${t.other} købsbilag med omsætning og er sprunget over.`, t.bad && `${t.bad} linjer kunne ikke læses.`, errs.length && [...new Set(errs)].join(' ')].filter(Boolean).join(' ');
+  req.session.importDiag = !t.added && !t.known && diag.length ? diag[0] : null;
+  flash(req, errs.length || diag.length ? 'error' : 'ok', msg);
   res.redirect('/billing/import');
 }));
 router.post('/billing/import/save', requirePerm('billing'), (req, res) => {

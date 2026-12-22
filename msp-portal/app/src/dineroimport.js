@@ -43,28 +43,35 @@ function date(v) {
   return !isNaN(x) && x.toISOString().slice(0, 10) === d ? d : null;
 }
 
-// Dineros posteringer: et bilag med omsætning (konto 1000-1999) og en postering på tilgodehavender er en faktura eller kreditnota
+// Dineros posteringer: et bilag med omsætning er en faktura eller kreditnota. Ligner det ikke helt en faktura (ingen postering
+// på tilgodehavender og en ukendt bilagstype), kommer det med alligevel med typen i teksten, så brugeren kan vælge det fra.
+const isRevenue = (acc, name) => (acc >= 1000 && acc <= 1999) || (!(acc >= 2000) && /omsætning|^salg/i.test(name)) || (acc < 5000 && /^(omsætning|salg af)/i.test(name));
 function postings(rows, h) {
   const col = (n) => h.indexOf(n), I = { acc: col('konto'), name: col('kontonavn'), date: col('dato'), no: col('bilag'), type: col('bilagstype'), text: col('tekst'), sum: col('beløb') };
-  const by = new Map(); let bad = 0;
+  const by = new Map(), seen = new Map(); let bad = 0, sample = null;
   for (const r of rows) {
-    const d = date(r[I.date]), n = amount(r[I.sum]), no = r[I.no];
-    if (!d || !Number.isFinite(n)) { bad++; continue; }
-    if (!no || no === '0') continue; // primobeholdning
-    const type = r[I.type] || '', k = [no, type, d].join('|');
+    const d = date(r[I.date]), n = amount(r[I.sum]), type = r[I.type] || '', text = r[I.text] || '', name = r[I.name] || '', acc = parseInt(r[I.acc], 10);
+    // Oversigt til siden, når der ikke findes noget: konti og bilagstyper, ingen tekster eller beløb
+    const sk = [r[I.acc], name, type].join('|'); seen.set(sk, (seen.get(sk) || 0) + 1);
+    if (!d || !Number.isFinite(n)) { bad++; sample ||= `${r[I.date] || '–'} / ${String(r[I.sum] ?? '–').replace(/\d/g, '9')}`; continue; }
+    if (/^primobeholdning/i.test(text)) continue;
+    const no = r[I.no] && r[I.no] !== '0' ? r[I.no] : (text.match(/(?:faktura|kreditnota)\D{0,12}(\d+)/i) || [])[1] || `${d} ${text}`.trim().slice(0, 60);
+    const k = [no, type, d].join('|');
     if (!by.has(k)) by.set(k, { number: no, date: d, type, text: '', rev: 0, debt: 0, hasDebt: false });
-    const g = by.get(k), acc = Number(r[I.acc]);
-    if (!g.text && r[I.text]) g.text = r[I.text];
-    if (acc >= 1000 && acc <= 1999) g.rev -= n;
-    else if (/tilgodehavende|debitor/i.test(r[I.name] || '')) { g.debt += n; g.hasDebt = true; }
+    const g = by.get(k);
+    if (!g.text && text) g.text = text;
+    if (isRevenue(acc, name)) g.rev -= n;
+    else if (/tilgodehavende|debitor/i.test(name)) { g.debt += n; g.hasDebt = true; }
   }
   const out = []; let other = 0;
   for (const g of by.values()) {
     if (Math.abs(g.rev) < 0.005) continue;
-    if (/køb|betaling/i.test(g.type) || !(g.hasDebt || /salg|faktura|kreditnota/i.test(g.type))) { other++; continue; }
-    out.push({ number: g.number, date: g.date, text: g.text, cname: null, cvr: null, total: r2(g.rev), gross: Math.abs(g.debt) > 0.005 ? r2(g.debt) : null, paid: 1 });
+    if (/køb/i.test(g.type)) { other++; continue; }
+    const sure = g.hasDebt || /salg|faktura|kreditnota/i.test(g.type);
+    out.push({ number: g.number, date: g.date, text: sure ? g.text : [g.type, g.text].filter(Boolean).join(': '), cname: null, cvr: null, total: r2(g.rev), gross: Math.abs(g.debt) > 0.005 ? r2(g.debt) : null, paid: 1 });
   }
-  return { list: out, other, bad };
+  const accounts = [...seen].map(([k, n]) => { const [acc, name, type] = k.split('|'); return { acc, name, type, n }; }).sort((x, y) => x.acc.localeCompare(y.acc, 'da', { numeric: true })).slice(0, 60);
+  return { list: out, other, bad, diag: { lines: rows.length, bad, sample, accounts } };
 }
 // En liste med én række pr. faktura
 const NAMES = { number: /^(faktura|fakturanr\.?|fakturanummer|nummer|nr\.?)$/, date: /^(dato|fakturadato)$/, cname: /^(kunde|kundenavn|kontakt|kontaktnavn)$/, cvr: /^cvr/, total: /^(beløb|total)?\s*(ekskl\.?|uden|excl\.?)\s*moms$|^beløb$/, gross: /(inkl\.?|med|incl\.?)\s*moms$/, paid: /^(betalt|status)$/, text: /^(tekst|beskrivelse)$/ };
@@ -101,6 +108,7 @@ function stage(buf) {
   const p = parse(buf);
   if (!p) throw new Error('Filen kan ikke genkendes. Brug posteringerne fra Dinero som CSV eller en liste med kolonnerne Fakturanr., Dato, Kunde og Beløb ekskl. moms.');
   const customers = db.prepare('SELECT id, name, cvr FROM customers').all().map((c) => ({ ...c, n: norm(c.name) })), res = { added: 0, known: 0, other: p.other, bad: p.bad };
+  if (!p.list.length) res.diag = p.diag || { lines: p.bad, bad: p.bad, sample: null, accounts: [] };
   const refs = db.prepare("SELECT id, dinero_ref FROM invoices WHERE source IS NULL AND dinero_ref IS NOT NULL").all();
   db.transaction(() => {
     for (const x of p.list) {

@@ -1,3 +1,6 @@
+## 0.64.1
+- Import af gamle fakturaer læser flere udgaver af Dineros posteringer: linjer uden bilagsnummer, konti skrevet med navn og andre bilagstyper. Finder portalen ingen fakturaer, viser siden, hvilke konti og bilagstyper filen har.
+
 ## 0.64.0
 - Gamle fakturaer fra Dinero kan lægges ind i statistikken uden API-adgang: Fakturering → Importér gamle fakturaer. Upload posteringerne fra Dinero som CSV, og vælg kunden på hver faktura, eller brug en liste, hvor kunden står. Fakturaerne tæller med i indtægt og år for år, men ikke i fakturakørsel, eksport eller rykkere, og kunden kan ikke se dem.
 

@@ -3688,3 +3688,8 @@ Importeret fra Dinero (faktura {0}). Den tæller kun med i statistikken, og kund
 Fortryd importen => Undo the import
 Importen er fortrudt. Fakturaen er tilbage på listen, så du kan vælge en anden kunde. => The import is undone. The invoice is back on the list, so you can choose another customer.
 Listen er tømt. => The list is cleared.
+Ingen fakturaer i filen => No invoices in the file
+Filen har {0} linjer, men ingen af dem ligner omsætning. Her er, hvad portalen fandt. Fakturaer ligger normalt på konto 1000-1999. Mangler de her, så er filen måske hentet for et andet år eller kun for nogle konti. => The file has {0} lines, but none of them look like revenue. This is what the portal found. Invoices are normally on accounts 1000-1999. If they are missing here, the file may be for another year or only some accounts.
+Linjer, der ikke kunne læses: {0}. Den første har dato og beløb skrevet som: => Lines that could not be read: {0}. The first has date and amount written as:
+Bilagstype => Voucher type
+Linjer => Lines
