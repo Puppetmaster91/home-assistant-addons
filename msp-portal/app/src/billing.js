@@ -221,7 +221,7 @@ async function contactFor(c) {
   let guid = hit?.ContactGuid || hit?.contactGuid;
   if (!guid) {
     const a = require('./address').of(c);
-    const r = await api('POST', '/contacts', { Name: c.name, CountryKey: a.country, IsPerson: !c.cvr, VatNumber: c.cvr || null, Email: c.email || null, Phone: c.phone || null,
+    const r = await api('POST', '/contacts', { Name: c.name, CountryKey: a.country, IsPerson: !!c.person || !c.cvr, VatNumber: c.cvr || null, Email: c.email || null, Phone: c.phone || null,
       Street: a.street, ZipCode: a.zip, City: a.city, ExternalReference: 'msp-' + c.id });
     guid = r.ContactGuid || r.contactGuid;
     if (!guid) throw new Error('Dinero oprettede ikke kontakten.');

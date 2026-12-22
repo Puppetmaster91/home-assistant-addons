@@ -1,3 +1,6 @@
+## 0.71.0
+- Kundetype: vælg Erhverv (B2B) eller Privat (consumer) på kunden. Privatkunder har ikke noget CVR-felt, og fakturaen viser det heller ikke. Webshopkunder uden firmanavn bliver oprettet som privat.
+
 ## 0.70.0
 - Kundens adresse er delt op i adresse, postnr., by, region og land. De nuværende adresser deles automatisk op. Felterne følger med til Numina, og udenlandske kunder får land og momsnummer med. Numina har ikke et felt til region, så den står efter byen på udenlandske kunder.
 

@@ -4,6 +4,8 @@ const { db } = require('./db');
 
 const KEYS = ['street', 'zip', 'city', 'region', 'country'];
 for (const k of KEYS) if (!db.prepare('PRAGMA table_info(customers)').all().some((c) => c.name === k)) db.exec(`ALTER TABLE customers ADD COLUMN ${k} TEXT`);
+// Kundetype: 1 = privatperson (har intet CVR), 0 = erhverv
+if (!db.prepare('PRAGMA table_info(customers)').all().some((c) => c.name === 'person')) db.exec('ALTER TABLE customers ADD COLUMN person INTEGER NOT NULL DEFAULT 0');
 
 const CODES = 'DK SE NO FI IS FO GL DE NL BE LU FR GB IE ES PT IT AT CH LI PL CZ SK HU SI HR RO BG GR CY MT EE LV LT UA RS BA ME MK AL MD TR US CA MX BR AR CL AU NZ JP KR CN HK TW SG TH VN MY ID PH IN AE SA IL EG MA ZA KE NG'.split(' ');
 const names = {};

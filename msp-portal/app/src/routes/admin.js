@@ -25,7 +25,7 @@ function diff(labels, before, after, values) {
   return Object.keys(labels).filter((k) => k in after && String(before[k] ?? '') !== String(after[k] ?? ''))
     .map((k) => labels[k] + (values ? `: ${show(before[k])} → ${show(after[k])}` : '')).join(', ') || null;
 }
-const CUST_LABELS = { name: 'navn', code: 'kundekode', cvr: 'CVR', contact_name: 'kontaktperson', email: 'e-mail', phone: 'telefon', street: 'adresse', zip: 'postnr.', city: 'by', region: 'region', country: 'land', package: 'pakke', network_size: 'netværksstørrelse', distance_km: 'afstand',
+const CUST_LABELS = { name: 'navn', code: 'kundekode', person: 'privatperson', cvr: 'CVR', contact_name: 'kontaktperson', email: 'e-mail', phone: 'telefon', street: 'adresse', zip: 'postnr.', city: 'by', region: 'region', country: 'land', package: 'pakke', network_size: 'netværksstørrelse', distance_km: 'afstand',
   monthly_price_override: 'månedspris', hourly_rate: 'timepris', vendor: 'producent', unifi_host_id: 'UniFi-console', unifi_site_id: 'UniFi-site', console_url: 'console-adresse', notes: 'noter', group_id: 'gruppe', wan_ip: 'WAN-IP',
   mtr_enabled: 'internetmåling', ukey_mode: 'UniFi-nøgle, type', fabric_name: 'fabric', unifi_api_key: 'UniFi-nøgle', no_sla: 'SLA', sla_response: 'svartid', sla_resolve: 'løsningstid', omada_site_id: 'Omada-site', omada_cid: 'Omada ID', report_mail: 'månedsrapport' };
 const getCustomer = (id) => db.prepare('SELECT * FROM customers WHERE id=?').get(id);
@@ -126,7 +126,7 @@ async function omadaSites(c) {
 const ADR = require('../address');
 function customerFields(b, user) {
   const f = {
-    name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, ...ADR.fromForm(b),
+    name: b.name, person: b.person === '1' ? 1 : 0, cvr: b.person === '1' ? null : b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, ...ADR.fromForm(b),
     package: lib.PACKAGES[b.package] ? b.package : lib.PKG.defaultKey(), network_size: lib.SIZES[b.network_size] ? b.network_size : 'small',
     distance_km: Number(b.distance_km || 0), monthly_price_override: b.monthly_price_override === '' ? null : Number(b.monthly_price_override),
     hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
@@ -149,7 +149,7 @@ function customerFields(b, user) {
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
   if (!is(user, 'director')) { for (const k of ['no_sla', 'sla_response', 'sla_resolve', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
-  if (lib.PKG.isOwn(f.package)) Object.assign(f, { no_sla: 1, monthly_price_override: null, group_id: null }); // egen virksomhed: ingen frister, pris eller gruppe
+  if (lib.PKG.isOwn(f.package)) Object.assign(f, { person: 0, no_sla: 1, monthly_price_override: null, group_id: null }); // egen virksomhed: ingen frister, pris eller gruppe
   return f;
 }
 const CC = require('../custcode');

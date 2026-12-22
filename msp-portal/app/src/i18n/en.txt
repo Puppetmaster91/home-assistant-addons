@@ -3772,3 +3772,8 @@ Vej og nr. => Street and no.
 Postnr. => Postal code
 Region => Region
 Land => Country
+# Kundetype
+Kundetype => Customer type
+Erhverv (B2B) => Business (B2B)
+Privat (consumer) => Private (consumer)
+Privatkunde => Private customer
