@@ -10,7 +10,7 @@ const API = () => (process.env.NUMINA_API_URL || 'https://api.numina.app').repla
 const configured = () => !!C.cfg('numina_api_key');
 const book = () => C.cfg('numina_book') === '1';
 
-const HINT = { insufficient_scope: 'API-nøglen mangler rettigheder. Den skal kunne læse og skrive kontakter og fakturaer, og bogføre fakturaer, hvis det er slået til.', company_archived: 'Virksomheden er arkiveret i Numina.',
+const HINT = { insufficient_scope: 'API-nøglen mangler rettigheder. Den skal kunne læse og skrive kontakter og fakturaer, og bogføre fakturaer, hvis de skal bogføres eller sendes til kunden fra portalen.', company_archived: 'Virksomheden er arkiveret i Numina.',
   payment_details_required: 'Numina mangler en bankkonto til fakturaer. Vælg en standardkonto i Numina.', idempotency_key_reused: 'Fakturaen ser ud til at være sendt for nylig. Tjek i Numina, om den findes, før du prøver igen.' };
 async function call(method, path, { body, key, pdf } = {}) {
   const r = await fetch(API() + '/v1' + path, { method, signal: AbortSignal.timeout(30000), body: body ? JSON.stringify(body) : undefined,
@@ -31,7 +31,7 @@ async function test() {
   // Salgskontiene vises, så brugeren kan finde nummeret. Kræver adgang til kontoplanen, som ellers ikke bruges
   const all = await call('GET', '/accounts').catch((e) => { if (e.status !== 403) throw e; return null; });
   const sales = all && (all.accounts || []).filter((a) => a.sales_account).map((a) => ({ no: a.account_number, name: a.name, vat: a.default_vat_code || null })), no = Number(C.cfg('numina_account')) || 1000;
-  return { name: me.company?.name || '', sales, no, found: !sales || sales.some((a) => a.no === no) };
+  return { name: me.company?.name || '', canBook: has('invoices:book', 'book', 'write:ledger'), sales, no, found: !sales || sales.some((a) => a.no === no) };
 }
 
 // ---------- Kunder ----------
@@ -160,13 +160,69 @@ function state(r) {
   if (r.payment_state === 'covered_by_unmatched_payments') return 'covered';
   return r.is_overdue ? 'overdue' : 'booked';
 }
+const sqlTime = (t) => { const d = t ? new Date(t) : null; return d && !Number.isNaN(+d) ? d.toISOString().slice(0, 19).replace('T', ' ') : null; };
 function save(inv, r) {
   const st = state(r), total = Number(r.total);
-  db.prepare("UPDATE invoices SET dinero_ref=COALESCE(?, dinero_ref), dinero_status=?, due_date=COALESCE(?, due_date), dinero_total=COALESCE(?, dinero_total), dinero_synced=datetime('now'), status=? WHERE id=?")
-    .run(r.invoice_number != null ? String(r.invoice_number) : null, st, r.due_date || null, total > 0 ? total : null, st === 'paid' ? 'paid' : 'exported', inv.id);
+  db.prepare("UPDATE invoices SET dinero_ref=COALESCE(?, dinero_ref), dinero_status=?, due_date=COALESCE(?, due_date), dinero_total=COALESCE(?, dinero_total), dinero_synced=datetime('now'), status=?, mailed_at=COALESCE(?, mailed_at), mail_status=COALESCE(?, mail_status) WHERE id=?")
+    .run(r.invoice_number != null ? String(r.invoice_number) : null, st, r.due_date || null, total > 0 ? total : null, st === 'paid' ? 'paid' : 'exported', sqlTime(r.email_sent_at), r.email_delivery_status || null, inv.id);
   return st === 'paid';
 }
-const sync = async (inv) => save(inv, await call('GET', `/invoices/${encodeURIComponent(inv.dinero_guid)}`));
+const getInvoice = (inv) => call('GET', `/invoices/${encodeURIComponent(inv.dinero_guid)}`);
+async function sync(inv) { const r = await getInvoice(inv), paid = save(inv, r); inv.adopted = adopt(inv, r); return paid; }
+
+// Rettelser, der er lavet i Numina på en faktura fra portalen, føres tilbage på linjerne. Hver linje sammenlignes med det, portalen sendte,
+// så koblingen til tid, abonnementer m.m. bliver. En linje, der er slettet i Numina, beholdes med antal 0 (removed), så den ikke faktureres igen.
+function adopt(inv, r) {
+  if (inv.source || r.type === 'creditNote' || !Array.isArray(r.items) || !r.items.length || (r.currency && r.currency !== 'DKK')) return false;
+  const B = require('./billing'), txt = (s) => String(s || '').replace(/\s+/g, ' ').trim(), near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+  const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? AND removed=0 ORDER BY id').all(inv.id), sent = items(lines, 0);
+  const L = lines.map((l, k) => ({ l, s: sent[k], hit: null })), rest = [...r.items];
+  const sameNum = (s, i) => near(s.quantity, i.quantity) && near(s.unit_price, i.unit_price) && near(s.discount_percent, i.discount_percent);
+  const same = (s, i) => txt(s.description) === txt(i.description) && sameNum(s, i) && (!i.unit || i.unit === s.unit);
+  for (const ok of [same, (s, i) => txt(s.description) === txt(i.description), sameNum]) for (const x of L) {
+    if (x.hit) continue;
+    const k = rest.findIndex((i) => ok(x.s, i));
+    if (k >= 0) x.hit = rest.splice(k, 1)[0];
+  }
+  // Er både tekst og tal rettet, er det kun samme linje, når enheden passer. Ellers er den gamle slettet og en ny skrevet
+  const open = L.filter((x) => !x.hit);
+  if (open.length === rest.length && open.every((x, k) => !rest[k].unit || rest[k].unit === x.s.unit)) for (const x of open) x.hit = rest.shift();
+  if (!rest.length && L.every((x) => x.hit && same(x.s, x.hit))) return false;
+  const row = (i) => ({ description: txt(i.description) || 'Linje', qty: Number(i.quantity) || 0, unit: Object.keys(UNIT).find((u) => UNIT[u] === i.unit) || 'stk.', unit_price: Number(i.unit_price) || 0, discount: Number(i.discount_percent) || 0, discount_type: 'pct' });
+  const sum = r.items.reduce((a, i) => a + B.net(row(i)), 0);
+  if (r.subtotal != null && Math.abs(sum - Number(r.subtotal)) > 0.02 + r.items.length * 0.01) throw new Error('Linjerne i Numina giver ikke fakturaens beløb, så rettelserne er ikke hentet.');
+  db.transaction(() => {
+    for (const { l, s, hit } of L) {
+      if (!hit) { db.prepare('UPDATE invoice_lines SET qty=0, removed=1 WHERE id=?').run(l.id); continue; }
+      if (same(s, hit)) continue;
+      const n = row(hit);
+      if (!(l.discount && l.discount_type === 'kr')) { if (txt(s.description) === txt(hit.description)) n.description = l.description; if (!hit.unit || hit.unit === s.unit) n.unit = l.unit; }
+      db.prepare('UPDATE invoice_lines SET description=@description, qty=@qty, unit=@unit, unit_price=@unit_price, discount=@discount, discount_type=@discount_type WHERE id=@id').run({ ...n, id: l.id });
+    }
+    for (const i of rest) db.prepare('INSERT INTO invoice_lines(invoice_id,description,qty,unit,unit_price,discount,discount_type) VALUES (@id,@description,@qty,@unit,@unit_price,@discount,@discount_type)').run({ ...row(i), id: inv.id });
+    const before = db.prepare('SELECT total FROM invoices WHERE id=?').get(inv.id).total;
+    B.recalc(inv.id);
+    db.prepare("UPDATE invoices SET adopted_at=datetime('now') WHERE id=?").run(inv.id);
+    require('./db').audit(null, 'billing.adopted', inv.customer_id, `#${inv.id}: ${before} kr. → ${db.prepare('SELECT total FROM invoices WHERE id=?').get(inv.id).total} kr.`);
+  })();
+  return true;
+}
+
+// Bogfør og send til kunden fra Numina. to = modtager (tom: mailen på kontakten i Numina). Er fakturaen rettet i Numina, siden brugeren så den,
+// stoppes der. En faktura, der allerede er sendt, sendes kun igen med again.
+async function mail(inv, { to = null, again = false } = {}) {
+  let r = await getInvoice(inv);
+  save(inv, r);
+  if (adopt(inv, r)) throw new Error('Fakturaen er rettet i Numina, og rettelserne er hentet ind. Se den igennem, og tryk igen. Intet er sendt.');
+  if (r.status === 'draft') { r = await call('POST', `/invoices/${encodeURIComponent(inv.dinero_guid)}/book`); save(inv, r); }
+  const number = r.invoice_number ?? null;
+  if (r.email_sent_at && r.email_delivery_status !== 'failed' && !again) return { number, already: true };
+  const key = `msp-send-${inv.dinero_guid}-${require('crypto').createHash('sha256').update(to || '').digest('hex').slice(0, 12)}${again ? '-' + Date.now() : ''}`;
+  try { await call('POST', `/invoices/${encodeURIComponent(inv.dinero_guid)}/send`, { body: to ? { delivery: { email: { to } } } : undefined, key }); }
+  catch (e) { throw new Error(!e.status || e.status >= 500 ? `Fakturaen er bogført, men det er uvist, om mailen kom afsted. Tjek i Numina, før du sender igen. ${e.message}` : `Fakturaen er bogført, men ikke sendt til kunden. ${e.message}`); }
+  db.prepare("UPDATE invoices SET mailed_at=datetime('now'), mailed_to=?, mail_status='sent' WHERE id=?").run(to, inv.id);
+  return { number, already: false };
+}
 // Alle bogførte fakturaer og kreditnotaer i Numina (kladder og tilbud er ikke sendt til kunden)
 async function booked() {
   const out = [];
@@ -181,4 +237,4 @@ async function pdf(guid) {
   const buf = await call('GET', `/invoices/${encodeURIComponent(guid)}/pdf`, { pdf: true });
   return buf.subarray(0, 5).toString() === '%PDF-' ? buf : null;
 }
-module.exports = { configured, book, test, push, sync, save, booked, contact: getContact, UNIT, pdf, customersOn, syncCustomers, touch, touchAll, missing, state: () => last };
+module.exports = { configured, book, test, push, sync, mail, save, booked, contact: getContact, UNIT, pdf, customersOn, syncCustomers, touch, touchAll, missing, state: () => last };

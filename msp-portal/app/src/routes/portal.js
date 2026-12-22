@@ -83,7 +83,7 @@ router.get('/portal/tickets/:id', C, (req, res) => {
 router.get('/portal/invoices/:id', C, (req, res) => {
   const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status IN ('exported','paid') AND i.source IS NULL").get(req.params.id, req.user.customer_id);
   if (!inv) return res.status(404).end();
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? AND removed=0').all(inv.id) });
 });
 
 // Tilbud: kunden ser tilbud, der er sendt til dem, og kan godkende eller afvise dem

@@ -30,6 +30,10 @@ for (const c of ['time_entry_id', 'mileage_id']) if (!has('invoice_lines', c)) d
 if (!has('invoices', 'dinero_total')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_total REAL'); // beløb inkl. moms fra Dinero
 if (!has('invoices', 'source')) db.exec('ALTER TABLE invoices ADD COLUMN source TEXT'); // 'dinero' = gammel faktura fra dineroimport.js, tæller kun i statistikken; 'numina' = lavet i Numina og hentet ind
 if (!has('invoices', 'ext')) db.exec('ALTER TABLE invoices ADD COLUMN ext TEXT'); // hvilket program dinero_guid/-ref/-status hører til: NULL = Dinero, 'numina' = Numina
+// Oprindelig måned for en linje, der er flyttet med fra en ældre kladde (NULL = fakturaens periode). removed=1: slettet i Numina, står med antal 0,
+// så det ikke faktureres igen; vises ikke for kunden. mailed_*: sendt til kunden af Numina. adopted_at: rettelser hentet fra Numina
+for (const [c, d] of [['period', 'TEXT'], ['removed', 'INTEGER NOT NULL DEFAULT 0']]) if (!has('invoice_lines', c)) db.exec(`ALTER TABLE invoice_lines ADD COLUMN ${c} ${d}`);
+for (const c of ['mailed_at', 'mailed_to', 'mail_status', 'adopted_at']) if (!has('invoices', c)) db.exec(`ALTER TABLE invoices ADD COLUMN ${c} TEXT`);
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
 const discountOf = (l) => !l.discount ? 0 : l.discount_type === 'kr' ? r2(Math.min(l.discount, gross(l))) : r2(gross(l) * Math.min(l.discount, 100) / 100);
@@ -59,12 +63,20 @@ const discard = (inv) => db.transaction(() => {
   db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(inv.id);
 })();
 
+// Flyt alt fra en ældre kladde over på en nyere, med rettede priser, rabatter og egne linjer. Linjerne husker deres egen måned.
+function carry(from, to) {
+  db.prepare('UPDATE invoice_lines SET invoice_id=?, period=COALESCE(period, ?) WHERE invoice_id=?').run(to, from.period, from.id);
+  for (const t of ['time_entries', 'materials', 'mileage', 'hour_cards', 'hour_card_use']) db.prepare(`UPDATE ${t} SET invoice_id=? WHERE invoice_id=?`).run(to, from.id);
+  db.prepare("DELETE FROM invoices WHERE id=? AND status='draft'").run(from.id);
+}
+
 // Lav fakturakladder for en periode (YYYY-MM) for alle betalende kunder, eller kun for customerId.
 // Tid, materialer og kørsel holdes tilbage, når de er udskudt og der ikke er andet nyt, eller når de tilsammen er under
 // mindste fakturabeløb. force fakturerer alligevel. Kunder, der er holdt tilbage, står i listens egenskab held.
+// Ældre kladder, der ikke er godkendt, lægges sammen med den nye (antallet står i merged). Godkendte røres ikke.
 function generate(period, { customerId = null, force = false } = {}) {
   const s = getSettings();
-  const created = [], min = minInvoice(s); created.held = [];
+  const created = [], min = minInvoice(s); created.held = []; created.merged = 0;
   const customers = db.prepare(`SELECT * FROM customers WHERE package NOT IN ${PKG.FREE_SQL}`).all().filter((c) => !customerId || c.id === customerId);
   const [y, m] = period.split('-').map(Number);
   const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
@@ -74,8 +86,11 @@ function generate(period, { customerId = null, force = false } = {}) {
       // Er den stadig en kladde i portalen, lægges linjerne på den, ellers laves en ny.
       const prev = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period=? AND source IS NULL ORDER BY id').all(c.id, period);
       const open = prev.find((i) => i.status === 'draft' && !i.dinero_guid);
+      const old = db.prepare("SELECT * FROM invoices WHERE customer_id=? AND period<? AND status='draft' AND dinero_guid IS NULL AND source IS NULL ORDER BY period, id").all(c.id, period);
+      // Periodens linjer kan være flyttet med over på en senere kladde
+      const moved = !!db.prepare('SELECT 1 FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.customer_id=? AND l.period=?').get(c.id, period);
       const lines = [];
-      if (PKG.billing(c.package) === 'monthly' && !prev.length) lines.push({ d: c.package === 'drift' ? `Drift af netværk ${period} (${PKG.NAMES.drift})` : `${PKG.NAMES[c.package]} ${period}`, q: 1, u: 'mdr.', p: driftPrice(c) });
+      if (PKG.billing(c.package) === 'monthly' && !prev.length && !moved) lines.push({ d: c.package === 'drift' ? `Drift af netværk ${period} (${PKG.NAMES.drift})` : `${PKG.NAMES[c.package]} ${period}`, q: 1, u: 'mdr.', p: driftPrice(c) });
       // Faste abonnementer (antal hentes fra enheder, checks og brugere i det øjeblik, kørslen laves)
       lines.push(...SUBS.linesFor(c.id, period));
       // Klippekort: købet faktureres én gang
@@ -89,17 +104,19 @@ function generate(period, { customerId = null, force = false } = {}) {
       for (const mm of mats) lines.push({ d: `${mm.date}: ${mm.description}`, q: mm.qty, u: mm.unit || 'stk.', p: mm.unit_price, ma: mm.id, df: mm.deferred });
       // Godkendt kørsel til kunden, pris pr. km fra indstillingerne
       for (const k of MI.unbilled(c.id, to)) lines.push({ d: `${k.date}: Kørsel, ${k.from_addr} til ${k.to_addr}`.slice(0, 250), q: k.km, u: 'km', p: MI.billRate(), mi: k.id, df: k.deferred });
-      if (!lines.length) continue;
-      if (!force && lines.every((l) => l.te || l.ma || l.mi)) {
+      if (lines.length && !force && lines.every((l) => l.te || l.ma || l.mi)) {
         // Klippekort er trukket fra beløbet, så det er det, kunden faktisk skal betale
         const owed = () => { const p = require('./economy').pending(c, s); return [...p.times, ...p.mats, ...p.trips].filter((x) => x.date < to).reduce((a, x) => a + x.value, 0); };
-        const small = min > 0 && !open && owed() < min;
+        const small = min > 0 && !open && !old.length && owed() < min;
         if (small || lines.every((l) => l.df === 'manual')) {
           if (small) for (const l of lines) if (!l.df) db.prepare(`UPDATE ${l.te ? 'time_entries' : l.ma ? 'materials' : 'mileage'} SET deferred='min' WHERE id=?`).run(l.te || l.ma || l.mi);
-          created.held.push(c.id); continue;
+          created.held.push(c.id); lines.length = 0;
         }
       }
+      if (!lines.length && !old.length) continue;
       const inv = open ? open.id : db.prepare('INSERT INTO invoices(customer_id,period,total) VALUES (?,?,?)').run(c.id, period, 0).lastInsertRowid;
+      for (const o of old) { carry(o, inv); created.merged++; }
+      if (old.length) require('./db').audit(null, 'billing.merged', c.id, `${old.map((o) => `#${o.id} (${o.period})`).join(', ')} lagt på #${inv} (${period})`);
       const hrs = (m) => String(Math.round((m / 60) * 100) / 100).replace('.', ',');
       for (const l of lines) {
         if (l.hc) db.prepare('UPDATE hour_cards SET invoice_id=? WHERE id=?').run(inv, l.hc);
@@ -126,13 +143,42 @@ function generate(period, { customerId = null, force = false } = {}) {
   return created;
 }
 
+// ---------- Automatiske kladder ----------
+// Den 1. i måneden (settings auto_drafts: prev = måneden, der lige er gået, cur = den nye måned, tom = fra). auto_drafts_month er
+// den sidste måned, der er kørt i; var portalen slukket den 1., køres der, når den er tændt igen.
+const monthAdd = (p, n) => { const [y, m] = p.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+function autoDrafts(now = new Date().toLocaleString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' })) {
+  const s = getSettings(), { setSetting, audit } = require('./db'), cur = now.slice(0, 7), last = s.auto_drafts_month, mode = s.auto_drafts;
+  if (!last || !['prev', 'cur'].includes(mode)) { if (last !== cur) setSetting('auto_drafts_month', cur); return null; }
+  if (last >= cur || now.slice(11, 16) < '06:00') return null;
+  const ids = new Set(); let merged = 0, period;
+  for (let m = monthAdd(last, 1) < monthAdd(cur, -11) ? monthAdd(cur, -11) : monthAdd(last, 1); m <= cur; m = monthAdd(m, 1)) {
+    period = mode === 'prev' ? monthAdd(m, -1) : m;
+    const r = generate(period); r.forEach((id) => ids.add(id)); merged += r.merged;
+  }
+  setSetting('auto_drafts_month', cur);
+  const list = [...ids].map((id) => db.prepare('SELECT i.*, c.name cname FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(id)).filter(Boolean);
+  audit(null, 'billing.generated', null, `${period}: ${list.length} kladder (automatisk)`);
+  if (list.length) mailDrafts(period, list, merged).catch((e) => console.error('Mail om kladder:', e.message));
+  return { period, n: list.length, merged };
+}
+async function mailDrafts(period, list, merged) {
+  const mail = require('./mail'), U = require('./users'), s = getSettings(), base = String(s.public_url || process.env.PUBLIC_URL || '').replace(/\/$/, ''), kr = (n) => n.toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kr.';
+  if (!mail.on()) return;
+  await mail.send({ to: require('./rbac').usersWith({ perm: 'billing' }).filter((u) => U.canLogin(u)).map((u) => u.email), subject: `${list.length} ${list.length === 1 ? 'fakturakladde er klar' : 'fakturakladder er klar'} til godkendelse (${period})`,
+    text: `Portalen har lavet kladder for ${period}. Intet er sendt til kunderne.\n\n${list.map((i) => `${i.cname}: ${kr(i.total)}`).join('\n')}\n\nI alt ${kr(list.reduce((a, i) => a + i.total, 0))}${require('./lib').exVat(s)}.${merged ? `\n${merged === 1 ? 'En ældre kladde er' : `${merged} ældre kladder er`} lagt med ind i dem.` : ''}\n\nSe dem igennem, og godkend dem${base ? `: ${base}/billing?p=${period}` : ' under Fakturering'}` });
+}
+// Det, der venter på brugeren: kladder, godkendte, der ikke er sendt, og kladder, der ligger i regnskabsprogrammet
+const waiting = () => db.prepare(`SELECT COALESCE(SUM(status='draft' AND dinero_guid IS NULL),0) drafts, COALESCE(SUM(status='approved' AND dinero_guid IS NULL),0) approved,
+  COALESCE(SUM(dinero_guid IS NOT NULL AND status='exported' AND lower(dinero_status)='draft'),0) ext FROM invoices WHERE source IS NULL`).get();
+
 // CSV til manuel import / genindtastning i Dinero (semikolon, dansk talformat).
 function toCsv(invoiceIds) {
   const rows = [['Fakturanr. (portal)', 'Periode', 'Kunde', 'CVR', 'E-mail', 'Beskrivelse', 'Antal', 'Enhed', 'Stykpris' + require('./lib').exVat(), 'Rabat', 'Beløb' + require('./lib').exVat()]];
   const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
   for (const id of invoiceIds) {
     const inv = db.prepare('SELECT i.*, c.name, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(id);
-    for (const l of db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id)) {
+    for (const l of db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? AND removed=0').all(id)) {
       rows.push([inv.id, inv.period, inv.name, inv.cvr || '', inv.email || '', l.description, num(l.qty), l.unit || '', num(l.unit_price), l.discount ? `${discountLabel(l)} (${num(discountOf(l))})` : '', num(net(l))]);
     }
   }
@@ -253,13 +299,27 @@ async function push(id) {
   return NU.push(inv, db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id), db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? ORDER BY id').all(id));
 }
 const syncInvoice = (inv) => (inv.ext === 'numina' ? NU.sync(inv) : syncOne(inv));
+// Bogfør (hvis den ikke er bogført) og lad Numina maile fakturaen til kunden. Kun Numina. Kaldes kun, når en bruger trykker
+const canMail = (inv) => !inv.source && !/^credited$/.test(inv.dinero_status || '') && (inv.dinero_guid ? inv.ext === 'numina' && NU.configured() : inv.status === 'approved' && useNumina());
+const mailing = new Set();
+async function mailInvoice(id, { to = null, again = false } = {}) {
+  const get = () => db.prepare('SELECT * FROM invoices WHERE id=?').get(id);
+  let inv = get();
+  if (!inv || !canMail(inv)) throw new Error(`Faktura #${id} skal være godkendt og høre til Numina, før den kan sendes til kunden.`);
+  if (mailing.has(id)) throw new Error(`Faktura #${id} er ved at blive sendt.`);
+  mailing.add(id);
+  try {
+    if (!inv.dinero_guid) { await push(id); inv = get(); }
+    return await NU.mail(inv, { to, again });
+  } finally { mailing.delete(id); }
+}
 const pdfOf = (inv) => (!canSync(inv) ? null : inv.ext === 'numina' ? NU.pdf(inv.dinero_guid) : dineroPdf(inv.dinero_guid));
 // Én faktura, der fejler (fx slettet i regnskabsprogrammet), må ikke stoppe resten
 async function syncAll() {
   const list = db.prepare("SELECT * FROM invoices WHERE dinero_guid IS NOT NULL AND status!='paid' ORDER BY id").all().filter(canSync), errors = [];
-  let paid = 0;
-  for (const inv of list) try { if (await syncInvoice(inv)) paid++; } catch (e) { errors.push(`#${inv.id}: ${e.message}`); if (/login|for mange/.test(e.message)) break; }
-  return { checked: list.length - errors.length, paid, errors };
+  let paid = 0, adopted = 0;
+  for (const inv of list) try { if (await syncInvoice(inv)) paid++; if (inv.adopted) adopted++; } catch (e) { errors.push(`#${inv.id}: ${e.message}`); if (/login|for mange/.test(e.message)) break; }
+  return { checked: list.length - errors.length, paid, adopted, errors };
 }
 // Betalingsstatus plus fakturaer, der er lavet i Numina
 async function refresh() {
@@ -274,6 +334,7 @@ async function refresh() {
 // Hver time med Numina, hver 6. time med Dinero
 let lastSync = 0;
 function tick() {
+  try { autoDrafts(); } catch (e) { console.error('Automatiske kladder:', e.message); }
   if ((!dineroConfigured() && !NU.configured()) || Date.now() - lastSync < (useNumina() ? 1 : 6) * 3600e3) return;
   lastSync = Date.now();
   refresh().then((r) => r.errors.forEach((e) => console.error('Fakturastatus:', e))).catch((e) => console.error('Fakturastatus:', e.message));
@@ -290,4 +351,4 @@ const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid:
 // Dineros betalingsstatus på dansk
 const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', partiallypaid: 'delvist betalt', credited: 'krediteret', covered: 'betalt, ikke afstemt' };
 const payLabel = (s, inv = {}) => (!s ? '' : /^draft$/i.test(s) ? `kladde i ${systemOf(inv)}` : PAY[String(s).toLowerCase()] || s);
-module.exports = { STATUS, payLabel, system, systemOf, configured, canSync, push, syncInvoice, syncAll, refresh, pdfOf, minInvoice, defer, canDefer, discard, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, testDinero, cfgBook };
+module.exports = { STATUS, payLabel, system, systemOf, configured, canSync, push, syncInvoice, syncAll, refresh, pdfOf, canMail, mailInvoice, autoDrafts, waiting, minInvoice, defer, canDefer, discard, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, testDinero, cfgBook };

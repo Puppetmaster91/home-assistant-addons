@@ -111,7 +111,7 @@ function ledger(c, s = getSettings()) {
   const by = new Map(), p = pending(c, s), free = lib.PKG.billing(c.package) === 'free';
   const at = (d) => { const k = d.slice(0, 7); if (!by.has(k)) by.set(k, { work: 0, goods: 0, min: 0, nb: 0 }); return by.get(k); };
   const cardPrice = new Map(), cards = db.prepare('SELECT * FROM hour_cards WHERE customer_id=?').all(c.id);
-  for (const l of db.prepare('SELECT l.*, i.period FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.customer_id=?').all(c.id)) {
+  for (const l of db.prepare('SELECT l.*, COALESCE(l.period, i.period) period FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.customer_id=?').all(c.id)) {
     const net = B.net(l);
     if (l.subscription_id) {
       const pm = Number((l.description.match(/\((\d+) mdr\.\)/) || [])[1]) || 1;
@@ -131,7 +131,7 @@ function ledger(c, s = getSettings()) {
     for (const m of p.trips) at(m.date).work += m.value;
   }
   for (const t of db.prepare('SELECT substr(date,1,7) d, SUM(minutes) n, SUM(CASE WHEN billable=1 THEN 0 ELSE minutes END) nb FROM time_entries WHERE customer_id=? GROUP BY d').all(c.id)) { at(t.d).min += t.n; at(t.d).nb += t.nb; }
-  return { by, periods: new Set(db.prepare('SELECT DISTINCT period FROM invoices WHERE customer_id=?').all(c.id).map((i) => i.period)) };
+  return { by, periods: new Set(db.prepare('SELECT period FROM invoices WHERE customer_id=@c UNION SELECT l.period FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.customer_id=@c AND l.period IS NOT NULL').all({ c: c.id }).map((i) => i.period)) };
 }
 function profit(months = 12, customerId = null) {
   const s = getSettings(), cur = today().slice(0, 7), from = addMonth(cur, -months), to = addMonth(cur, -1), keys = Array.from({ length: months }, (_, k) => addMonth(from, k));

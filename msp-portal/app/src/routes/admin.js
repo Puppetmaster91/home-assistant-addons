@@ -48,7 +48,7 @@ router.get('/dashboard', requireRole(...STAFF), (req, res) => {
 // ---------- Dagen i dag ----------
 router.get('/today', requireRole(...STAFF), (req, res) => {
   const E = require('../economy'), mine = req.query.mine === '1';
-  const eco = may(req.user, 'billing') ? { unbilled: E.unbilled(), overdue: E.overdue() } : null;
+  const eco = may(req.user, 'billing') ? { unbilled: E.unbilled(), overdue: E.overdue(), waiting: require('../billing').waiting() } : null;
   res.render('today', { title: 'Dagen i dag', mine, day: is(req.user, 'director', 'support') ? E.day(req.user, mine) : null, eco, expiring: require('../renewals').upcoming(30) });
 });
 
@@ -730,7 +730,7 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       flash(req, 'ok', await require('../notify').test());
     } else if (k === 'numina') {
       const t = await require('../numina').test();
-      flash(req, t.found ? 'ok' : 'error', `Forbindelsen til Numina virker. Virksomhed: ${t.name || 'ukendt'}.${!t.sales ? ' Nøglen kan ikke læse kontoplanen, så salgskontoen er ikke tjekket.' : `${t.found ? '' : ` Salgskonto ${t.no} findes ikke i Numina.`} Dine salgskonti: ${t.sales.slice(0, 15).map((a) => `${a.no} ${a.name} (${a.vat ? 'moms ' + a.vat : 'uden moms'})`).join(', ') || 'ingen'}.`}`);
+      flash(req, t.found ? 'ok' : 'error', `Forbindelsen til Numina virker. Virksomhed: ${t.name || 'ukendt'}.${!t.sales ? ' Nøglen kan ikke læse kontoplanen, så salgskontoen er ikke tjekket.' : `${t.found ? '' : ` Salgskonto ${t.no} findes ikke i Numina.`} Dine salgskonti: ${t.sales.slice(0, 15).map((a) => `${a.no} ${a.name} (${a.vat ? 'moms ' + a.vat : 'uden moms'})`).join(', ') || 'ingen'}.`}${t.canBook ? '' : ' Nøglen må ikke bogføre, så du kan ikke sende fakturaer til kunden fra portalen.'}`);
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);
@@ -877,7 +877,7 @@ router.post('/settings/security', requirePerm('settings'), (req, res) => {
   res.redirect('/settings#security');
 });
 // Kun disse nøgler kan gemmes her. Andre (fx boksens godkendte netværk og to-faktor-kravet) har egne regler og egne adresser.
-const SETTING_LABELS = { default_lang: 'standardsprog', public_url: 'offentlig adresse', vat_rate: 'momssats', vat_exempt: 'momsfritaget', hourly_rate: 'timepris', min_invoice: 'mindste fakturabeløb', km_bill_rate: 'pris pr. km', sla_mult_low: 'SLA-faktor lav', sla_mult_normal: 'SLA-faktor normal',
+const SETTING_LABELS = { default_lang: 'standardsprog', public_url: 'offentlig adresse', vat_rate: 'momssats', vat_exempt: 'momsfritaget', hourly_rate: 'timepris', min_invoice: 'mindste fakturabeløb', auto_drafts: 'automatiske kladder', km_bill_rate: 'pris pr. km', sla_mult_low: 'SLA-faktor lav', sla_mult_normal: 'SLA-faktor normal',
   sla_mult_high: 'SLA-faktor høj', sla_mult_critical: 'SLA-faktor kritisk', sla_warn_pct: 'SLA-advarsel (%)', sla_notify: 'SLA-advarsler', default_access_hours: 'standardadgang (timer)', max_access_hours: 'højeste adgang (timer)',
   pub_prices: 'priser på forsiden', shop_prices: 'priser i webshoppen' };
 router.post('/settings', requirePerm('settings'), (req, res) => {

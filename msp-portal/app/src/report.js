@@ -155,7 +155,7 @@ async function sendFor(c, month) {
   return { ok: r !== null, why: r === null ? 'Mailen kunne ikke sendes. Se mailloggen under Indstillinger.' : '' };
 }
 // Kunder med report_mail=2 får rapporten for fakturaens måned, når fakturaen er sendt (Dinero eller markeret som sendt).
-// Er fakturaen bogført i Dinero, hentes den som PDF og vedhæftes samme mail.
+// Er fakturaen bogført, hentes den som PDF og vedhæftes samme mail, medmindre Numina allerede har sendt den til kunden.
 async function sendWithInvoice(invoiceId) {
   const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(invoiceId);
   if (!inv || inv.report_sent_at || !['exported', 'paid'].includes(inv.status) || !/^\d{4}-\d{2}$/.test(inv.period || '')) return null;
@@ -164,7 +164,7 @@ async function sendWithInvoice(invoiceId) {
   if (!c || c.report_mail !== 2 || !c.email || !mail.on()) return null;
   db.prepare("UPDATE invoices SET report_sent_at=datetime('now') WHERE id=?").run(inv.id); // før afsendelse, så to klik ikke giver to mails
   let invPdf = null;
-  if (inv.dinero_guid && inv.dinero_ref) { try { invPdf = await require('./billing').pdfOf(inv); } catch (e) { console.error('Faktura-PDF:', e.message); } }
+  if (inv.dinero_guid && inv.dinero_ref && !inv.mailed_at) { try { invPdf = await require('./billing').pdfOf(inv); } catch (e) { console.error('Faktura-PDF:', e.message); } }
   const att = [{ filename: fileName(c, inv.period), content: await pdf(data(c, inv.period)), contentType: 'application/pdf' }];
   if (invPdf) att.unshift({ filename: `faktura-${inv.dinero_ref && inv.dinero_ref !== 'bogført' ? inv.dinero_ref : inv.id}.pdf`, content: invPdf, contentType: 'application/pdf' });
   const label = monthLabel(inv.period);

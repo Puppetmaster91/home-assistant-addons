@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 CREATE INDEX IF NOT EXISTS idx_subs_cust ON subscriptions(customer_id);
 `);
 { const ic = db.prepare('PRAGMA table_info(invoice_lines)').all().map((c) => c.name);
-  if (!ic.includes('subscription_id')) db.exec('ALTER TABLE invoice_lines ADD COLUMN subscription_id INTEGER'); }
+  if (!ic.includes('subscription_id')) db.exec('ALTER TABLE invoice_lines ADD COLUMN subscription_id INTEGER');
+  if (!ic.includes('period')) db.exec('ALTER TABLE invoice_lines ADD COLUMN period TEXT'); } // se billing.js
 
 // Grundlag for antallet. unit er enheden på fakturalinjen.
 const BASES = {
@@ -51,7 +52,7 @@ function due(s, period) {
   return (monthIdx(period) - monthIdx(start)) % (s.period_months || 1) === 0;
 }
 // Er abonnementet allerede på en faktura for perioden? (En slettet kladde frigiver det igen.)
-const billed = (s, period) => !!db.prepare('SELECT 1 FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.subscription_id=? AND i.period=?').get(s.id, period);
+const billed = (s, period) => !!db.prepare('SELECT 1 FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.subscription_id=? AND COALESCE(l.period, i.period)=?').get(s.id, period);
 
 // Fakturalinjer for en kunde i en periode
 function linesFor(customerId, period) {

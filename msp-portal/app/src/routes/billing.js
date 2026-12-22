@@ -30,7 +30,7 @@ router.post('/billing/generate', requirePerm('billing'), (req, res) => {
   const ids = billing.generate(period);
   audit(req.user.id, 'billing.generated', null, `${period}: ${ids.length} kladder`, req.ip);
   const held = ids.held.length ? ` ${ids.held.length === 1 ? '1 kunde er udskudt' : `${ids.held.length} kunder er udskudt`} til senere.` : '';
-  flash(req, 'ok', (ids.length ? `${ids.length} fakturakladde(r) oprettet eller opdateret for ${period}.` : `Intet nyt at fakturere for ${period}.`) + held);
+  flash(req, 'ok', (ids.length ? `${ids.length} fakturakladde(r) oprettet eller opdateret for ${period}.` : `Intet nyt at fakturere for ${period}.`) + held + (ids.merged ? ` ${ids.merged === 1 ? '1 ældre kladde er' : `${ids.merged} ældre kladder er`} lagt med ind.` : ''));
   res.redirect('/billing?p=' + period);
 });
 // Udskyd det, en kunde skylder, til der er mere at fakturere, eller fakturér det nu
@@ -67,7 +67,7 @@ router.post('/billing/approve', requirePerm('billing'), (req, res) => {
   res.redirect('/billing?p=' + (period || ''));
 });
 router.post('/billing/sync', requirePerm('billing'), async (req, res) => {
-  try { const r = await billing.refresh(); flash(req, r.errors.length ? 'error' : 'ok', `Status hentet fra ${billing.system()} for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.${r.pulled.added ? ` ${r.pulled.added} nye fakturaer hentet ind.` : ''}${r.pulled.waiting ? ` ${r.pulled.waiting} mangler en kunde.` : ''}${r.errors.length ? ' Fejl: ' + r.errors.slice(0, 5).join(' · ') : ''}`); }
+  try { const r = await billing.refresh(); flash(req, r.errors.length ? 'error' : 'ok', `Status hentet fra ${billing.system()} for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.${r.pulled.added ? ` ${r.pulled.added} nye fakturaer hentet ind.` : ''}${r.pulled.waiting ? ` ${r.pulled.waiting} mangler en kunde.` : ''}${r.adopted ? ` ${r.adopted === 1 ? '1 faktura er' : `${r.adopted} fakturaer er`} opdateret med rettelser fra Numina.` : ''}${r.errors.length ? ' Fejl: ' + r.errors.slice(0, 5).join(' · ') : ''}`); }
   catch (e) { flash(req, 'error', e.message); }
   res.redirect('/billing' + (isPeriod(req.body.period) ? '?p=' + req.body.period : ''));
 });
@@ -229,6 +229,27 @@ router.post('/billing/dinero', requirePerm('billing'), async (req, res) => {
   await push(req, (period ? db.prepare("SELECT id FROM invoices WHERE status='approved' AND dinero_guid IS NULL AND period=? ORDER BY id").all(period)
     : db.prepare("SELECT id FROM invoices WHERE status='approved' AND dinero_guid IS NULL ORDER BY id").all()).map((r) => r.id));
   res.redirect('/billing' + (period ? '?p=' + period : ''));
+});
+// Bogfør i Numina og send til kunden: én faktura eller alle godkendte i perioden
+const mailed = (req, id, r, to) => { if (!r.already) audit(req.user.id, 'billing.mailed', db.prepare('SELECT customer_id c FROM invoices WHERE id=?').get(id).c, `#${id}, Numina ${r.number}${to ? ' til ' + to : ''}`, req.ip); withReport([id]); };
+router.post('/billing/send', requirePerm('billing'), async (req, res) => {
+  const period = isPeriod(req.body.period) ? req.body.period : null, errs = [];
+  let ok = 0;
+  for (const { id } of period ? db.prepare("SELECT id FROM invoices WHERE status='approved' AND dinero_guid IS NULL AND period=? ORDER BY id").all(period) : []) {
+    try { mailed(req, id, await billing.mailInvoice(id)); ok++; }
+    catch (e) { errs.push(`#${id}: ${e.message}`); if (/login|for mange|rettigheder/.test(e.message)) break; }
+  }
+  flash(req, errs.length ? 'error' : 'ok', `${ok} ${ok === 1 ? 'faktura' : 'fakturaer'} bogført og sendt til kunderne.${errs.length ? ' Fejl: ' + errs.join(' · ') : ''}`);
+  res.redirect('/billing' + (period ? '?p=' + period : ''));
+});
+router.post('/billing/:id/send', requirePerm('billing'), async (req, res) => {
+  const id = Number(req.params.id), to = String(req.body.to || '').split(/[,;\s]+/).filter(Boolean), back = '/billing/' + id;
+  if (to.length > 5 || to.some((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) { flash(req, 'error', 'Skriv en gyldig mailadresse (højst 5, adskilt af komma).'); return res.redirect(back); }
+  try {
+    const r = await billing.mailInvoice(id, { to: to.join(', ') || null, again: req.body.again === '1' }); mailed(req, id, r, to.join(', '));
+    flash(req, 'ok', r.already ? 'Fakturaen var allerede sendt til kunden fra Numina og er ikke sendt igen.' : `Faktura ${r.number} er bogført og sendt til ${to.join(', ') || 'kundens mail i Numina'}.`);
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(back);
 });
 router.post('/billing/:id/dinero', requirePerm('billing'), async (req, res) => {
   await push(req, [Number(req.params.id)]);

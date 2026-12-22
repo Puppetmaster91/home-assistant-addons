@@ -1,3 +1,10 @@
+## 0.68.0
+- Fakturakladder laves automatisk den 1. i måneden for den måned, der lige er gået, og du får en mail, når de er klar. Du godkender stadig selv. Kan ændres eller slås fra under Indstillinger → Fakturering og moms → Automatiske kladder.
+- Kladder, der ikke er godkendt, følger med over i den næste måneds kladde, så kunden får én samlet faktura. Rettede priser, rabatter og egne linjer kommer med. Godkendte fakturaer røres ikke.
+- Numina: Bogfør og send til kunden på en godkendt faktura bogfører den i Numina og mailer den til kunden. Under Fakturering kan alle månedens godkendte fakturaer sendes på én gang.
+- Numina: retter du en faktura i Numina, hentes linjer og beløb tilbage til portalen. En linje, du sletter i Numina, bliver ikke faktureret igen.
+- Dagen i dag viser fakturaer, der venter på dig.
+
 ## 0.67.0
 - Numina: portalen holder kunderne ved lige. Opretter eller retter du en kunde i portalen, følger navn, CVR, kontaktperson, mail, telefon og adresse med til Numina. Tryk Send alle kunder til Numina under Indstillinger → Integrationer → Numina for at oprette dem, der mangler. Portalen sletter aldrig noget i Numina. Pilotkunder og ophørte kunder sendes ikke.
 
