@@ -234,3 +234,14 @@ table.stack tr{border-bottom:1px solid var(--line);padding:.55rem 0}table.stack 
 .app #topo-svg :is(text,.tg text){fill:#e6ebf5}.app #topo-svg :is(.t1,.t3,.tl,.te text){fill:#9aa6bb}
 .app #msvg [fill="#6b7280"]{fill:#9aa6bb}.app #msvg [stroke="#eef0f4"]{stroke:#2a3549}.app #msvg [fill="#e5e7eb"]{fill:#2a3549}.app #msvg [fill="#fecaca"]{fill:#5a2329}.app #msvg [fill="#fde68a"]{fill:#57431a}.app #msvg [fill="#bfdbfe"]{fill:#2b4d85}.app #msvg [stroke="#111827"]{stroke:#e6ebf5}.app #msvg [stroke="#2563eb"]{stroke:#7db1ff}
 }
+/* Integrationer: kort i grupper og en side pr. integration */
+.ifilt{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem}.ifilt button{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:.25rem .8rem;cursor:pointer}.ifilt button span{color:var(--muted);margin-left:.2rem}.ifilt button.on{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}.ifilt button.on span{color:inherit;opacity:.8}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem}.igroup h3{margin:1.1rem 0 .5rem}
+.icard{display:flex;gap:.8rem;margin:0;padding:.9rem 1rem;color:var(--ink)}.icard:hover,.icard:focus-visible{border-color:var(--brand);text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.ibody{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1}.imeta{margin-top:auto;padding-top:.4rem}
+.iicon{flex:0 0 auto;width:40px;height:40px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;background:#eef1f6;color:var(--muted)}.iicon.on{background:#e3edff;color:#1f5fd1}.iicon.warn{background:#fff4d6;color:var(--warn)}
+.igrid-wrap[data-f=on] .icard:not([data-s=on]),.igrid-wrap[data-f=warn] .icard:not([data-s=warn]),.igrid-wrap[data-f=off] .icard:not([data-s=off]){display:none}
+.igroup:not(:has(.icard:not([hidden]))),.igrid-wrap[data-f=on] .igroup:not(:has([data-s=on])),.igrid-wrap[data-f=warn] .igroup:not(:has([data-s=warn])),.igrid-wrap[data-f=off] .igroup:not(:has([data-s=off])){display:none}
+.ihead{justify-content:flex-start}.ihead-t{min-width:0}.iwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1rem;align-items:start}@media (max-width:1000px){.iwrap{grid-template-columns:minmax(0,1fr)}}
+.isec+.isec{border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem}.iacts{margin-top:1.2rem}
+@media screen and (max-width:800px) and (prefers-color-scheme:dark){.app .iicon{background:#28344b}.app .iicon.on{background:#1e3357;color:#a9caff}.app .iicon.warn{background:#3d2f10}.app .ifilt button.on{background:#2a6fe0;color:#fff}}

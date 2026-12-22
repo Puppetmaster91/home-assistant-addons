@@ -1,3 +1,8 @@
+## 0.79.0
+- Integrationer vises nu som kort i grupper (netværk, overvågning, økonomi, mail og kalender) med status og seneste kørsel. Dem, du bruger, står først, og du kan vælge kun at se dem i brug, dem der kræver opmærksomhed, eller dem der ikke er i brug.
+- Hver integration har sin egen side med felterne delt i afsnit, vejledning, test og seneste kørsel. Mail-loggen ligger på siden for e-mail, og felter til en anden kalender eller SMS-udbyder end den valgte skjules.
+- Listen Andre steder i Indstillinger er opdateret med avance og eurokurs, varer i webshoppen, svarbibliotek, gentagende opgaver, afdelinger og vagtordning samt lønarter og løneksport. De kan også findes i søgningen.
+
 ## 0.78.0
 - Tilbud og fakturaer har fået et nyt, pænt design og hentes som færdig PDF med knappen Hent PDF. Under Indstillinger → Firma → Tilbud og fakturaer vælger du layout (tre), farve, skrift, logoets placering og størrelse, indledning, betingelser, fakturatekst og bundlinje, og du kan se et eksempel, før du gemmer.
 - Tilbuddets PDF vedhæftes mailen til kunden (kan slås fra). Betingelserne vises for kunden i portalen og låses, når tilbuddet sendes. Der kan også komme et felt til underskrift på, og linjepriserne kan skjules i PDF'en.

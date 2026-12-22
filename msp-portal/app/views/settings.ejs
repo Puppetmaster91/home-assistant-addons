@@ -1,11 +1,17 @@
 <%- include('partials/header') %>
 <% const TOPICS = { company: 'Firma', billing: 'Fakturering og moms', cases: 'Sager og SLA', reports: 'Rapporter og udløb', integrations: 'Integrationer', security: 'Sikkerhed og backup', website: 'Hjemmeside og webshop' };
-const topic = Object.hasOwn(TOPICS, query.t || '') ? query.t : open ? 'integrations' : query.cc ? 'cases' : 'company';
+const topic = Object.hasOwn(TOPICS, query.t || '') ? query.t : query.cc ? 'cases' : 'company';
 // Indstillinger, der bor ved det område, de hører til. Findes også i søgningen (data-k er ekstra søgeord).
 const ELSE = [
   can('director', 'sales') && ['/services#pakker', 'Pakker og prisliste', 'Månedspriser, SLA-frister pr. pakke og faste ydelser', 'pakke pris km timepris drift abonnement klippekort package price services'],
-  may('billing') && ['/billing/profit', 'Kostpris pr. time', 'Bruges til fortjeneste pr. kunde', 'kostpris fortjeneste dækningsbidrag cost profit margin'],
+  canApprove && ['/ui-prices#indstillinger', 'Avance og eurokurs', 'Avance på UniFi-varer, sælgernes laveste avance og eurokurs', 'unifi priser tilbud markup margin euro rabat'],
+  can('director', 'sales') && ['/webshop', 'Varer i webshoppen', 'Opret og ret varer, priser og lager', 'webshop produkt vare lager product shop'],
+  may('billing') && ['/billing/profit#cost', 'Kostpris pr. time', 'Bruges til fortjeneste pr. kunde', 'kostpris fortjeneste dækningsbidrag cost profit margin'],
+  may('templates') && ['/templates', 'Svarbibliotek', 'Faste svar og løsningstekster til sager', 'skabelon svar tekst template reply'],
+  can('director', 'support') && ['/recurring', 'Gentagende opgaver', 'Faste kontroller, der selv opretter en sag', 'planlagt kontrol tjekliste recurring checklist'],
+  can('director', 'hr') && ['/departments', 'Afdelinger og vagtordning', 'Ledere, afdelinger og hvem der har vagter', 'afdeling vagt vagtplan leder department on-call'],
   ['/daysoff', 'Helligdage og fridage', 'Firmaets ekstra fridage og feriefridage', 'helligdag juleaften grundlovsdag nytår ferie feriefri holiday vacation'],
+  may('payroll') && ['/payroll#export', 'Lønarter og løneksport', 'Lønartsnumre og filformat til lønsystemet', 'løn lønart eksport csv payroll wage'],
   may('roles') && ['/roles', 'Roller og AD', 'Roller, rettigheder og AD/LDAP-login', 'rolle rettighed ldap permission role'],
   may('website') && ['/website', 'Hjemmesidens indhold', 'Sider, tekster, billeder og logo i toppen', 'side menu blok logo website page'],
 ].filter(Boolean);
@@ -154,11 +160,11 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
   const q = document.getElementById('set-q'), none = document.getElementById('set-none'), secs = [...document.querySelectorAll('.settopic')], links = [...document.querySelectorAll('.setnav [data-t]')];
   let cur = '<%= topic %>';
   const show = (t) => { cur = t; secs.forEach(s => { s.hidden = s.dataset.topic !== t; }); links.forEach(a => a.classList.toggle('on', a.dataset.t === t)); };
-  // Et kort er det mindste, der vises i søgningen; hver integration tæller for sig
-  const items = secs.flatMap(s => [...s.querySelectorAll('.card')].flatMap(c => c.classList.contains('integ') ? [...c.querySelectorAll(':scope > details')] : [c]))
+  const items = secs.flatMap(s => [...s.querySelectorAll('.card')])
     .map(el => { const c = el.cloneNode(true); c.querySelectorAll('script').forEach(x => x.remove());
-      return { el, text: [c.textContent, el.dataset.k || '', ...[...c.querySelectorAll('input[placeholder]')].map(i => i.placeholder)].join(' ').toLowerCase(), marks: [...el.querySelectorAll('label, h2, summary strong')] }; });
+      return { el, text: [c.textContent, el.dataset.k || '', ...[...c.querySelectorAll('input[placeholder]')].map(i => i.placeholder)].join(' ').toLowerCase(), marks: [...el.querySelectorAll('label, h2, .icard strong')] }; });
   const search = () => {
+    if (q.value.trim()) document.querySelector('.ifilt button').click();
     const w = q.value.toLowerCase().split(/\s+/).filter(Boolean);
     let n = 0;
     items.forEach(i => { const hit = w.every(x => i.text.includes(x)); i.el.hidden = !hit; if (hit) n++; i.marks.forEach(m => m.classList.toggle('sethit', w.length > 0 && w.some(x => x.length > 1 && m.textContent.toLowerCase().includes(x)))); });

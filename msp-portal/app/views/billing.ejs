@@ -22,7 +22,7 @@
 <form method="post" action="/billing/sync" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn sec"><%= system === 'Numina' ? 'Hent fra Numina nu' : 'Hent betalingsstatus' %></button></form>
 <a class="btn sec" href="/billing/export.csv">CSV</a>
 <% } else { %>
-<p class="small">Der er ingen forbindelse til et regnskabsprogram. Eksportér de godkendte fakturaer som CSV og opret dem i dit regnskabsprogram, eller udfyld <a href="/settings?edit=numina#integ-numina">Numina</a> eller <a href="/settings?edit=dinero#integ-dinero">Dinero</a> under Indstillinger → Integrationer.</p>
+<p class="small">Der er ingen forbindelse til et regnskabsprogram. Eksportér de godkendte fakturaer som CSV og opret dem i dit regnskabsprogram, eller udfyld <a href="/settings/integrations/numina">Numina</a> eller <a href="/settings/integrations/dinero">Dinero</a> under Indstillinger → Integrationer.</p>
 <a class="btn" href="/billing/export.csv?mark=1">Eksportér godkendte fakturaer (CSV)</a><% } %></div></div>
 
 <div class="card"><div class="head"><h2>Kørsel for <%= period %></h2>

@@ -1,0 +1,35 @@
+<%- include('partials/header', { navOn: '/settings' }) %>
+<p class="small"><a href="/settings?t=integrations">← Alle integrationer</a></p>
+<div class="head ihead"><span class="iicon <%= I.use %>" aria-hidden="true"><%= I.icon %></span><div class="ihead-t"><h1><%= g.name %></h1><% if (I.short) { %><div class="muted small"><%= I.short %></div><% } %></div><span class="pill <%= I.css %>"><%= I.label %></span></div>
+<div class="iwrap"><form class="card" method="post" action="/settings/integrations/<%= k %>" id="integ-form"><%- include('partials/csrf') %>
+<% sections.forEach(s => { %><div class="isec"<% if (s.when) { %> data-when="<%= s.when[0] %>" data-is="<%= s.when[1] %>"<% } %>><% if (s.title) { %><h2><%= s.title %></h2><% } %>
+<% for (const [key, label, type, env, def, opts] of s.fields) { const src = C.source(key), v = C.cfg(key); %>
+  <% if (type === 'select') { %><label for="i-<%= key %>"><%= label %></label><select id="i-<%= key %>" name="<%= key %>"><% for (const [ov, ol] of opts) { %><option value="<%= ov %>"<%= v === ov ? ' selected' : '' %>><%= ol %></option><% } %></select>
+  <% } else if (type === 'bool') { %><label><input type="checkbox" name="<%= key %>" style="width:auto" <%= v !== '0' ? 'checked' : '' %>> <%= label %></label>
+  <% } else if (type === 'secret') { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="password" autocomplete="off" placeholder="<%= v ? C.mask(v) + ', indsæt ny for at skifte' : 'Ikke sat' %>">
+    <% if (src === 'portal') { %><label class="small"><input type="checkbox" name="<%= key %>_clear" style="width:auto"> Fjern den gemte værdi</label><% } %>
+  <% } else if (type === 'textarea') { %><label for="i-<%= key %>"><%= label %></label><textarea id="i-<%= key %>" name="<%= key %>" style="min-height:70px"><%= v %></textarea>
+  <% } else { %><label for="i-<%= key %>"><%= label %><%= src === 'ha' ? ' (sat i Home Assistant-konfigurationen)' : '' %></label>
+    <input id="i-<%= key %>" name="<%= key %>" type="<%= type %>" value="<%= src === 'portal' ? v : '' %>" placeholder="<%= src === 'portal' ? '' : v %>" autocomplete="off"><% } %>
+<% } %></div><% }) %>
+<p class="row iacts"><button class="btn shrink">Gem</button>
+<button class="btn sec shrink" formaction="/settings/integrations/<%= k %>/test"><%= k === 'notify' ? 'Send testbesked' : 'Test forbindelsen' %></button>
+<% if (k === 'netbox') { %><button class="btn sec shrink" formaction="/settings/netbox/sync">Synkronisér alt nu</button><% } %>
+<% if (k === 'mail') { %><button class="btn sec shrink" formaction="/settings/mail/poll">Hent svar nu</button><% } %>
+<% if (k === 'unifi') { %><button class="btn sec shrink" formaction="/settings/sync">Synkronisér enheder nu</button><% } %>
+<% if (k === 'numina' && C.cfg('numina_api_key')) { %><button class="btn sec shrink" formaction="/settings/numina/customers">Send alle kunder til Numina</button><% } %></p>
+</form>
+<div><div class="card"><h2>Sådan virker det</h2><p class="small"><%= g.help %></p>
+<p class="small muted">Værdier, du gemmer her, går forud for Home Assistant-konfigurationen og virker med det samme uden genstart. Nøglerne gemmes i appens database under /data.</p></div>
+<% if (S[k]) { %><div class="card" id="integ-state"><h2>Seneste kørsel</h2>
+<% if (['zabbix','orion'].includes(k) && S[k]) { const x = S[k]; %><p class="small">Seneste hentning <%= fmtDate(x.at) %>: <%= x.ok ? x.active + ' aktive, ' + x.mapped + ' på kunder' + (x.unmapped.length ? ', ' + x.unmapped.length + ' uden kunde (' + x.unmapped.slice(0, 8).join(', ') + ')' : '') : 'fejl: ' + x.error %></p><% } %>
+<% if (k === 'netbox' && S.netbox) { const x = S.netbox; %><p class="small">Seneste synkronisering <%= fmtDate(x.at) %><%= x.version ? ' (NetBox ' + x.version + ')' : '' %>: <%= x.customers %> kunder, <%= x.created %> oprettet og <%= x.updated %> opdateret i NetBox, <%= x.imported.devices %> enheder og <%= x.imported.scopes %> prefixes hentet ind<%= x.errors.length ? '. Fejl: ' + x.errors.slice(0, 5).join(' · ') : '' %></p><% } %>
+<% if (k === 'calsync' && S.calsync) { const x = S.calsync; %><p class="small">Seneste synkronisering <%= fmtDate(x.at) %>: <%= x.users %> medarbejdere, <%= x.created %> oprettet, <%= x.updated %> opdateret, <%= x.deleted %> slettet<%= x.errors.length ? '. Fejl: ' + x.errors.slice(0, 5).join(' · ') : '' %></p><% } %>
+<% if (k === 'numina' && C.cfg('numina_api_key')) { %><% if (nuMissing) { %><p class="small"><%= nuMissing %> <%= nuMissing === 1 ? 'kunde' : 'kunder' %> er ikke koblet til Numina endnu</p><% } %><% if (S.numina) { %><p class="small">Kunder sidst tjekket <%= fmtDate(S.numina.at) %><% if (S.numina.errors.length) { %>. <span class="bad-text">Fejl: <%= S.numina.errors.slice(0, 5).join(' · ') %></span><% } %></p><% } %><% } %>
+</div><% } else if (k === 'numina' && C.cfg('numina_api_key') && nuMissing) { %><div class="card"><p class="small"><%= nuMissing %> <%= nuMissing === 1 ? 'kunde' : 'kunder' %> er ikke koblet til Numina endnu</p></div><% } %>
+<% if (k === 'mail') { %><div class="card" id="maillog"><h2>Mail-log</h2><% if (!mailLog.length) { %><p class="small muted">Ingen mails endnu.</p><% } else { %><table class="small">
+<% mailLog.forEach(m => { %><tr><td class="nowrap"><%= fmtDate(m.ts) %></td><td><%= m.direction === 'out' ? '→' : '←' %> <%= m.addr %><div class="muted"><%= m.subject %></div></td><td><span class="pill <%= ['sent','added','created'].includes(m.status) ? 'ok' : ['failed','rejected'].includes(m.status) ? 'bad' : '' %>"><%= {sent:'sendt',failed:'fejlede',added:'lagt i sag',created:'ny sag',contact:'henvendelse',ignored:'ignoreret',rejected:'afvist'}[m.status] || m.status %></span><% if (m.error) { %><div class="muted"><%= m.error %></div><% } %><% if (m.ticket_id) { %> <a href="/tickets/<%= m.ticket_id %>">sag</a><% } %></td></tr><% }) %></table><% } %></div><% } %>
+</div></div>
+<script>document.querySelectorAll('.isec[data-when]').forEach(s => { const c = document.getElementById('i-' + s.dataset.when), up = () => { s.hidden = c.value !== s.dataset.is; }; c.addEventListener('change', up); up(); });</script>
+<%- include('partials/footer') %>

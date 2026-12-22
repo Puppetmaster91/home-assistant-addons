@@ -658,9 +658,10 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
+  if (Object.hasOwn(C.INTEG, req.query.edit || '')) return res.redirect('/settings/integrations/' + req.query.edit); // gamle links
   const MI = require('../mileage');
-  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), nuState: require('../numina').state(), nuMissing: require('../numina').missing(), calState: require('../calsync').state(), backups: BK.list(), backupLast: BK.last(), backupHealth: BK.health(), backupTest: BK.lastTest(),
-    ...db.prepare("SELECT SUM(role!='customer') no2fa, SUM(role='customer') no2faCust FROM users WHERE deleted_at IS NULL AND active=1 AND totp_enabled=0").get(), mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
+  res.render('settings', { kmRates: MI.allRates(), IG: require('../integrations').overview(), canApprove: require('../quotes').canApprove(req.user), backups: BK.list(), backupLast: BK.last(), backupHealth: BK.health(), backupTest: BK.lastTest(),
+    ...db.prepare("SELECT SUM(role!='customer') no2fa, SUM(role='customer') no2faCust FROM users WHERE deleted_at IS NULL AND active=1 AND totp_enabled=0").get(),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
 });
@@ -675,6 +676,14 @@ function saveInteg(req, g) {
     else C.set(key, (v || '').trim());
   }
 }
+// Siden for én integration
+router.get('/settings/integrations/:k', requirePerm('settings'), (req, res) => {
+  const C = require('../config'), IG = require('../integrations'), k = req.params.k;
+  if (!Object.hasOwn(C.INTEG, k)) return res.redirect('/settings?t=integrations');
+  require('../mail'); // sikrer tabellen mail_log
+  res.render('integration', { title: C.INTEG[k].name, k, C, g: C.INTEG[k], I: IG.one(k), sections: IG.sections(k), S: IG.states(), nuMissing: k === 'numina' ? require('../numina').missing() : 0,
+    mailLog: k === 'mail' ? db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all() : [] });
+});
 router.post('/settings/integrations/:k', requirePerm('settings'), (req, res) => {
   const C = require('../config'), g = C.INTEG[req.params.k];
   if (!g) return res.redirect('/settings');
@@ -683,7 +692,7 @@ router.post('/settings/integrations/:k', requirePerm('settings'), (req, res) => 
   const now = getSettings(), ch = g.fields.filter(([key]) => (old['integ.' + key] ?? '') !== (now['integ.' + key] ?? '')).map((x) => x[1]);
   audit(req.user.id, 'settings.integration', null, g.name + (ch.length ? ': ' + ch.join(', ') : ''), req.ip);
   flash(req, 'ok', `${g.name} er gemt.`);
-  res.redirect(`/settings?edit=${req.params.k}#integ-${req.params.k}`);
+  res.redirect(`/settings/integrations/${req.params.k}`);
 });
 router.post('/settings/integrations/:k/test', requirePerm('settings'), async (req, res) => {
   const C = require('../config'), k = req.params.k;
@@ -740,7 +749,7 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
-  res.redirect(`/settings?edit=${k}#integ-${k}`);
+  res.redirect(`/settings/integrations/${k}`);
 });
 // Opret alle aktive, betalende kunder i Numina (dem, der mangler) og send ændringer
 router.post('/settings/numina/customers', requirePerm('settings'), async (req, res) => {
@@ -752,7 +761,7 @@ router.post('/settings/numina/customers', requirePerm('settings'), async (req, r
     const off = NU.customersOn() ? '' : ` Ændringer sendes ikke automatisk, fordi ${C.cfg('numina_use') === '1' ? '"Hold kunderne ved lige i Numina"' : '"Send nye fakturaer til Numina"'} er slået fra.`;
     flash(req, st.errors.length ? 'error' : 'ok', `Kunder i Numina: ${st.created} oprettet og ${st.updated} opdateret.${off}${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
   }
-  res.redirect('/settings?edit=numina#integ-numina');
+  res.redirect('/settings/integrations/numina');
 });
 // Fuld synkronisering med NetBox (overskriver også felter, der er rettet i NetBox)
 router.post('/settings/netbox/sync', requirePerm('settings'), async (req, res) => {
@@ -760,7 +769,7 @@ router.post('/settings/netbox/sync', requirePerm('settings'), async (req, res) =
   const st = await require('../netbox').sync({ force: true }).catch((e) => ({ ok: false, errors: [e.message] }));
   if (!st.ok) flash(req, 'error', 'Synkroniseringen fejlede: ' + st.errors[0]);
   else flash(req, st.errors.length ? 'error' : 'ok', `NetBox er synkroniseret: ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'}, ${st.created} oprettet og ${st.updated} opdateret, ${st.imported.devices} enheder og ${st.imported.scopes} prefixes hentet ind.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
-  res.redirect('/settings?edit=netbox#integ-netbox');
+  res.redirect('/settings/integrations/netbox');
 });
 // ---------- Backup og sikkerhed ----------
 const BK = require('../backup');
@@ -911,11 +920,11 @@ router.post('/settings/mail/poll', requirePerm('settings'), async (req, res) => 
   if (r.skipped) flash(req, 'error', 'E-mail er slået fra, eller der er ingen IMAP-server.');
   else if (r.error) flash(req, 'error', 'IMAP fejlede: ' + r.error);
   else flash(req, 'ok', `Hentet ${r.fetched} ny${r.fetched === 1 ? '' : 'e'} mail${r.fetched === 1 ? '' : 's'}. ${r.results.filter((x) => x.status === 'added').length} lagt i sager, ${r.results.filter((x) => x.status === 'created').length} nye sager.`);
-  res.redirect('/settings?edit=mail#integ-mail');
+  res.redirect('/settings/integrations/mail');
 });
 router.post('/settings/sync', requirePerm('settings'), async (req, res) => {
   try { await unifi.sync(); flash(req, 'ok', 'Synkronisering kørt.'); } catch (e) { flash(req, 'error', 'Fejl: ' + e.message); }
-  res.redirect('/settings?edit=unifi#integ-unifi');
+  res.redirect('/settings/integrations/unifi');
 });
 
 router.get('/contacts', requireRole('director', 'sales'), (req, res) => {

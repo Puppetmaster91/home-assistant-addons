@@ -3,7 +3,7 @@
 <div class="head"><div><h1>UniFi-sites</h1><div class="muted small">Alt hvad dine API-nøgler kan se. Opret en kunde direkte fra et site, eller knyt sitet til en eksisterende kunde, så enhederne vises i portalen.</div></div>
 <div class="acts" style="display:flex;gap:.75rem;align-items:center"><% if (locals.at) { %><span class="small muted">Data fra <%= fmtDate(at) %><%= refreshing ? ' · henter nye i baggrunden' : '' %></span><% } %>
 <form method="post" action="/sites/refresh"><%- include('partials/csrf') %><button class="btn sec">↻ Hent nu</button></form></div></div>
-<% if (!sources.length) { %><div class="card"><p>Der er ingen UniFi API-nøgle endnu. <% if (may('settings')) { %><a href="/settings?edit=unifi#integ-unifi">Tilføj den under Indstillinger → Integrationer</a>.<% } %></p></div><% } %>
+<% if (!sources.length) { %><div class="card"><p>Der er ingen UniFi API-nøgle endnu. <% if (may('settings')) { %><a href="/settings/integrations/unifi">Tilføj den under Indstillinger → Integrationer</a>.<% } %></p></div><% } %>
 <% errors.forEach(e => { %><div class="flash error small"><%= e %></div><% }) %>
 <% if (blocked.length) { %><div class="card" id="fabric"><h2>Consoles uden adgang <span class="pill bad"><%= blocked.length %></span></h2>
 <p class="small muted">Disse consoles kan ses med UniFi Independent-nøglen, men ingen af portalens nøgler kan hente data fra dem. Det betyder som regel, at de ligger i en fabric, som portalen ikke har en nøgle til, fx en ny kunde. Opret en API-nøgle i fabricen på unifi.ui.com (vælg fabricen øverst, så Settings → API), og læg den på kunden under Rediger med "egen fabric-nøgle".</p>
