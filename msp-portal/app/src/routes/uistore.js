@@ -7,7 +7,7 @@ const { canApprove } = require('../quotes');
 const { requireRole, flash } = require('../auth');
 
 const SALES = requireRole('director', 'sales');
-const SHOW = ['all', 'stock', 'new', 'changed', 'off', 'gone'];
+const SHOW = ['all', 'stock', 'new', 'changed', 'surcharge', 'off', 'gone'];
 
 // Faner som i butikken: hovedkategorier øverst, underkategorier under. Uden søgning og valg vises den første kategori.
 router.get('/ui-prices', SALES, (req, res) => {
@@ -21,6 +21,8 @@ router.get('/ui-prices', SALES, (req, res) => {
 });
 // Prisrobotter: hver bruger ser og retter kun sine egne
 router.get('/ui-prices/robots', SALES, (req, res) => res.render('uirobots', { title: 'Prisrobotter', robots: PW.forUser(req.user.id), navOn: '/ui-prices' }));
+// Butikkens hukommelsestillæg pr. vare, og hvornår det forsvinder
+router.get('/ui-prices/surcharge', SALES, (req, res) => res.render('uisurcharge', { title: 'Hukommelsestillæg', ...UI.surcharges(), UI, navOn: '/ui-prices' }));
 router.get('/ui-prices/:id', SALES, (req, res) => {
   const p = UI.get(req.params.id);
   if (!p) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Varen findes ikke.' });
@@ -36,7 +38,7 @@ router.post('/ui-prices/refresh', SALES, (req, res) => {
 // Fluebenet "Føres" på én vare (fra listen, JSON) eller på alle varer i den viste søgning
 router.post('/ui-prices/carry', SALES, (req, res) => {
   const b = req.body, on = b.on === '1', show = SHOW.includes(b.show) ? b.show : 'all', q = String(b.q || '').trim().slice(0, 100), cat = String(b.cat || '');
-  const ids = UI.list({ q, cat, show }).map((p) => p.id);
+  const ids = (cat === 'nyheder' ? UI.newest(UI.list({ q, show })) : UI.list({ q, cat, show })).map((p) => p.id);
   UI.carry(ids, on);
   audit(req.user.id, 'uistore.updated', null, `${ids.length} varer ${on ? 'føres' : 'føres ikke'}${q || cat ? ` (${[cat, q].filter(Boolean).join(', ')})` : ''}`, req.ip);
   flash(req, 'ok', on ? `${ids.length} varer føres nu.` : `${ids.length} varer føres ikke længere. Du finder dem under Varer, vi ikke fører.`);

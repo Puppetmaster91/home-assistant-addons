@@ -1,3 +1,7 @@
+## 0.77.0
+- UniFi-priser: butikkens hukommelsestillæg står på hver vare i kroner og procent og er med i prishistorikken. Den nye side Hukommelsestillæg viser alle varer med tillæg, udviklingen dag for dag og datoen, når tillægget forsvinder fra en vare. Vis → Med hukommelsestillæg filtrerer listen.
+- Rettet: Fravælg alle viste varer virker nu også på fanen Nyheder.
+
 ## 0.76.0
 - UniFi-priser: ny fane Nyheder med butikkens op til 20 nyeste produkter, nyeste først. Den bygger på What's New på butikkens forside og på nye produkter, som portalen selv opdager.
 

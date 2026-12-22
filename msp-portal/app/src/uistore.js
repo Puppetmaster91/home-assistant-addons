@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS ui_prices (
 { const has = db.prepare('PRAGMA table_info(ui_products)').all().map((c) => c.name);
   for (const [c, d] of [['main', 'TEXT'], ['cats', 'TEXT'], ['cat_sort', 'INTEGER'], ['image', 'TEXT'], ['descr', 'TEXT'], ['new_on', 'TEXT'], ['new_rank', 'INTEGER']]) if (!has.includes(c)) db.exec(`ALTER TABLE ui_products ADD COLUMN ${c} ${d}`); }
 
+// Butikkens hukommelsestillæg: ui_prices.surcharge pr. prisændring (0 = intet, NULL = ukendt fra før 0.77.0) og en samlet status pr. dag
+db.exec('CREATE TABLE IF NOT EXISTS ui_surcharges (day TEXT PRIMARY KEY, n INTEGER NOT NULL, total INTEGER NOT NULL, pct REAL)');
+if (!db.prepare('PRAGMA table_info(ui_prices)').all().some((c) => c.name === 'surcharge')) {
+  db.exec('ALTER TABLE ui_prices ADD COLUMN surcharge REAL');
+  db.exec(`UPDATE ui_prices SET surcharge=(SELECT COALESCE(p.surcharge,0) FROM ui_products p WHERE p.id=product_id)
+    WHERE day=(SELECT MAX(x.day) FROM ui_prices x WHERE x.product_id=ui_prices.product_id)`);
+}
+
 const DK_VAT = 25; // butikkens danske moms; uafhængig af, om virksomheden selv er momsregistreret
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
 const hourNow = () => Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: process.env.TZ || 'Europe/Copenhagen' }));
@@ -35,7 +43,7 @@ const salePrice = (c) => (c == null ? null : r2(c * (1 + opt().markup / 100)));
 // Billede fra butikkens billedserver i den ønskede bredde (serveren kender 96, 256, 384 og 640)
 const img = (p, w = 384) => (p.image ? `https://images.svc.ui.com/?u=${encodeURIComponent(p.image)}&q=75&w=${w}` : '');
 const get = (id) => db.prepare('SELECT * FROM ui_products WHERE id=?').get(id);
-const history = (id) => db.prepare('SELECT day, price, care FROM ui_prices WHERE product_id=? ORDER BY day').all(id);
+const history = (id) => db.prepare('SELECT day, price, care, surcharge FROM ui_prices WHERE product_id=? ORDER BY day').all(id);
 // [[hovedkategori, [underkategorier]]] i butikkens rækkefølge
 const categories = () => { try { return JSON.parse(getSettings()['uistore.cats'] || '[]'); } catch { return []; } };
 const state = () => { try { return JSON.parse(getSettings()['uistore.state'] || 'null'); } catch { return null; } };
@@ -56,15 +64,30 @@ function newest(items) {
   }
   return [...by.values()].flat();
 }
+// Tillægget i procent af prisen uden tillæg
+const surPct = (p) => (p.surcharge > 0 ? (p.surcharge / (p.price - p.surcharge)) * 100 : 0);
+// Overblik over tillægget: varer, der har det nu, varer, der har mistet det (med dato), og status pr. dag
+function surcharges() {
+  const hist = new Map(), now = [], dropped = [];
+  for (const h of db.prepare('SELECT product_id, day, surcharge FROM ui_prices WHERE surcharge IS NOT NULL ORDER BY day').all()) hist.set(h.product_id, [...(hist.get(h.product_id) || []), h]);
+  for (const p of list()) {
+    const h = hist.get(p.id) || [];
+    if (p.surcharge > 0) { const was = h.filter((x) => x.surcharge !== p.surcharge).pop(); now.push({ ...p, pct: surPct(p), was: was ? was.surcharge : null }); continue; }
+    const last = h.findLastIndex((x) => x.surcharge > 0);
+    if (last >= 0) dropped.push({ ...p, was: h[last].surcharge, off_on: h[last + 1]?.day || p.seen_on });
+  }
+  now.sort((a, b) => b.surcharge - a.surcharge); dropped.sort((a, b) => b.off_on.localeCompare(a.off_on));
+  return { now, dropped, days: db.prepare('SELECT * FROM ui_surcharges ORDER BY day').all() };
+}
 function list({ q = '', cat = '', show = 'all' } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), since = daysAgo(30), first = firstDay();
   return db.prepare('SELECT * FROM ui_products ORDER BY cat_sort IS NULL, cat_sort, name').all().map((p) => ({ ...p, isNew: isNew(p, first) })).filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
-    && (show !== 'new' || p.isNew) && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || (p.cats || '').includes(`|${cat}|`))
+    && (show !== 'new' || p.isNew) && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (show !== 'surcharge' || p.surcharge > 0) && (!cat || (p.cats || '').includes(`|${cat}|`))
     && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
 }
 
 // Gem en hentning: [{ sku, name, category, url, currency, price (inkl. butikkens tillæg), surcharge, regular, care, care_on, in_stock }] ekskl. moms.
-// Historikken får kun en række, når prisen eller UI Care er ændret.
+// Historikken får kun en række, når prisen, UI Care eller tillægget er ændret.
 function store(items, day = today(), news = []) {
   const seen = new Map(items.filter((i) => i.sku && i.name && i.price > 0).map((i) => [i.sku, i]));
   const active = db.prepare('SELECT COUNT(*) n FROM ui_products WHERE gone_on IS NULL').get().n;
@@ -86,9 +109,11 @@ function store(items, day = today(), news = []) {
       // Nyhed: står under What's New, eller er et helt nyt produkt siden portalens første hentning (rang 0 = øverst den dag)
       const s = slug(i.url), fresh = !old && first && first < day && !known.has(s);
       if (rank.has(s) || fresh) db.prepare('UPDATE ui_products SET new_on=COALESCE(new_on,?), new_rank=? WHERE id=?').run(day, rank.get(s) ?? 0, id);
-      if (!old || old.price !== v.price || old.care !== v.care) db.prepare('INSERT INTO ui_prices(product_id,day,price,care) VALUES (?,?,?,?) ON CONFLICT(product_id,day) DO UPDATE SET price=excluded.price, care=excluded.care').run(id, day, v.price, v.care);
+      if (!old || old.price !== v.price || old.care !== v.care || (old.surcharge || 0) !== (v.surcharge || 0)) db.prepare('INSERT INTO ui_prices(product_id,day,price,care,surcharge) VALUES (?,?,?,?,?) ON CONFLICT(product_id,day) DO UPDATE SET price=excluded.price, care=excluded.care, surcharge=excluded.surcharge').run(id, day, v.price, v.care, v.surcharge || 0);
     }
     for (const p of db.prepare('SELECT id, sku FROM ui_products WHERE gone_on IS NULL').all()) if (!seen.has(p.sku)) db.prepare('UPDATE ui_products SET gone_on=? WHERE id=?').run(day, p.id);
+    const sur = [...seen.values()].filter((i) => i.surcharge > 0);
+    db.prepare('INSERT OR REPLACE INTO ui_surcharges(day,n,total,pct) VALUES (?,?,?,?)').run(day, sur.length, seen.size, sur.length ? r2(sur.reduce((a, i) => a + surPct(i), 0) / sur.length) : 0);
   })();
   return { count: seen.size, changed };
 }
@@ -234,4 +259,4 @@ async function tick() {
   await refresh();
 }
 
-module.exports = { opt, img, dkk, incVat, cost, salePrice, get, history, isNew, newest, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };
+module.exports = { opt, img, dkk, incVat, cost, salePrice, get, history, isNew, newest, surPct, surcharges, categories, state, list, store, variants, addToQuote, carry, refresh, tick, busy: () => !!running };
