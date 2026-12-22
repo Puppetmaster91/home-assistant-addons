@@ -1,3 +1,6 @@
+## 0.69.1
+- Egen virksomhed har ikke længere et valg af gruppe, da den altid står i sin egen sektion øverst i kundelisten.
+
 ## 0.69.0
 - Egen virksomhed: vælg det som pakke på din egen virksomhed (Rediger → Pakke). Overvågning, topologi, sager og adgangskoder virker som normalt, men der laves ingen fakturaer, intet sendes til Numina, der er ingen SLA-frister, og den tæller ikke med i antal kunder og fortjeneste. Den står for sig øverst i kundelisten.
 

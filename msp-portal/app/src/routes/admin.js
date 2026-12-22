@@ -100,7 +100,7 @@ router.post('/groups/:id/delete', requireRole('director', 'sales'), (req, res) =
   res.redirect('/customers');
 });
 router.post('/customers/:id/group', requireRole('director', 'sales'), (req, res) => {
-  const g = Number(req.body.group_id) || null;
+  const g = lib.PKG.ownCustomer(req.params.id) ? null : Number(req.body.group_id) || null;
   db.prepare('UPDATE customers SET group_id=? WHERE id=?').run(g && db.prepare('SELECT 1 FROM customer_groups WHERE id=?').get(g) ? g : null, req.params.id);
   res.redirect('/customers' + (req.body.q ? '?q=' + encodeURIComponent(req.body.q) : ''));
 });
@@ -148,7 +148,7 @@ function customerFields(b, user) {
   if (b.unifi_api_key_clear) f.unifi_api_key = null; else if (b.unifi_api_key) f.unifi_api_key = b.unifi_api_key.trim();
   // Kun direktøren må ændre integrations- og prisfelter
   if (!is(user, 'director')) { for (const k of ['no_sla', 'sla_response', 'sla_resolve', 'monthly_price_override', 'hourly_rate', 'unifi_host_id', 'unifi_site_id', 'console_url', 'wan_ip', 'mtr_enabled', 'ukey_mode', 'fabric_name', 'unifi_api_key', 'omada_site_id', 'omada_cid']) delete f[k]; }
-  if (lib.PKG.isOwn(f.package)) Object.assign(f, { no_sla: 1, monthly_price_override: null }); // egen virksomhed: ingen frister og ingen pris
+  if (lib.PKG.isOwn(f.package)) Object.assign(f, { no_sla: 1, monthly_price_override: null, group_id: null }); // egen virksomhed: ingen frister, pris eller gruppe
   return f;
 }
 const CC = require('../custcode');
