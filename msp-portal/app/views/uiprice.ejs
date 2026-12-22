@@ -16,14 +16,22 @@
 <div class="row"><div><label>Antal</label><input name="qty" inputmode="decimal" value="1"></div><div><label>Salgspris pr. stk.</label><input name="unit_price" inputmode="decimal" placeholder="<%= kr(UI.salePrice(cost)) %>"></div></div>
 <% if (c != null) { %><label><input type="checkbox" name="care" value="1" style="width:auto"> Med UI Care</label><% } %>
 <p><button class="btn">Tilføj</button></p></form><% } else { %><p class="small muted">Der er ingen åbne tilbud.</p><% } %></div></div>
+<form class="card" id="robot" method="post" action="/ui-prices/<%= p.id %>/robot"><%- include('partials/csrf') %><h2>Prisrobot<% if (robot) { %> <span class="pill ok">aktiv</span><% } %></h2>
+<p class="small muted">Få en mail til <span translate="no"><%= user.email %></span>, når prisen når ned på din grænse. Beløb er ekskl. moms.</p>
+<% if (!mailOn) { %><p class="small bad-text">E-mail er ikke slået til i portalen, så robotterne kan ikke sende noget endnu.</p><% } %>
+<% const nv = (n) => n == null ? '' : String(n).replace('.', ','); %><div class="row"><div style="max-width:240px"><label>Giv besked ved (kr.)</label><input name="target" inputmode="decimal" required value="<%= robot ? nv(robot.target) : '' %>" placeholder="<%= nv(Math.floor(a * 0.9)) %>"></div>
+<div style="max-width:280px"><label>Og igen for hver (kr.) den falder yderligere</label><input name="step" inputmode="decimal" value="<%= robot ? nv(robot.step) : '' %>" placeholder="Valgfri"></div><button class="btn shrink"><%= robot ? 'Gem' : 'Opret prisrobot' %></button>
+<% if (robot) { %><button class="btn sec shrink" formaction="/ui-prices/<%= p.id %>/robot/delete" formnovalidate>Slet</button><% } %></div>
+<% if (robot && robot.mailed_at) { %><p class="small muted">Seneste mail <%= fmtDate(robot.mailed_at) %>.</p><% } %></form>
 <div class="card"><h2>Prishistorik</h2>
-<% if (H.length > 1) { const W = 900, HT = 220, PL = 70, PR = 20, PT = 14, PB = 28, t = (d) => Date.parse(d), t0 = t(H[0].day), t1 = Math.max(t(p.gone_on || p.seen_on), t(H[H.length - 1].day)) + 864e5;
-  const lo = Math.min(...H.map(h => h.v)), hi = Math.max(...H.map(h => h.v)), pad = (hi - lo) * 0.15 || hi * 0.05 || 1, mn = Math.max(0, lo - pad), mx = hi + pad;
+<% { const W = 900, HT = 220, PL = 70, PR = 20, PT = 14, PB = 28, t = (d) => Date.parse(d), t0 = t(H[0].day), t1 = Math.max(t(p.gone_on || p.seen_on), t(H[H.length - 1].day)) + 864e5;
+  const all = [...H.map(h => h.v), ...(robot ? [robot.target] : [])], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.15 || hi * 0.05 || 1, mn = Math.max(0, lo - pad), mx = hi + pad;
   const x = (d) => PL + (t(d) - t0) / (t1 - t0) * (W - PL - PR), y = (v) => PT + (1 - (v - mn) / (mx - mn)) * (HT - PT - PB);
   const path = H.map((h, i) => (i ? 'H' + x(h.day).toFixed(1) + 'V' : 'M' + x(h.day).toFixed(1) + ',') + y(h.v).toFixed(1)).join('') + 'H' + (W - PR); %>
 <svg class="mchart" viewBox="0 0 <%= W %> <%= HT %>" role="img" aria-label="Prishistorik"><% for (let k = 0; k <= 4; k++) { const v = mn + (mx - mn) * k / 4; %><line class="grid" x1="<%= PL %>" x2="<%= W - PR %>" y1="<%= y(v) %>" y2="<%= y(v) %>"/><text x="<%= PL - 6 %>" y="<%= y(v) + 4 %>" text-anchor="end"><%= Math.round(v).toLocaleString('da-DK') %></text><% } %>
 <text x="<%= PL %>" y="<%= HT - 9 %>"><%= fmtDate(H[0].day) %></text><text x="<%= W - PR %>" y="<%= HT - 9 %>" text-anchor="end"><%= fmtDate(p.gone_on || p.seen_on) %></text>
+<% if (robot) { const ty = y(robot.target); %><line x1="<%= PL %>" x2="<%= W - PR %>" y1="<%= ty.toFixed(1) %>" y2="<%= ty.toFixed(1) %>" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:6 4"/><text x="<%= W - PR %>" y="<%= (ty - 5).toFixed(1) %>" text-anchor="end">Din grænse</text><% } %>
 <path class="hline" d="<%= path %>"/><% H.forEach(h => { %><circle cx="<%= x(h.day).toFixed(1) %>" cy="<%= y(h.v).toFixed(1) %>" r="3.5"><title><%= fmtDate(h.day) %>: <%= kr(h.v) %></title></circle><% }) %></svg>
-<p class="small muted">Kroner ekskl. moms.</p><% } else { %><p class="small muted">Prisen er ikke ændret, siden portalen begyndte at følge varen den <%= fmtDate(p.first_seen) %>.</p><% } %>
+<p class="small muted">Kroner ekskl. moms.</p><% } %><% if (H.length < 2) { %><p class="small muted">Prisen er ikke ændret, siden portalen begyndte at følge varen den <%= fmtDate(p.first_seen) %>.</p><% } %>
 <table><tr><th>Dato</th><th class="right">Ekskl. moms</th><th class="right">Inkl. moms</th><th class="right">UI Care ekskl. moms</th></tr><% [...H].reverse().forEach(h => { %><tr><td><%= fmtDate(h.day) %></td><td class="right"><%= kr(h.v) %></td><td class="right"><%= kr(UI.incVat(h.v)) %></td><td class="right"><%= h.care == null ? '–' : kr(h.care) %></td></tr><% }) %></table></div>
 <%- include('partials/footer') %>

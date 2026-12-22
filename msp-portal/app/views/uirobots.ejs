@@ -1,0 +1,10 @@
+<%- include('partials/header') %>
+<div class="head"><div><h1>Prisrobotter</h1><div class="small muted">Du får en mail til <span translate="no"><%= user.email %></span>, når prisen når din grænse.</div></div><div><a class="btn sec" href="/ui-prices">Alle varer</a></div></div>
+<% if (!mailOn) { %><div class="flash error small">E-mail er ikke slået til i portalen, så robotterne kan ikke sende noget endnu.</div><% } %>
+<div class="card"><% if (robots.length) { %><table class="stack"><tr><th>Vare</th><th class="right">Pris nu</th><th class="right">Din grænse</th><th class="right">Mail igen for hver</th><th>Seneste mail</th><th></th></tr>
+<% robots.forEach(w => { %><tr><td><a href="/ui-prices/<%= w.pid %>#robot" translate="no"><%= w.name %></a><div class="small muted" translate="no"><%= w.sku %></div></td>
+<td class="right nowrap" data-label="Pris nu"><%= kr(w.now) %><% if (w.gone_on) { %> <span class="pill">udgået</span><% } else if (w.now <= w.target) { %> <span class="pill ok">nået</span><% } %></td><td class="right nowrap" data-label="Din grænse"><%= kr(w.target) %></td><td class="right nowrap" data-label="Mail igen for hver"><%= w.step ? kr(w.step) : '–' %></td>
+<td class="small" data-label="Seneste mail"><%= w.mailed_at ? fmtDate(w.mailed_at) : '–' %></td>
+<td class="right"><form method="post" action="/ui-prices/<%= w.pid %>/robot/delete"><%- include('partials/csrf') %><input type="hidden" name="back" value="list"><button class="btn sm sec">Slet</button></form></td></tr><% }) %></table><p class="small muted">Beløb er ekskl. moms.</p>
+<% } else { %><p class="muted">Du har ingen prisrobotter endnu. Åbn en vare under UniFi-priser, og sæt en grænse.</p><% } %></div>
+<%- include('partials/footer') %>

@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <% const o = UI.opt(), ex = vatExempt(settings); %>
 <div class="head"><div><h1>UniFi-priser</h1><div class="small muted"><% if (UI.busy()) { %>Henter priser …<% } else if (state && state.at) { %>Sidst hentet <%= fmtDate(state.at) %><% } else { %>Ikke hentet endnu<% } %></div></div>
-<form method="post" action="/ui-prices/refresh"><%- include('partials/csrf') %><button class="btn sec" <%= UI.busy() ? 'disabled' : '' %>>Hent priser nu</button></form></div>
+<form method="post" action="/ui-prices/refresh"><%- include('partials/csrf') %><a class="btn sec" href="/ui-prices/robots">Prisrobotter<%= watched.size ? ' (' + watched.size + ')' : '' %></a> <button class="btn sec" <%= UI.busy() ? 'disabled' : '' %>>Hent priser nu</button></form></div>
 <% if (state && state.error) { %><div class="flash error small"><strong>Seneste hentning fejlede:</strong> <span><%= state.error %></span></div><% } %>
 <% const link = (o) => { const p = new URLSearchParams(Object.entries({ cat, show: show === 'all' ? '' : show, ...o }).filter(([, x]) => x)); return '/ui-prices' + (String(p) ? '?' + p : ''); };
 // Egne ikoner i samme enkle stregstil; valgt efter kategoriens navn
@@ -29,7 +29,7 @@ groups.forEach((list, h) => { %><h2 class="uihead" translate="no"><%= h %></h2>
 <a class="pic" href="/ui-prices/<%= p.id %>" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 48 30"><%- icon(p.main || '') %></svg><% if (p.image) { %><img src="<%= UI.img(p) %>" alt="" loading="lazy" referrerpolicy="no-referrer"><% } %></a>
 <a class="nm" href="/ui-prices/<%= p.id %>" translate="no"><%= p.name %></a><div class="small muted" translate="no"><%= p.sku %></div>
 <% if (p.descr) { %><p class="ds small muted" translate="no" title="<%= p.descr %>"><%= p.descr %></p><% } %>
-<div class="st"><% if (p.gone_on) { %><span class="pill">udgået</span><% } else if (p.in_stock != null) { %><span class="pill <%= p.in_stock ? 'ok' : 'warn' %>"><%= p.in_stock ? 'på lager' : 'udsolgt' %></span><% } %><% if (!p.gone_on && !p.in_stock && p.restock_on) { %><div class="small muted">ventes <%= fmtDate(p.restock_on) %></div><% } %></div>
+<div class="st"><% if (watched.has(p.id)) { %><span class="pill info">prisrobot</span><% } %><% if (p.gone_on) { %><span class="pill">udgået</span><% } else if (p.in_stock != null) { %><span class="pill <%= p.in_stock ? 'ok' : 'warn' %>"><%= p.in_stock ? 'på lager' : 'udsolgt' %></span><% } %><% if (!p.gone_on && !p.in_stock && p.restock_on) { %><div class="small muted">ventes <%= fmtDate(p.restock_on) %></div><% } %></div>
 <div class="pr"><strong><%= kr(a) %></strong><% if (p.changed_on && p.prev_price) { const d = (p.price / p.prev_price - 1) * 100; %><span class="small muted" title="<%= fmtDate(p.changed_on) %>"><%= d > 0 ? '▲' : '▼' %> <%= Math.abs(d).toFixed(1).replace('.', ',') %> %</span><% } %><div class="small muted"><%= kr(UI.incVat(a)) %> inkl. moms</div>
 <div class="small"><% if (c != null) { %>UI Care: + <%= kr(c) %><% } %>&nbsp;</div></div>
 <div class="ft"><a class="btn" href="/ui-prices/<%= p.id %>">Vælg</a><label><input type="checkbox" class="ui-carry" data-id="<%= p.id %>" aria-label="Føres" style="width:auto" <%= p.carried ? 'checked' : '' %>> Føres</label></div></div><% }) %></div>

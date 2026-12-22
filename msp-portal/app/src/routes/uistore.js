@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const { db, audit, setSetting } = require('../db');
 const UI = require('../uistore');
+const PW = require('../pricewatch');
 const { canApprove } = require('../quotes');
 const { requireRole, flash } = require('../auth');
 
@@ -16,12 +17,14 @@ router.get('/ui-prices', SALES, (req, res) => {
   let cat = String(req.query.cat || '');
   if (!cat && !q && show === 'all' && cats.length) cat = cats[0][0];
   const tabs = cats.map(([m, subs]) => ({ name: m, n: count(m), subs: subs.map((x) => ({ name: x, key: `${m} › ${x}`, n: count(`${m} › ${x}`) })) }));
-  res.render('uiprices', { title: 'UniFi-priser', q, cat, show, view: req.session.uiView || 'cards', tabs, items: cat ? all.filter((p) => (p.cats || '').includes(`|${cat}|`)) : all, state: UI.state(), UI, Q: require('../quotes') });
+  res.render('uiprices', { title: 'UniFi-priser', q, cat, show, view: req.session.uiView || 'cards', tabs, items: cat ? all.filter((p) => (p.cats || '').includes(`|${cat}|`)) : all, state: UI.state(), UI, Q: require('../quotes'), watched: new Set(PW.forUser(req.user.id).map((w) => w.product_id)) });
 });
+// Prisrobotter: hver bruger ser og retter kun sine egne
+router.get('/ui-prices/robots', SALES, (req, res) => res.render('uirobots', { title: 'Prisrobotter', robots: PW.forUser(req.user.id), navOn: '/ui-prices' }));
 router.get('/ui-prices/:id', SALES, (req, res) => {
   const p = UI.get(req.params.id);
   if (!p) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Varen findes ikke.' });
-  res.render('uiprice', { title: p.name, p, hist: UI.history(p.id), UI, navOn: '/ui-prices',
+  res.render('uiprice', { title: p.name, p, hist: UI.history(p.id), UI, navOn: '/ui-prices', robot: PW.get(req.user.id, p.id),
     quotes: db.prepare("SELECT id, title FROM quotes WHERE status IN ('draft','sent') ORDER BY id DESC LIMIT 50").all() });
 });
 // Den første hentning tager nogle minutter, så den kører videre i baggrunden, og resultatet står på siden
@@ -38,6 +41,20 @@ router.post('/ui-prices/carry', SALES, (req, res) => {
   audit(req.user.id, 'uistore.updated', null, `${ids.length} varer ${on ? 'føres' : 'føres ikke'}${q || cat ? ` (${[cat, q].filter(Boolean).join(', ')})` : ''}`, req.ip);
   flash(req, 'ok', on ? `${ids.length} varer føres nu.` : `${ids.length} varer føres ikke længere. Du finder dem under Varer, vi ikke fører.`);
   res.redirect('/ui-prices');
+});
+router.post('/ui-prices/:id/robot', SALES, (req, res) => {
+  const p = UI.get(req.params.id);
+  if (!p) return res.redirect('/ui-prices');
+  try {
+    const reached = PW.save(req.user.id, p, req.body);
+    audit(req.user.id, 'uistore.robot', null, `${p.sku}, grænse ${PW.get(req.user.id, p.id).target} kr.`, req.ip);
+    flash(req, 'ok', reached ? 'Prisrobotten er gemt. Prisen er allerede nået, så du får først en mail ved et yderligere fald.' : 'Prisrobotten er gemt. Du får en mail, når prisen når din grænse.');
+  } catch (e) { flash(req, 'error', e.message); }
+  res.redirect(`/ui-prices/${p.id}#robot`);
+});
+router.post('/ui-prices/:id/robot/delete', SALES, (req, res) => {
+  if (PW.remove(req.user.id, req.params.id)) flash(req, 'ok', 'Prisrobotten er slettet.');
+  res.redirect(req.body.back === 'list' ? '/ui-prices/robots' : `/ui-prices/${Number(req.params.id) || ''}#robot`);
 });
 router.post('/ui-prices/:id/carry', SALES, (req, res) => {
   const p = UI.get(req.params.id);

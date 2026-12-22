@@ -181,6 +181,7 @@ async function tick() {
   require('./backup').tick();
   require('./renewals').tick();
   require('./uistore').tick().catch((e) => console.error('UniFi-priser:', e.message));
+  require('./pricewatch').tick().catch((e) => console.error('Prisrobot:', e.message));
   require('./recurring').tick();
   require('./billing').tick();
   require('./xpay').tick();

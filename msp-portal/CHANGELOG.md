@@ -1,3 +1,8 @@
+## 0.75.0
+- Prisrobot på UniFi-priser: åbn en vare, skriv den pris, du vil have besked ved, og evt. hvor mange kroner den skal falde yderligere, før du får besked igen. Mailen går til den bruger, der har lavet robotten. Falder flere varer samtidig, kommer de i én mail. Stiger prisen over grænsen igen, begynder robotten forfra.
+- Dine robotter står samlet under UniFi-priser → Prisrobotter.
+- Grafen over prishistorikken vises nu på alle varer, også før den første prisændring, og med din grænse som en stiplet linje.
+
 ## 0.74.0
 - Tilbud: UI Care står som en underlinje under produktet. Sletter du produktet, forsvinder UI Care også. UI Care kan stadig slettes alene.
 - Tilbud: ret avancen i procent på hver linje, eller sæt samme avance på alle, under Kostpris og avance.
