@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS ui_prices (
 );
 `);
 
+// Butikkens kategorier: main/category er den første, varen står i (overskrifterne); cats er alle, fx '|Switching|Switching › Utility|' (filteret)
+{ const has = db.prepare('PRAGMA table_info(ui_products)').all().map((c) => c.name);
+  for (const [c, d] of [['main', 'TEXT'], ['cats', 'TEXT'], ['cat_sort', 'INTEGER']]) if (!has.includes(c)) db.exec(`ALTER TABLE ui_products ADD COLUMN ${c} ${d}`); }
+
 const DK_VAT = 25; // butikkens danske moms; uafhængig af, om virksomheden selv er momsregistreret
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: process.env.TZ || 'Europe/Copenhagen' });
 const hourNow = () => Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: process.env.TZ || 'Europe/Copenhagen' }));
@@ -30,12 +34,13 @@ const salePrice = (c) => (c == null ? null : r2(c * (1 + opt().markup / 100)));
 
 const get = (id) => db.prepare('SELECT * FROM ui_products WHERE id=?').get(id);
 const history = (id) => db.prepare('SELECT day, price, care FROM ui_prices WHERE product_id=? ORDER BY day').all(id);
-const categories = () => db.prepare('SELECT DISTINCT category FROM ui_products WHERE category IS NOT NULL AND gone_on IS NULL ORDER BY category').all().map((r) => r.category);
+// [[hovedkategori, [underkategorier]]] i butikkens rækkefølge
+const categories = () => { try { return JSON.parse(getSettings()['uistore.cats'] || '[]'); } catch { return []; } };
 const state = () => { try { return JSON.parse(getSettings()['uistore.state'] || 'null'); } catch { return null; } };
 function list({ q = '', cat = '', show = 'all' } = {}) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  return db.prepare('SELECT * FROM ui_products ORDER BY category, name').all().filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
-    && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || p.category === cat)
+  return db.prepare('SELECT * FROM ui_products ORDER BY cat_sort IS NULL, cat_sort, name').all().filter((p) => (show === 'gone' ? p.gone_on : !p.gone_on) && (show === 'off' ? !p.carried : p.carried)
+    && (show !== 'changed' || p.changed_on >= since) && (show !== 'stock' || p.in_stock) && (!cat || (p.cats || '').includes(`|${cat}|`))
     && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
 }
 
@@ -49,13 +54,13 @@ function store(items, day = today()) {
   let changed = 0;
   db.transaction(() => {
     for (const i of seen.values()) {
-      const v = { sku: i.sku, name: i.name, category: i.category || null, url: i.url || null, currency: i.currency, price: i.price, regular: i.regular ?? null, care: i.care ?? null, surcharge: i.surcharge ?? null, care_on: i.care_on ?? null, sold_out_on: i.sold_out_on ?? null, restock_on: i.restock_on ?? null, in_stock: i.in_stock == null ? null : i.in_stock ? 1 : 0, day };
+      const v = { sku: i.sku, name: i.name, category: i.category || null, main: i.main || null, cats: i.cats || null, cat_sort: i.cat_sort ?? null, url: i.url || null, currency: i.currency, price: i.price, regular: i.regular ?? null, care: i.care ?? null, surcharge: i.surcharge ?? null, care_on: i.care_on ?? null, sold_out_on: i.sold_out_on ?? null, restock_on: i.restock_on ?? null, in_stock: i.in_stock == null ? null : i.in_stock ? 1 : 0, day };
       const old = db.prepare('SELECT * FROM ui_products WHERE sku=?').get(i.sku);
       let id = old?.id;
-      if (!old) id = db.prepare(`INSERT INTO ui_products(sku,name,category,url,currency,price,surcharge,regular,care,care_on,in_stock,sold_out_on,restock_on,first_seen,seen_on)
-        VALUES (@sku,@name,@category,@url,@currency,@price,@surcharge,@regular,@care,@care_on,@in_stock,@sold_out_on,@restock_on,@day,@day)`).run(v).lastInsertRowid;
+      if (!old) id = db.prepare(`INSERT INTO ui_products(sku,name,category,main,cats,cat_sort,url,currency,price,surcharge,regular,care,care_on,in_stock,sold_out_on,restock_on,first_seen,seen_on)
+        VALUES (@sku,@name,@category,@main,@cats,@cat_sort,@url,@currency,@price,@surcharge,@regular,@care,@care_on,@in_stock,@sold_out_on,@restock_on,@day,@day)`).run(v).lastInsertRowid;
       else {
-        db.prepare('UPDATE ui_products SET name=@name,category=@category,url=@url,currency=@currency,price=@price,surcharge=@surcharge,regular=@regular,care=@care,care_on=@care_on,in_stock=@in_stock,sold_out_on=@sold_out_on,restock_on=@restock_on,seen_on=@day,gone_on=NULL WHERE sku=@sku').run(v);
+        db.prepare('UPDATE ui_products SET name=@name,category=@category,main=@main,cats=@cats,cat_sort=@cat_sort,url=@url,currency=@currency,price=@price,surcharge=@surcharge,regular=@regular,care=@care,care_on=@care_on,in_stock=@in_stock,sold_out_on=@sold_out_on,restock_on=@restock_on,seen_on=@day,gone_on=NULL WHERE sku=@sku').run(v);
         if (old.price !== i.price) { changed++; db.prepare('UPDATE ui_products SET prev_price=?, changed_on=? WHERE id=?').run(old.price, day, id); }
       }
       if (!old || old.price !== v.price || old.care !== v.care) db.prepare('INSERT INTO ui_prices(product_id,day,price,care) VALUES (?,?,?,?) ON CONFLICT(product_id,day) DO UPDATE SET price=excluded.price, care=excluded.care').run(id, day, v.price, v.care);
@@ -106,6 +111,16 @@ async function page(path) {
   return { html, data: JSON.parse(m[1]) };
 }
 const nice = (id) => id.split('-').map((w) => ({ xg: 'XG', wan: 'WAN', dacs: 'DACs', poe: 'PoE', ptz: 'PTZ', wifi: 'WiFi' }[w] || w[0].toUpperCase() + w.slice(1))).join(' ');
+const text = (h) => h.replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').trim();
+// Navne fra menuen (id → navn). Underkategorier står med antal, fx "Utility (20)"; navnet er stykket lige før antallet.
+function linkNames(html, counted) {
+  const out = {};
+  for (const m of html.replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/<a[^>]*href="\/eu\/en\/category\/([a-z0-9-]+)[^"/]*"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const t = m[2].split(/<[^>]+>/).map(text).filter(Boolean), n = t.findIndex((x) => /^\(\d+\)$/.test(x)), name = counted ? t[n - 1] : n < 0 && t[t.length - 1];
+    if (name && !out[m[1]]) out[m[1]] = name.slice(0, 60);
+  }
+  return out;
+}
 const eur = (m) => (m ? m.amount / 100 : null);
 // Varianterne af en vare. Engelske og andre stik udelades, når varen findes med dansk/EU-stik.
 function variants(p, category) {
@@ -115,7 +130,7 @@ function variants(p, category) {
   return use.map((v) => {
     const extra = use.length > 1 ? (v.optionValueIds || []).map((id) => title[id]).filter(Boolean).join(', ') : '';
     const base = eur(v.displayPrice), price = eur(v.displayPriceWithSurcharges) || base, reg = eur(v.displayRegularPrice);
-    return { sku: v.sku, name: (p.title || p.name) + (extra ? `, ${extra}` : ''), category: nice(category), url: `${BASE}/eu/en/category/${category}/products/${p.slug}`, path: `/category/${category}/products/${p.slug}`,
+    return { sku: v.sku, name: (p.title || p.name) + (extra ? `, ${extra}` : ''), url: `${BASE}/eu/en/category/${category}/products/${p.slug}`, path: `/category/${category}/products/${p.slug}`,
       currency: v.displayPrice.currency, price, surcharge: price > base ? r2(price - base) : null, regular: reg ? r2(reg + price - base) : null, hasCare: !!v.hasUiCare, in_stock: v.status === 'Available',
       sold_out_on: v.status === 'Available' ? null : (v.soldOutAt || '').slice(0, 10) || null, restock_on: v.status === 'Available' ? null : (v.restockEtaAt || '').slice(0, 10) || null };
   });
@@ -124,12 +139,22 @@ async function crawl() {
   const home = await page('');
   const links = (h) => [...new Set([...h.matchAll(/\/eu\/en\/category\/([a-z0-9-]+)/g)].map((m) => m[1]))].filter((c) => c !== 'whats-new');
   // Samlesiderne (all-*, accessories-*) først; de dækker de fleste underkategorier
-  const todo = links(home.html).sort((a, b) => Number(/^(all|accessories)-/.test(b)) - Number(/^(all|accessories)-/.test(a))), done = new Set(), items = new Map();
+  const todo = links(home.html).sort((a, b) => Number(/^(all|accessories)-/.test(b)) - Number(/^(all|accessories)-/.test(a))), done = new Set(), items = new Map(), mains = linkNames(home.html), tree = new Map();
+  let order = 0;
   for (const c of todo) {
     if (done.has(c)) continue;
     done.add(c);
-    const d = (await page(`/category/${c}`)).data.props.pageProps;
-    for (const s of d.subCategories || []) { done.add(s.id); for (const p of s.products || []) for (const v of variants(p, s.id)) if (!items.has(v.sku)) items.set(v.sku, v); }
+    const { html, data } = await page(`/category/${c}`), names = linkNames(html, true), main = mains[c] || nice(c.replace(/^all-/, ''));
+    for (const s of data.props.pageProps.subCategories || []) {
+      done.add(s.id); order++;
+      const sub = names[s.id] || nice(s.id), key = `${main} › ${sub}`, found = (s.products || []).flatMap((p) => variants(p, s.id));
+      if (found.length) tree.set(main, (tree.get(main) || new Set()).add(sub));
+      for (const v of found) {
+        const i = items.get(v.sku);
+        if (!i) items.set(v.sku, { ...v, main, category: sub, cat_sort: order, cats: `|${main}|${key}|` });
+        else for (const k of [main, key]) if (!i.cats.includes(`|${k}|`)) i.cats += `${k}|`;
+      }
+    }
   }
   if (!items.size) throw new Error('Butikkens sider har fået et nyt format.');
   // UI Care: genbrug den kendte pris, når den er frisk
@@ -149,14 +174,14 @@ async function crawl() {
       for (const i of list) { const c = price[`UICARE-${i.sku}`.toUpperCase()]; if (c) { i.care = c; i.care_on = day; } }
     } catch (e) { if (++missed > 10) { console.error('UniFi-priser: UI Care kunne ikke hentes:', e.message); break; } }
   }
-  return [...items.values()];
+  return { items: [...items.values()], cats: [...tree].map(([m, s]) => [m, [...s]]) };
 }
 let running = null;
 // Hent og gem. Flere samtidige kald deler den samme hentning.
 function refresh() {
   return running ||= (async () => {
     const at = new Date().toISOString();
-    try { const r = store(await crawl()); setSetting('uistore.state', JSON.stringify({ at, tried: at, day: today(), ...r })); return r; }
+    try { const c = await crawl(), r = store(c.items); setSetting('uistore.cats', JSON.stringify(c.cats)); setSetting('uistore.state', JSON.stringify({ at, tried: at, day: today(), ...r })); return r; }
     catch (e) { setSetting('uistore.state', JSON.stringify({ ...state(), tried: at, error: e.message })); throw e; }
     finally { running = null; }
   })();
@@ -165,8 +190,9 @@ function refresh() {
 async function tick() {
   if (running || !opt().auto) return;
   const s = state();
-  if (s?.day === today() && !s.error) return;
-  if (s?.at && hourNow() < 5) return;
+  const old = s?.at && !getSettings()['uistore.cats']; // hentet før kategorierne kom med: hent igen med det samme
+  if (s?.day === today() && !s.error && !old) return;
+  if (s?.at && !old && hourNow() < 5) return;
   if (s?.error && Date.now() - Date.parse(s.tried) < 3 * 36e5) return;
   await refresh();
 }

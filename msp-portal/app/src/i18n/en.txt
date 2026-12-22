@@ -3836,3 +3836,4 @@ Avance => Markup
 Kostpris og avance => Cost and markup
 Kun til internt brug. Kunden ser det ikke, og det kommer ikke med på udskriften. => Internal use only. The customer does not see it, and it is not on the printout.
 Priserne hentes dagligt fra UniFi-butikken. Se dem alle og ret avancen under => Prices are fetched daily from the UniFi store. See them all and edit the markup under
+Øvrige => Other

@@ -1,3 +1,6 @@
+## 0.73.1
+- UniFi-priser: varerne er delt op i de samme kategorier som i UniFi-butikken, fx Switching, WiFi og Physical Security, med underkategorier som overskrifter. Tryk på en kategori for at folde den ud, eller vælg den i filteret. Står en vare i flere kategorier i butikken, findes den i dem alle med filteret. Varerne hentes igen af sig selv efter opdateringen, så kategorierne kommer med.
+
 ## 0.73.0
 - UniFi-priser (Salg → UniFi-priser): portalen henter én gang i døgnet varer, priser, UI Care og lagerstatus fra UniFi-butikken i Danmark. Du ser prisen ekskl. og inkl. moms, med og uden UI Care, og om varen er på lager eller hvornår den ventes.
 - Prishistorik på hver vare. Den begynder den dag, varen hentes første gang.
