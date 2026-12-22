@@ -3777,3 +3777,8 @@ Kundetype => Customer type
 Erhverv (B2B) => Business (B2B)
 Privat (consumer) => Private (consumer)
 Privatkunde => Private customer
+# Kundenummer
+Kundenr. => Customer no.
+Tildeles, når du gemmer => Assigned when you save
+Kundenummeret er unikt og kan ikke ændres => The customer number is unique and cannot be changed
+Privatkunde · Kundenr. {0} => Private customer · Customer no. {0}

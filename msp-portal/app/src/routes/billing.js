@@ -158,7 +158,7 @@ router.post('/billing/:id/reminder', requirePerm('billing'), async (req, res) =>
 });
 
 router.get('/billing/:id', requirePerm('billing'), (req, res) => {
-  const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
+  const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email, c.private_no, c.person FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
   if (!inv) return res.status(404).end();
   inv.approver = inv.approved_by ? db.prepare('SELECT name FROM users WHERE id=?').get(inv.approved_by)?.name : null;
   const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id);

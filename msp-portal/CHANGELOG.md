@@ -1,3 +1,6 @@
+## 0.72.0
+- Privatkunder får automatisk et kundenummer med to forbogstaver og et løbenummer, fx MA0001. Tallet er unikt på tværs af alle private kunder. Nummeret følger kunden, også hvis navnet ændres, og bruges aldrig igen. Det vises på kunden, i kundelisten og på fakturaen i portalen. Private kunder, der allerede er oprettet, får et nummer i stedet for forkortelsen.
+
 ## 0.71.0
 - Kundetype: vælg Erhverv (B2B) eller Privat (consumer) på kunden. Privatkunder har ikke noget CVR-felt, og fakturaen viser det heller ikke. Webshopkunder uden firmanavn bliver oprettet som privat.
 

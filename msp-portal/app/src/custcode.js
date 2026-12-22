@@ -1,5 +1,8 @@
-// Kundeforkortelse: tre unikke bogstaver ud fra kundenavnet, fx "Bager Hansen ApS" → BHA
-const { db } = require('./db');
+// Kundeforkortelse (customers.code): erhverv får tre unikke bogstaver ud fra navnet, fx "Bager Hansen ApS" → BHA.
+// Privatkunder får et kundenummer: to forbogstaver og et løbenummer, der er unikt på tværs af alle private, fx MA0001.
+// Nummeret følger kunden for altid (private_no), også ved nyt navn, og bruges aldrig igen til en anden.
+const { db, getSettings, setSetting } = require('./db');
+require('./address'); // customers.person
 
 if (!db.prepare('PRAGMA table_info(customers)').all().some((c) => c.name === 'code')) db.exec('ALTER TABLE customers ADD COLUMN code TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS customers_code ON customers(code) WHERE code IS NOT NULL');
@@ -34,10 +37,29 @@ function check(code, id) {
   if (taken(c, id)) { const o = db.prepare('SELECT name FROM customers WHERE code=?').get(c); return { ok: false, code: c, text: `${c} bruges allerede af ${o.name}.` }; }
   return { ok: true, code: c, text: '' };
 }
-// Giv alle kunder uden forkortelse en
+if (!db.prepare('PRAGMA table_info(customers)').all().some((c) => c.name === 'private_no')) db.exec('ALTER TABLE customers ADD COLUMN private_no TEXT');
+const isPrivateNo = (s) => /^[A-ZÆØÅ]{2}\d{4,}$/.test(clean(s));
+// Forbogstav fra første og sidste navn; ét navn giver de to første bogstaver
+function initials(name) {
+  const words = String(name || '').toUpperCase().replace(/[^ÆØÅ]/g, (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).split(/[^A-ZÆØÅ]+/).filter(Boolean);
+  return ((words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0] || '') + 'XX').slice(0, 2);
+}
+// Kode til en privatkunde: det nummer, kunden har eller har haft, ellers det næste ledige
+function forPrivate(name, c) {
+  let no = c?.private_no;
+  if (!no) {
+    const used = db.prepare('SELECT private_no FROM customers WHERE private_no IS NOT NULL').pluck().all().map((x) => Number(x.slice(2)));
+    const n = used.reduce((a, b) => Math.max(a, b + 1), Number(getSettings()['privateno.next']) || 1);
+    setSetting('privateno.next', n + 1);
+    no = initials(name) + String(n).padStart(4, '0');
+  }
+  return { code: no, private_no: no };
+}
+// Giv alle kunder uden forkortelse en, og alle privatkunder et kundenummer
 function fill() {
+  for (const c of db.prepare('SELECT id, name, private_no FROM customers WHERE person=1 AND (private_no IS NULL OR code IS NOT private_no) ORDER BY id').all()) db.prepare('UPDATE customers SET code=@code, private_no=@private_no WHERE id=@id').run({ ...forPrivate(c.name, c), id: c.id });
   for (const c of db.prepare('SELECT id, name FROM customers WHERE code IS NULL ORDER BY id').all()) db.prepare('UPDATE customers SET code=? WHERE id=?').run(suggest(c.name, c.id), c.id);
 }
 fill();
 
-module.exports = { suggest, check, fill, candidates };
+module.exports = { forPrivate, isPrivateNo, initials, suggest, check, fill, candidates };

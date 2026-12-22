@@ -160,9 +160,9 @@ router.get('/api/custcode', requireRole('director', 'sales'), (req, res) => {
 });
 router.post('/customers', requireRole('director', 'sales'), (req, res) => {
   const f = customerFields(req.body, req.user);
-  const cc = req.body.code ? CC.check(req.body.code) : { ok: true, code: CC.suggest(f.name) };
+  const cc = f.person ? { ok: true, ...CC.forPrivate(f.name) } : req.body.code ? CC.check(req.body.code) : { ok: true, code: CC.suggest(f.name) };
   if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect('/customers/new'); }
-  f.code = cc.code;
+  f.code = cc.code; if (f.person) f.private_no = cc.private_no;
   const cols = Object.keys(f);
   const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
   require('../numina').touch(id);
@@ -173,12 +173,13 @@ router.post('/customers', requireRole('director', 'sales'), (req, res) => {
 });
 router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
   const f = customerFields(req.body, req.user);
-  if (req.body.code !== undefined) {
-    const cc = req.body.code ? CC.check(req.body.code, Number(req.params.id)) : { ok: true, code: CC.suggest(f.name, Number(req.params.id)) };
+  const before = getCustomer(req.params.id);
+  if (f.person) Object.assign(f, CC.forPrivate(f.name, before));
+  else if (req.body.code !== undefined || before?.person) {
+    const cc = req.body.code && !CC.isPrivateNo(req.body.code) ? CC.check(req.body.code, Number(req.params.id)) : { ok: true, code: CC.suggest(f.name, Number(req.params.id)) };
     if (!cc.ok) { flash(req, 'error', cc.text); return res.redirect(`/customers/${req.params.id}/edit`); }
     f.code = cc.code;
   }
-  const before = getCustomer(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   require('../numina').touch(req.params.id);
   audit(req.user.id, 'customer.updated', req.params.id, before && diff(CUST_LABELS, { ...before, ...ADR.of(before) }, f), req.ip);
