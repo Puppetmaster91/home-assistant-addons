@@ -220,9 +220,9 @@ async function contactFor(c) {
   let hit = (c.cvr && all.find((x) => low(x.VatNumber).replace(/\D/g, '') === low(c.cvr).replace(/\D/g, ''))) || (c.email && all.find((x) => low(x.Email) === low(c.email))) || all.find((x) => low(x.Name) === low(c.name));
   let guid = hit?.ContactGuid || hit?.contactGuid;
   if (!guid) {
-    const m = String(c.address || '').match(/^(.*?),\s*(\d{4})\s+(.+)$/);
-    const r = await api('POST', '/contacts', { Name: c.name, CountryKey: 'DK', IsPerson: !c.cvr, VatNumber: c.cvr || null, Email: c.email || null, Phone: c.phone || null,
-      Street: m ? m[1] : c.address || null, ZipCode: m ? m[2] : null, City: m ? m[3] : null, ExternalReference: 'msp-' + c.id });
+    const a = require('./address').of(c);
+    const r = await api('POST', '/contacts', { Name: c.name, CountryKey: a.country, IsPerson: !c.cvr, VatNumber: c.cvr || null, Email: c.email || null, Phone: c.phone || null,
+      Street: a.street, ZipCode: a.zip, City: a.city, ExternalReference: 'msp-' + c.id });
     guid = r.ContactGuid || r.contactGuid;
     if (!guid) throw new Error('Dinero oprettede ikke kontakten.');
   }

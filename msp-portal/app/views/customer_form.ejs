@@ -4,7 +4,10 @@
 <h2>Kunde</h2>
 <div class="row"><div><label for="c-name">Navn *</label><input id="c-name" name="name" value="<%= c.name || '' %>" required></div><div class="shrink"><label for="c-code">Forkortelse</label><input id="c-code" name="code" value="<%= c.code || '' %>" maxlength="3" autocomplete="off" style="text-transform:uppercase;max-width:6em" data-id="<%= c.id || '' %>"></div><div><label>CVR</label><input name="cvr" value="<%= c.cvr || '' %>"></div></div>
 <div class="row"><div><label>Kontaktperson</label><input name="contact_name" value="<%= c.contact_name || '' %>"></div><div><label>E-mail</label><input type="email" name="email" value="<%= c.email || '' %>"></div><div><label>Telefon</label><input name="phone" value="<%= c.phone || '' %>"></div></div>
-<div class="row"><div><label>Adresse</label><input name="address" value="<%= c.address || '' %>"></div>
+<% const adr = ADR.of(c); %><div class="row"><div><label for="c-street">Adresse</label><input id="c-street" name="street" value="<%= adr.street || '' %>" placeholder="Vej og nr."></div>
+<div style="max-width:140px"><label for="c-zip">Postnr.</label><input id="c-zip" name="zip" maxlength="20" value="<%= adr.zip || '' %>"></div><div><label for="c-city">By</label><input id="c-city" name="city" value="<%= adr.city || '' %>"></div></div>
+<div class="row"><div><label for="c-region">Region</label><input id="c-region" name="region" value="<%= adr.region || '' %>"></div>
+<div><label for="c-country">Land</label><select id="c-country" name="country" translate="no"><% ADR.countries(locals.lang === 'en' ? 'en' : 'da').forEach(([k, n]) => { %><option value="<%= k %>" <%= adr.country === k ? 'selected' : '' %>><%= n %></option><% }) %></select></div>
 <div style="max-width:260px" id="c-group" <%= PKG.isOwn(c.package) ? 'hidden' : '' %>><label>Gruppe</label><select name="group_id"><option value="">Uden gruppe</option><% groups.forEach(g => { %><option value="<%= g.id %>" <%= c.group_id === g.id ? 'selected' : '' %>><%= g.name %></option><% }) %></select></div></div>
 <div class="small muted" id="c-codechk" style="margin-top:-.4rem"></div>
 <script>

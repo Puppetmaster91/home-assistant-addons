@@ -3767,3 +3767,8 @@ Skriv en gyldig mailadresse (højst 5, adskilt af komma). => Enter a valid email
 Egen virksomhed => Own company
 Vælg Egen virksomhed til dit eget netværk. Så virker overvågning, sager og adgangskoder som normalt, men der laves ingen fakturaer, intet sendes til Numina, og det tæller ikke med som kunde. => Choose Own company for your own network. Monitoring, cases and passwords then work as usual, but no invoices are made, nothing is sent to Numina, and it does not count as a customer.
 Ingen, egen virksomhed => None, own company
+# Adressefelter
+Vej og nr. => Street and no.
+Postnr. => Postal code
+Region => Region
+Land => Country

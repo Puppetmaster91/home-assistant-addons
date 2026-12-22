@@ -2,6 +2,7 @@
 // Bruges kun gennem billing.js, der vælger mellem Dinero og Numina. Fakturaens ID ligger i invoices.dinero_guid med ext='numina'.
 const { db, getSettings } = require('./db');
 const { vatExempt } = require('./lib');
+const A = require('./address');
 const C = require('./config');
 
 // numina_sent: de oplysninger, portalen sidst har sendt (JSON). numina_want=1: kunden skal oprettes i Numina, hvis den ikke findes
@@ -37,12 +38,15 @@ async function test() {
 // ---------- Kunder ----------
 // Kundens oplysninger, som Numina skal have dem. Tomme felter er null
 function fields(c) {
-  const cvr = String(c.cvr || '').replace(/\D/g, ''), t = (v) => String(v || '').trim() || null, m = String(c.address || '').match(/^(.*?),\s*(\d{4})\s+(.+)$/);
-  return { name: t(c.name), cvr: cvr.length === 8 ? Number(cvr) : null, email: t(c.email), phone: t(c.phone), attn_person: t(c.contact_name), address_street: t(m ? m[1] : c.address), address_zip: m ? m[2] : null, address_city: m ? t(m[3]) : null };
+  const cvr = String(c.cvr || '').replace(/\D/g, ''), t = (v) => String(v || '').trim() || null, a = A.of(c), dk = a.country === 'DK';
+  // Numina har intet felt til region: uden for Danmark står den efter byen. Udenlandske momsnumre har deres eget felt
+  return { name: t(c.name), cvr: dk && cvr.length === 8 ? Number(cvr) : null, vat_number: dk ? null : t(c.cvr), email: t(c.email), phone: t(c.phone), attn_person: t(c.contact_name), address_street: a.street, address_zip: a.zip, address_city: dk ? a.city : [a.city, a.region].filter(Boolean).join(', ') || null,
+    address_country: dk ? null : A.countryName(a.country), country_code: a.country };
 }
 // customer=1 i numina_sent: kontakten har rollen kunde. Uden den vises kontakten ikke under Salg → Kunder i Numina, før den får en faktura
 const link = (c, id, sent) => db.prepare('UPDATE customers SET numina_contact=?, numina_sent=?, numina_want=0 WHERE id=?').run(id, sent ? JSON.stringify({ ...sent, customer: 1 }) : null, c.id);
-const getContact = (id) => call('GET', `/contacts/${encodeURIComponent(id)}`);
+// Landet hedder address_country, når det sendes, og country, når det læses
+const getContact = async (id) => { const r = await call('GET', `/contacts/${encodeURIComponent(id)}`); return { address_country: r.country ?? null, ...r }; };
 // Søg på CVR, ellers præcis samme navn
 async function findContact(c) {
   const f = fields(c), low = (x) => String(x || '').trim().toLowerCase();
@@ -50,7 +54,7 @@ async function findContact(c) {
   return (f.cvr && await find(f.cvr, (x) => String(x.cvr || '') === String(f.cvr))) || await find(f.name, (x) => low(x.name) === low(f.name));
 }
 async function createContact(c) {
-  const f = fields(c), body = { roles: ['customer'], country_code: 'DK', ...Object.fromEntries(Object.entries(f).filter((x) => x[1] != null)) };
+  const f = fields(c), body = { roles: ['customer'], ...Object.fromEntries(Object.entries(f).filter((x) => x[1] != null)) };
   const id = (await call('POST', '/contacts', { body, key: `msp-contact-${c.id}-${Date.parse(c.created_at) || 0}-${Date.now()}` })).id;
   if (!id) throw new Error('Numina oprettede ikke kontakten.');
   link(c, id, f);
@@ -80,7 +84,7 @@ async function syncCustomer(c) {
     id = cur.id;
   }
   const sent = c.numina_contact && c.numina_sent ? JSON.parse(c.numina_sent) : null, patch = {};
-  const changed = sent && Object.keys(f).filter((k) => (sent[k] ?? null) !== f[k]);
+  const changed = sent && Object.keys(f).filter((k) => (k in sent ? sent[k] : k === 'country_code' ? 'DK' : null) !== f[k]);
   if (sent?.customer && !changed.length) { if (c.numina_want) link(c, id, f); return null; }
   try { cur = await getContact(id); }
   catch (e) { if (e.status !== 404) throw e; link(c, null, null); db.prepare('UPDATE customers SET numina_want=1 WHERE id=?').run(c.id); return null; } // slettet i Numina: findes eller oprettes næste gang

@@ -25,7 +25,7 @@ function diff(labels, before, after, values) {
   return Object.keys(labels).filter((k) => k in after && String(before[k] ?? '') !== String(after[k] ?? ''))
     .map((k) => labels[k] + (values ? `: ${show(before[k])} → ${show(after[k])}` : '')).join(', ') || null;
 }
-const CUST_LABELS = { name: 'navn', code: 'kundekode', cvr: 'CVR', contact_name: 'kontaktperson', email: 'e-mail', phone: 'telefon', address: 'adresse', package: 'pakke', network_size: 'netværksstørrelse', distance_km: 'afstand',
+const CUST_LABELS = { name: 'navn', code: 'kundekode', cvr: 'CVR', contact_name: 'kontaktperson', email: 'e-mail', phone: 'telefon', street: 'adresse', zip: 'postnr.', city: 'by', region: 'region', country: 'land', package: 'pakke', network_size: 'netværksstørrelse', distance_km: 'afstand',
   monthly_price_override: 'månedspris', hourly_rate: 'timepris', vendor: 'producent', unifi_host_id: 'UniFi-console', unifi_site_id: 'UniFi-site', console_url: 'console-adresse', notes: 'noter', group_id: 'gruppe', wan_ip: 'WAN-IP',
   mtr_enabled: 'internetmåling', ukey_mode: 'UniFi-nøgle, type', fabric_name: 'fabric', unifi_api_key: 'UniFi-nøgle', no_sla: 'SLA', sla_response: 'svartid', sla_resolve: 'løsningstid', omada_site_id: 'Omada-site', omada_cid: 'Omada ID', report_mail: 'månedsrapport' };
 const getCustomer = (id) => db.prepare('SELECT * FROM customers WHERE id=?').get(id);
@@ -107,13 +107,13 @@ router.post('/customers/:id/group', requireRole('director', 'sales'), (req, res)
 
 router.get('/customers/new', requireRole('director', 'sales'), async (req, res) => {
   const hosts = await unifi.listHosts().catch(() => []);
-  res.render('customer_form', { title: 'Ny kunde', c: { package: lib.PKG.defaultKey(), network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll(), ...(await omadaSites(null)) });
+  res.render('customer_form', { ADR, title: 'Ny kunde', c: { package: lib.PKG.defaultKey(), network_size: 'small', vendor: 'unifi', distance_km: 0, group_id: Number(req.query.group) || null }, hosts, groups: groupsAll(), ...(await omadaSites(null)) });
 });
 router.get('/customers/:id/edit', requireRole('director', 'sales'), async (req, res) => {
   const c = getCustomer(req.params.id);
   if (!c) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Kunden findes ikke.' });
   const hosts = await unifi.listHosts(c).catch(() => []);
-  res.render('customer_form', { title: 'Rediger ' + c.name, c, hosts, groups: groupsAll(), ...(await omadaSites(c)) });
+  res.render('customer_form', { ADR, title: 'Rediger ' + c.name, c, hosts, groups: groupsAll(), ...(await omadaSites(c)) });
 });
 
 // Omada-sites til kundeformularen (tom liste, hvis Omada ikke er sat op)
@@ -123,9 +123,10 @@ async function omadaSites(c) {
   try { return { omadaOn: true, omadaSites: (await OM.listSites(c)).map((s) => ({ id: s.siteId || s.id, name: s.name })) }; }
   catch (e) { return { omadaOn: true, omadaSites: [], omadaErr: e.message }; }
 }
+const ADR = require('../address');
 function customerFields(b, user) {
   const f = {
-    name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, address: b.address || null,
+    name: b.name, cvr: b.cvr || null, contact_name: b.contact_name || null, email: b.email || null, phone: b.phone || null, ...ADR.fromForm(b),
     package: lib.PACKAGES[b.package] ? b.package : lib.PKG.defaultKey(), network_size: lib.SIZES[b.network_size] ? b.network_size : 'small',
     distance_km: Number(b.distance_km || 0), monthly_price_override: b.monthly_price_override === '' ? null : Number(b.monthly_price_override),
     hourly_rate: b.hourly_rate === '' ? null : Number(b.hourly_rate), vendor: b.vendor === 'omada' ? 'omada' : 'unifi',
@@ -180,7 +181,7 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
   const before = getCustomer(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
   require('../numina').touch(req.params.id);
-  audit(req.user.id, 'customer.updated', req.params.id, before && diff(CUST_LABELS, before, f), req.ip);
+  audit(req.user.id, 'customer.updated', req.params.id, before && diff(CUST_LABELS, { ...before, ...ADR.of(before) }, f), req.ip);
   NB.soon(req.params.id);
   if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
     // Åbne incidents følger kunden: uden SLA fjernes fristerne, med SLA beregnes de fra nu

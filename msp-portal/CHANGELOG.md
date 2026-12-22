@@ -1,3 +1,6 @@
+## 0.70.0
+- Kundens adresse er delt op i adresse, postnr., by, region og land. De nuværende adresser deles automatisk op. Felterne følger med til Numina, og udenlandske kunder får land og momsnummer med. Numina har ikke et felt til region, så den står efter byen på udenlandske kunder.
+
 ## 0.69.3
 - Numina: kunder fra portalen vises nu under Salg → Kunder i Numina med det samme. Før blev de oprettet uden rollen kunde, så Numina først viste dem, når de fik en faktura. Kunder, der allerede er sendt, rettes automatisk inden for en time eller med Send alle kunder til Numina.
 
