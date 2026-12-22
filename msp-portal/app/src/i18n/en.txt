@@ -3611,3 +3611,4 @@ Teksterne her kan bruges på alle sagstyper. Skriv {din_sagstype} i teksten, så
 Teksterne her vises kun på denne sagstype. De globale tekster vises også på sagen. => The texts here are only shown on this case type. The global texts are also shown on the case.
 Problemsager er interne, så kunden får hverken svar eller mail herfra. => Problem cases are internal, so the customer gets neither replies nor emails from them.
 Du kan bruge teksterne på sagerne. Det kræver rettigheden Svarbibliotek at rette dem. => You can use the texts on cases. Editing them requires the Reply library permission.
+Aftaler => Agreements

@@ -28,7 +28,7 @@
 <div><span class="muted">Median</span><br><strong data-k="median"><%= f(st.median) %></strong></div><div><span class="muted">95 % under</span><br><strong data-k="p95"><%= f(st.p95) %></strong></div>
 <div><span class="muted">Højeste</span><br><strong data-k="max"><%= f(st.max) %></strong></div><div><span class="muted">Udfald (kritisk)</span><br><strong data-k="downs"><%= st.downs %></strong></div>
 <div><span class="muted">Advarsler / kritiske målinger</span><br><strong data-k="wc"><%= st.warn %> / <%= st.crit %></strong></div><div><span class="muted">Gns. pakketab</span><br><strong data-k="lossAvg"><%= st.lossAvg == null ? '–' : String(st.lossAvg).replace('.', ',') + ' %' %></strong></div></div>
-<div id="mpick" class="card" hidden style="margin:.75rem 0 0;background:#f8fafc"></div></div>
+<div id="mpick" class="card" hidden style="margin:.75rem 0 0;background:var(--bg)"></div></div>
 
 <div class="card"><h2>Seneste målinger</h2><table class="small"><tr><th>Tid</th><th>Status</th><th>Værdi</th><th>Besked</th></tr>
 <% recent.forEach(r => { const rs = M.STATE[r.state] || M.STATE.unknown; %><tr><td class="nowrap"><%= fmtDate(r.ts) %></td><td><span class="pill <%= rs[0] %>"><%= rs[1] %></span></td><td><%= r.value ?? '' %></td><td><%= r.msg %></td></tr><% }) %>

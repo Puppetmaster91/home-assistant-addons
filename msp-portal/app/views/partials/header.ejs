@@ -1,10 +1,35 @@
 <%- include('head') %>
 <body><div class="app">
-<header class="mtop noprint"><button type="button" class="mburger" id="mburger" aria-controls="side" aria-expanded="false" aria-label="Menu">☰</button><a href="/<%= user.role === 'customer' ? 'portal' : 'app' %>" translate="no"><%= settings.company_name %></a></header>
-<nav class="side" id="side">
+<%
+  // Telefon: bundmenuen har det daglige, og Menu-arket viser kun resten. TABS: [adresse, ikon, navn, tæller]
+  const customer = user.role === 'customer', isOn = (href) => path === href || (!['/', '/portal'].includes(href) && path.startsWith(href + '/')) || href === locals.navOn;
+  const ICON = {
+    home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5V14h5v6.5"/>',
+    cases: '<path d="M4 13l2.6-7.4A1.5 1.5 0 0 1 8 4.5h8a1.5 1.5 0 0 1 1.4 1.1L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/>',
+    time: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
+    menu: '<path d="M5 7h14M5 12h14M5 17h9"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.8 19.5c.5-3.4 3-5.5 6.2-5.5s5.7 2.1 6.2 5.5M16 4.9a3.5 3.5 0 0 1 0 6.2M18 14.5c1.8.8 2.9 2.6 3.2 5"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+    net: '<rect x="9" y="3.5" width="6" height="5" rx="1.2"/><rect x="3" y="15.5" width="6" height="5" rx="1.2"/><rect x="15" y="15.5" width="6" height="5" rx="1.2"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
+    deal: '<path d="M6 3.5h8.5L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V4.5a1 1 0 0 1 1-1z"/><path d="M14 3.5V8.5h5M8.5 13h7M8.5 16.5h5"/>',
+    pulse: '<path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>',
+    car: '<path d="M4 16v-3.5l2-5A1.5 1.5 0 0 1 7.4 6.5h9.2A1.5 1.5 0 0 1 18 7.5l2 5V16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4.5 12h15M6.5 17v2M17.5 17v2"/>',
+    late: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  };
+  const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+  const TABS = customer
+    ? [['/portal', 'net', 'Netværk'], ['/portal/tickets', 'cases', 'Sager'], ['/portal/deals', 'deal', 'Aftaler'], ['/portal/status', 'pulse', 'Status']]
+    : [['/app', 'home', 'Start'], can('director', 'support') ? ['/tickets', 'cases', 'Sager'] : can('sales') ? ['/customers', 'people', 'Kunder'] : ['/calendar', 'cal', 'Kalender', locals.calToDecide], ['/timesheet', 'time', 'Tid']];
+  let more = false; // noget i arket venter på brugeren
+  const nav = (href, label, extra) => { const tab = TABS.some((t) => t[0] === href); if (extra && !tab) more = true;
+    return `<a href="${href}" class="${isOn(href) ? 'on' : ''}${tab ? ' intab' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; };
+%>
+<header class="mtop noprint"><a href="/<%= customer ? 'portal' : 'app' %>" translate="no"><%= settings.company_name %></a></header>
+<nav class="side sheet" id="side">
   <div class="logo">⛭ <%= settings.company_name %></div>
-  <% const nav = (href, label, extra) => `<a href="${href}" class="${path === href || (href !== '/' && href !== '/portal' && path.startsWith(href + '/')) || (href === locals.navOn) ? 'on' : ''}"><span>${label}</span>${extra ? `<span class="bubble">${extra}</span>` : ''}</a>`; %>
-  <% if (user.role === 'customer') { %>
+  <div class="shead"><strong>Menu</strong><button type="button" data-sheet="side" aria-label="Luk">✕</button></div>
+  <% if (customer) { %>
     <%- nav('/portal', 'Mit netværk') %>
     <%- nav('/portal/tickets', 'Sager') %>
     <%- nav('/portal/deals', 'Aftaler og økonomi') %>
@@ -61,8 +86,12 @@
     <div class="small" style="margin-top:.35rem"><%- include('langpick') %></div>
   </div>
 </nav>
-<% if (user.role !== 'customer') { const tab = (href, icon, label, n) => `<a href="${href}" class="${path === href || path.startsWith(href + '/') ? 'on' : ''}"><i aria-hidden="true">${icon}</i><span>${label}</span>${n ? `<b class="bubble">${n}</b>` : ''}</a>`; %>
-<nav class="mtabs noprint" aria-label="Genveje"><%- tab('/app', '⌂', 'Start') %><% if (can('director','support')) { %><%- tab('/tickets', '✉', 'Sager') %><% } %><%- tab('/timesheet', '◷', 'Tid') %><%- tab('/mileage', '⇄', 'Kørsel', locals.kmToDecide) %><%- tab('/calendar', '▦', 'Kalender', locals.calToDecide) %></nav><% } %>
+<% const tabs = TABS.map(([href, icon, label, n]) => `<a href="${href}" class="${isOn(href) ? 'on' : ''}"${isOn(href) ? ' aria-current="page"' : ''}><i>${svg(icon)}</i><span>${label}</span>${n ? `<b class="bubble">${n}</b>` : ''}</a>`);
+if (!customer) tabs.splice(2, 0, `<button type="button" class="plus" data-sheet="quick" aria-controls="quick" aria-expanded="false" aria-label="Registrér">${svg('plus')}</button>`); %>
+<div class="sback noprint" id="sback"></div>
+<% if (!customer) { %><div class="sheet quick noprint" id="quick"><div class="shead"><strong>Registrér</strong><button type="button" data-sheet="quick" aria-label="Luk">✕</button></div>
+<a href="/app?f=time"><i><%- svg('time') %></i><span>Tid</span></a><a href="/app?f=km"><i><%- svg('car') %></i><span>Kørsel</span></a><a href="/app?f=ot"><i><%- svg('late') %></i><span>Overarbejde</span></a><% if (can('director','support')) { %><a href="/tickets#new-case"><i><%- svg('cases') %></i><span>Ny sag</span></a><% } %></div><% } %>
+<nav class="mtabs noprint" aria-label="Genveje"><%- tabs.join('') %><button type="button" class="<%= TABS.some((t) => isOn(t[0])) ? '' : 'on' %>" data-sheet="side" aria-controls="side" aria-expanded="false"><i><%- svg('menu') %></i><span>Menu</span><% if (more) { %><b class="mdot"></b><% } %></button></nav>
 <main class="main">
 <% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.msg %></div><% } %>
 <% if (locals.backupBad?.length && path !== '/settings') { %><div class="flash error small"><strong>Backup:</strong> <% backupBad.forEach(p => { %><span><%= p[1] %></span> <% }) %><a href="/settings#backup">Se backup</a></div><% } %>

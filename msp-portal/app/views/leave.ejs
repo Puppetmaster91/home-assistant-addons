@@ -13,7 +13,7 @@
 <% if (!x.reqs.length) { %><tr class="muted"><td></td><td><span class="ini"><%= x.initials || '' %></span> <%= x.name %><div class="small"><%= x.dept || 'Ingen afdeling' %></div></td>
 <td colspan="5" class="small">Ingen ventende ønsker<% if (x.next.length) { %> · godkendt: <%= x.next.map(r => H.LEAVE[r.type].toLowerCase() + ' ' + H.fmtDay(r.from_date) + (r.to_date !== r.from_date ? '–' + H.fmtDay(r.to_date) : '')).join(', ') %><% } %> · feriedage tilbage <%= left %></td></tr>
 <% } %>
-<% x.reqs.forEach((r, i) => { const bad = r.cf && r.cf.empty.length; %><tr id="l<%= r.id %>"<%- bad ? ' style="background:#fef2f2"' : r.cf ? ' style="background:#fffbeb"' : '' %>>
+<% x.reqs.forEach((r, i) => { const bad = r.cf && r.cf.empty.length; %><tr id="l<%= r.id %>"<%- bad ? ' class="st-missing"' : r.cf ? ' class="st-short"' : '' %>>
 <td><input type="checkbox" name="ids" value="<%= r.id %>" style="width:auto" aria-label="Vælg <%= x.name %> <%= H.fmtDay(r.from_date) %>" <%= bad ? '' : 'checked' %>></td>
 <td><% if (i === 0) { %><span class="ini"><%= x.initials || '' %></span> <strong><%= x.name %></strong><div class="small muted"><%= x.dept || 'Ingen afdeling' %> · tilbage <%= left %></div><% } %></td>
 <td><%= H.LEAVE[r.type] %><% if (r.note) { %><div class="small muted"><%= r.note %></div><% } %></td>

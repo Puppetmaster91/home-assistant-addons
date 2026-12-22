@@ -2,5 +2,5 @@
 <html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title><%= title %> · <%= settings.company_name %></title><% if (locals.page && page.description) { %><meta name="description" content="<%= page.description %>"><% } %>
 <% if (!locals.page) { %><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="icon" type="image/png" href="/static/icons/icon-192.png">
-<meta name="theme-color" content="#151b26"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="<%= settings.company_name %>"><% } %>
+<% if (locals.user) { %><meta name="theme-color" media="(max-width:800px) and (prefers-color-scheme:light)" content="#f4f6f9"><meta name="theme-color" media="(max-width:800px) and (prefers-color-scheme:dark)" content="#0e131d"><% } %><meta name="theme-color" content="#151b26"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="<%= settings.company_name %>"><% } %>
 <link rel="stylesheet" href="/static/style.css?v=<%= locals.ASSET_V %>"></head>

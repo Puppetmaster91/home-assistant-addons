@@ -8,8 +8,36 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll(`[data-open="${b.dataset.open}"]`).forEach((o) => { if (!el.contains(o)) o.classList.toggle('sec', !el.hidden); });
   if (!el.hidden) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); el.querySelector('input:not([type=hidden]),select,textarea')?.focus({ preventScroll: true }); }
 });
-// Menu på telefon
-document.getElementById('mburger')?.addEventListener('click', (e) => { const on = document.getElementById('side').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', on); if (on) window.scrollTo(0, 0); });
+// Et link til en lukket formular (fx /tickets#new-case) åbner den
+const openHash = () => {
+  const id = location.hash.slice(1), el = id && document.getElementById(id);
+  if (!el?.hidden || !document.querySelector(`[data-open="${CSS.escape(id)}"]`)) return;
+  el.hidden = false; el.scrollIntoView({ block: 'nearest' }); history.replaceState(null, '', location.pathname + location.search);
+};
+addEventListener('hashchange', openHash); addEventListener('DOMContentLoaded', openHash);
+// Ark fra bunden på telefon: Menu og Registrér (data-sheet)
+(() => {
+  let cur = null, from = null, y0 = null;
+  const set = (id) => {
+    const back = cur && !id;
+    cur = id;
+    document.querySelectorAll('.sheet').forEach((s) => s.classList.toggle('open', s.id === id));
+    document.querySelectorAll('.mtabs [data-sheet]').forEach((b) => b.setAttribute('aria-expanded', b.dataset.sheet === id));
+    document.getElementById('sback').classList.toggle('open', !!id); document.documentElement.classList.toggle('sheet-on', !!id);
+    if (id) document.querySelector(`#${id} .shead button`).focus({ preventScroll: true }); else if (back) from?.focus({ preventScroll: true });
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sheet]');
+    if (b) { if (!cur) from = b; set(cur === b.dataset.sheet ? null : b.dataset.sheet); } else if (cur && (e.target.id === 'sback' || e.target.closest('.sheet a'))) set(null);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) set(null); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted && cur) set(null); });
+  // Træk ned i arket for at lukke det
+  document.querySelectorAll('.sheet').forEach((s) => {
+    s.addEventListener('touchstart', (e) => { y0 = s.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+    s.addEventListener('touchend', (e) => { if (cur && y0 != null && e.changedTouches[0].clientY - y0 > 70) set(null); }, { passive: true });
+  });
+})();
 // Vælges en kunde i en formular (data-custsel), vises kundens sager og felterne til kunden (data-cust)
 document.querySelectorAll('[data-custsel]').forEach((s) => {
   const f = s.form, k = s.dataset.custsel, set = (user) => {

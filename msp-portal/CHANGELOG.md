@@ -1,3 +1,10 @@
+## 0.61.0
+- Ny menu på telefon: hamburgermenuen er væk, og alt er samlet i én svævende menu i bunden med Start, Sager, Tid og Menu. Menu åbner et ark fra bunden med resten af siderne, så intet står to steder. En rød prik viser, at noget i arket venter på dig.
+- Den blå plusknap i midten registrerer tid, kørsel og overarbejde eller opretter en ny sag, uanset hvilken side du står på.
+- Kunder har fået den samme bundmenu med Netværk, Sager, Aftaler og Status.
+- Mørk tilstand på telefon: portalen og login følger nu telefonens indstilling. Rapporter, print og hjemmesiden er stadig lyse.
+- Rundere kort, felter og knapper med lidt skygge på telefon, og faner kan trækkes til siden. Computerudgaven er uændret.
+
 ## 0.60.0
 - Svarbiblioteket kan kun rettes af brugere med den nye rettighed Svarbibliotek. Administratorer har den; andre roller får den under Roller og AD. Support kan stadig se og bruge teksterne på sagerne.
 - Svarbiblioteket er delt op i fanerne Global, Incident, Change, Projekt og Problem. Teksterne fra før ligger nu på hver sin fane. På sagen vises sagstypens egne tekster først og derefter de globale.
