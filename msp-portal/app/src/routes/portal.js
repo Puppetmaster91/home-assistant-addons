@@ -9,7 +9,7 @@ const { createTicket } = require('./tickets');
 const C = requireRole('customer');
 const Q = require('../quotes');
 // Kunden ser kun tilbud og fakturaer, der er sendt
-const invoicesOf = (cid) => db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') ORDER BY period DESC, id DESC").all(cid);
+const invoicesOf = (cid) => db.prepare("SELECT * FROM invoices WHERE customer_id=? AND status IN ('exported','paid') AND source IS NULL ORDER BY period DESC, id DESC").all(cid);
 const quotesOf = (cid) => db.prepare("SELECT * FROM quotes WHERE customer_id=? AND status!='draft' ORDER BY CASE status WHEN 'sent' THEN 0 ELSE 1 END, COALESCE(sent_at, created_at) DESC").all(cid)
   .map((q) => ({ ...q, totals: Q.totals(Q.lines(q.id)), expired: Q.expired(q) }));
 
@@ -81,7 +81,7 @@ router.get('/portal/tickets/:id', C, (req, res) => {
 });
 
 router.get('/portal/invoices/:id', C, (req, res) => {
-  const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status IN ('exported','paid')").get(req.params.id, req.user.customer_id);
+  const inv = db.prepare("SELECT i.*, c.name cname, c.address, c.cvr, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=? AND i.customer_id=? AND i.status IN ('exported','paid') AND i.source IS NULL").get(req.params.id, req.user.customer_id);
   if (!inv) return res.status(404).end();
   res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id) });
 });

@@ -28,6 +28,7 @@ if (!has('invoice_lines', 'material_id')) db.transaction(() => {
 for (const t of ['time_entries', 'materials', 'mileage']) if (!has(t, 'deferred')) db.exec(`ALTER TABLE ${t} ADD COLUMN deferred TEXT`);
 for (const c of ['time_entry_id', 'mileage_id']) if (!has('invoice_lines', c)) db.exec(`ALTER TABLE invoice_lines ADD COLUMN ${c} INTEGER`);
 if (!has('invoices', 'dinero_total')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_total REAL'); // beløb inkl. moms fra Dinero
+if (!has('invoices', 'source')) db.exec('ALTER TABLE invoices ADD COLUMN source TEXT'); // 'dinero' = gammel faktura fra dineroimport.js, tæller kun i statistikken
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
 const discountOf = (l) => !l.discount ? 0 : l.discount_type === 'kr' ? r2(Math.min(l.discount, gross(l))) : r2(gross(l) * Math.min(l.discount, 100) / 100);
@@ -70,7 +71,7 @@ function generate(period, { customerId = null, force = false } = {}) {
     for (const c of customers) {
       // Findes der allerede en faktura for perioden, kommer kun det nye med (driften faktureres én gang).
       // Er den stadig en kladde i portalen, lægges linjerne på den, ellers laves en ny.
-      const prev = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period=? ORDER BY id').all(c.id, period);
+      const prev = db.prepare('SELECT * FROM invoices WHERE customer_id=? AND period=? AND source IS NULL ORDER BY id').all(c.id, period);
       const open = prev.find((i) => i.status === 'draft' && !i.dinero_guid);
       const lines = [];
       if (PKG.billing(c.package) === 'monthly' && !prev.length) lines.push({ d: c.package === 'drift' ? `Drift af netværk ${period} (${PKG.NAMES.drift})` : `${PKG.NAMES[c.package]} ${period}`, q: 1, u: 'mdr.', p: driftPrice(c) });

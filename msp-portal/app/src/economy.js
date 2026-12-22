@@ -23,7 +23,7 @@ const lines = (id) => db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?
 // Glemt tid: ældre end LATE_DAYS, eller fra en tidligere måned, som kunden allerede har fået en faktura for
 // Udskudt tid tæller først som glemt efter HOLD_DAYS
 const LATE_DAYS = 45, HOLD_DAYS = 180;
-const lateSql = "(t.date<@hold OR (t.deferred IS NULL AND (t.date<@old OR (t.date<@month AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=t.customer_id AND i.period>=substr(t.date,1,7))))))";
+const lateSql = "(t.date<@hold OR (t.deferred IS NULL AND (t.date<@old OR (t.date<@month AND EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=t.customer_id AND i.source IS NULL AND i.period>=substr(t.date,1,7))))))";
 const lateArgs = () => { const d = today(); return { hold: addDays(d, -HOLD_DAYS), old: addDays(d, -LATE_DAYS), month: d.slice(0, 8) + '01' }; };
 const FREE = lib.PKG.FREE_SQL;
 
@@ -177,9 +177,14 @@ function customer(c, { brief = false } = {}) {
     years.push({ y, now: y === Number(cur.slice(0, 4)), from: y === Number(first.slice(0, 4)) && first.slice(5) !== '01' ? first : null, work: r2(work), goods: r2(sum(ms, (m) => m.goods)), hours, perHour: hours ? work / hours : null, result: cost ? r2(work - hours * cost) : null });
   }
   // Ændring kun mellem to hele år; et påbegyndt år kan ikke sammenlignes
+  // Importerede år uden timer: indtægten kendes, men ikke tiden, så fortjenesten kan ikke regnes ud
+  const old = invoices.filter((i) => i.source).map((i) => i.period);
+  for (const r of years) if (!r.hours && old.some((p) => p.startsWith(String(r.y)))) r.result = null;
   years.forEach((r, i) => { const p = years[i + 1]; r.change = p && !r.now && !p.from && p.work > 0 ? Math.round(((r.work - p.work) / p.work) * 100) : null; });
   const keys = Array.from({ length: 12 }, (_, k) => addMonth(cur, k - 12)), months = keys.map((k) => ({ k, ...(by.get(k) || E0) }));
-  return { ...out, invoices, years, months, cost, trend: require('./hr').trend(months.map((m) => m.work)), row: profit(12, c.id).rows[0] || null };
+  const row = profit(12, c.id).rows[0] || null;
+  if (row && !row.hours && old.some((p) => keys.includes(p))) row.result = null;
+  return { ...out, invoices, years, months, cost, trend: require('./hr').trend(months.map((m) => m.work)), row };
 }
 
 // ---------- Dagen i dag ----------

@@ -1,0 +1,23 @@
+<%- include('partials/header') %>
+<div class="head"><h1>Gamle fakturaer fra Dinero</h1><a class="btn sec" href="/billing">Tilbage</a></div>
+<div class="grid g2"><div class="card" id="upload"><h2>Læg filer ind</h2>
+<p class="small">I Dinero: gå til Regnskab → Posteringer, vælg et regnskabsår, tryk Søg i bilag uden at udfylde felterne, og tryk Download (CSV). Gør det for hvert år, og læg alle filerne ind her.</p>
+<form method="post" action="/billing/import?_csrf=<%= csrf %>" enctype="multipart/form-data" class="row"><div><label for="imp-files">CSV-filer</label><input id="imp-files" type="file" name="files" accept=".csv,.txt,text/csv" multiple required></div><button class="btn shrink">Læs filerne</button></form>
+<p class="small muted">Dineros fil siger ikke, hvilken kunde fakturaen er til. Det vælger du her på siden. Har du en liste med kolonnerne Fakturanr., Dato, Kunde og Beløb ekskl. moms, kan den også bruges, og så vælges kunden ud fra navnet.</p></div>
+<div class="card"><h2>Sådan bruges de</h2>
+<p class="small">Fakturaerne tæller kun med i indtægt og år for år under Fakturering på kunden og i Fortjeneste pr. kunde. De kommer ikke med i fakturakørslen, eksporten eller rykkere, og kunden kan ikke se dem.</p>
+<p class="small muted"><%= n.done %> importeret · <%= n.pending %> venter · <%= n.skipped %> valgt fra</p>
+<% if (n.pending || n.skipped) { %><form method="post" action="/billing/import/clear" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Tøm listen? Fakturaer, der allerede er importeret, bliver."><%- include('partials/csrf') %><button class="btn sm sec">Tøm listen</button></form><% } %></div></div>
+<% if (rows.length) { %><form class="card" method="post" action="/billing/import/save" id="match"><%- include('partials/csrf') %><h2>Vælg kunde</h2>
+<p class="small muted">Se forslagene igennem. Fakturaer uden kunde bliver på listen, så du kan tage dem senere. Mangler kunden, så opret den først under Kunder.<% if (n.pending > rows.length) { %> <span>Siden viser de første <%= rows.length %>. Resten kommer, når du har gemt.</span><% } %></p>
+<table class="stack"><tr><th>Faktura</th><th>Dato</th><th>Tekst</th><th class="right">Beløb<%= exVat(settings) %></th><th>Kunde</th><th>Ikke betalt</th></tr>
+<% rows.forEach(r => { %><tr><td data-label="Faktura"><%= r.number %><% if (r.total < 0) { %> <span class="pill">kreditnota</span><% } %></td><td data-label="Dato" class="nowrap"><%= fmtDate(r.date) %></td><td data-label="Tekst" class="small" translate="no"><%= [r.cname, r.text].filter(Boolean).join(' · ') || '–' %></td><td data-label="Beløb" class="right nowrap"><%= kr(r.total) %></td>
+<td data-label="Kunde"><select name="c_<%= r.id %>" data-n="<%= r.cname || '' %>" aria-label="Kunde"><option value="">Vælg kunde</option><option value="skip">Medtag ikke</option><% customers.forEach(c => { %><option value="<%= c.id %>" translate="no" <%= c.id === r.customer_id ? 'selected' : '' %>><%= c.name %></option><% }) %></select>
+<% if (r.dup_of) { %><div class="small"><span class="pill warn">findes måske allerede</span> <a href="/billing/<%= r.dup_of %>">Faktura #<%= r.dup_of %></a> <label class="small"><input type="checkbox" name="ok_<%= r.id %>" value="1"> Importér alligevel</label></div><% } %></td>
+<td data-label="Ikke betalt"><% if (r.total > 0) { %><input type="checkbox" name="u_<%= r.id %>" value="1" aria-label="Ikke betalt" <%= r.paid ? '' : 'checked' %>><% } %></td></tr><% }) %></table>
+<p><button class="btn">Importér dem med kunde</button></p></form>
+<script>
+// Samme kundenavn i filen: vælg kunden én gang
+document.getElementById('match').addEventListener('change', (e) => { const n = e.target.dataset.n; if (!n) return; for (const s of document.querySelectorAll('#match select')) if (s.dataset.n === n && !s.value) s.value = e.target.value; });
+</script><% } %>
+<%- include('partials/footer') %>

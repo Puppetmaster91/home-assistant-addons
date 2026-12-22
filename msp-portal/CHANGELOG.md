@@ -1,3 +1,6 @@
+## 0.64.0
+- Gamle fakturaer fra Dinero kan lægges ind i statistikken uden API-adgang: Fakturering → Importér gamle fakturaer. Upload posteringerne fra Dinero som CSV, og vælg kunden på hver faktura, eller brug en liste, hvor kunden står. Fakturaerne tæller med i indtægt og år for år, men ikke i fakturakørsel, eksport eller rykkere, og kunden kan ikke se dem.
+
 ## 0.63.0
 - Kunden har fået fanen Fakturering, som erstatter Abonnementer og klippekort: ubetalte og forfaldne fakturaer, det, der ikke er faktureret endnu, og hvad der er udskudt, indtægt pr. måned, tallene år for år, alle kundens fakturaer og de faste aftaler. Udskyd og Fakturér nu findes også her. Fanen ses kun af medarbejdere med rettigheden Fakturering, aldrig af kunden.
 - Kundens overblik viser ubetalte fakturaer og det, der ikke er sendt endnu, heraf udskudt (samme rettighed).
