@@ -1,5 +1,6 @@
 // Kundeportal
 const router = require('express').Router();
+const DD = require('../docdesign');
 const { db, audit } = require('../db');
 const lib = require('../lib');
 const ai = require('../ai');
@@ -86,6 +87,12 @@ router.get('/portal/invoices/:id', C, (req, res) => {
   res.render('invoice', { title: `Faktura #${inv.id}`, inv, B: require('../billing'), dinero: false, lines: db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? AND removed=0').all(inv.id) });
 });
 
+router.get('/portal/invoices/:id/pdf', C, async (req, res) => {
+  const inv = db.prepare("SELECT * FROM invoices WHERE id=? AND customer_id=? AND status IN ('exported','paid') AND source IS NULL").get(req.params.id, req.user.customer_id);
+  if (!inv) return res.status(404).end();
+  DD.send(res, await DD.invoicePdf(inv), `faktura-${inv.id}.pdf`);
+});
+
 // Tilbud: kunden ser tilbud, der er sendt til dem, og kan godkende eller afvise dem
 const portalQuote = (req) => db.prepare("SELECT * FROM quotes WHERE id=? AND customer_id=? AND status!='draft'").get(req.params.id, req.user.customer_id);
 router.get('/portal/quotes/:id', C, (req, res) => {
@@ -94,6 +101,11 @@ router.get('/portal/quotes/:id', C, (req, res) => {
   const lines = Q.lines(q.id);
   res.render('portal_quote', { title: `Tilbud #${q.id}`, q, lines, totals: Q.totals(lines), Q, expired: Q.expired(q),
     c: db.prepare('SELECT name FROM customers WHERE id=?').get(q.customer_id) });
+});
+router.get('/portal/quotes/:id/pdf', C, async (req, res) => {
+  const q = portalQuote(req);
+  if (!q) return res.status(404).end();
+  DD.send(res, await DD.quotePdf(q), `tilbud-${q.id}.pdf`);
 });
 router.post('/portal/quotes/:id/decide', C, (req, res) => {
   const q = portalQuote(req);

@@ -1,3 +1,8 @@
+## 0.78.0
+- Tilbud og fakturaer har fået et nyt, pænt design og hentes som færdig PDF med knappen Hent PDF. Under Indstillinger → Firma → Tilbud og fakturaer vælger du layout (tre), farve, skrift, logoets placering og størrelse, indledning, betingelser, fakturatekst og bundlinje, og du kan se et eksempel, før du gemmer.
+- Tilbuddets PDF vedhæftes mailen til kunden (kan slås fra). Betingelserne vises for kunden i portalen og låses, når tilbuddet sendes. Der kan også komme et felt til underskrift på, og linjepriserne kan skjules i PDF'en.
+- Rettet: advarsler i portalen, fx om to-faktor, kommer ikke længere med på udskrifter.
+
 ## 0.77.0
 - UniFi-priser: butikkens hukommelsestillæg står på hver vare i kroner og procent og er med i prishistorikken. Den nye side Hukommelsestillæg viser alle varer med tillæg, udviklingen dag for dag og datoen, når tillægget forsvinder fra en vare. Vis → Med hukommelsestillæg filtrerer listen.
 - Rettet: Fravælg alle viste varer virker nu også på fanen Nyheder.

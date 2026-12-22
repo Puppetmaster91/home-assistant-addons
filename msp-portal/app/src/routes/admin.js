@@ -818,6 +818,18 @@ router.post('/settings/company', requirePerm('settings'), (req, res, next) => lo
   flash(req, bad.length ? 'error' : 'ok', bad.length ? `Ikke gemt, fordi værdien er ugyldig: ${bad.join(', ')}. Resten er gemt.` : 'Firmaoplysningerne er gemt.');
   res.redirect('/settings#company');
 });
+// Design og faste tekster på tilbud og fakturaer (src/docdesign.js); eksemplet viser formularens valg uden at gemme
+const DD = require('../docdesign');
+router.post('/settings/documents', requirePerm('settings'), (req, res) => {
+  DD.save(req.body);
+  audit(req.user.id, 'settings.documents', null, null, req.ip);
+  flash(req, 'ok', 'Designet er gemt.');
+  res.redirect('/settings#documents');
+});
+router.post('/settings/documents/preview', requirePerm('settings'), async (req, res) => {
+  const inv = req.query.kind === 'invoice';
+  DD.send(res, await DD.sample(inv ? 'invoice' : 'quote', req.body), inv ? 'eksempel-faktura.pdf' : 'eksempel-tilbud.pdf');
+});
 router.post('/settings/alarmcases', requirePerm('settings'), (req, res) => {
   const b = req.body, n = (v, d, lo, hi) => String(Math.min(hi, Math.max(lo, Math.round(Number(v)) || d)));
   setSetting('autoclose_enabled', b.autoclose_enabled ? '1' : '0');

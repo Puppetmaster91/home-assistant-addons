@@ -7,6 +7,7 @@ const SALES = ['director', 'sales'];
 // Tilbud: linjetyper, kundens godkendelse og fakturering ligger i src/quotes.js.
 // Et accepteret tilbud kan desuden blive til et projekt (med opgaver og budget) og/eller en ordre på udstyr.
 const Q = require('../quotes');
+const DD = require('../docdesign');
 require('../shop');
 const HOURS = /\b(timer?|time|arbejde|installation|opsætning|konfiguration|montering)\b/i;
 const quoteTotals = Q.totals;
@@ -125,6 +126,11 @@ router.post('/quotes/:id/edit', requireRole(...SALES), (req, res) => {
   flash(req, 'ok', 'Tilbuddet er gemt.');
   res.redirect('/quotes/' + q.id);
 });
+router.get('/quotes/:id/pdf', requireRole(...SALES), async (req, res) => {
+  const q = getQ(req.params.id);
+  if (!q) return res.status(404).render('error', { title: 'Ikke fundet', message: 'Tilbuddet findes ikke.' });
+  DD.send(res, await DD.quotePdf(q), `tilbud-${q.id}.pdf`);
+});
 // Send til kunden: tilbuddet vises i kundeportalen til godkendelse, og kunden får en mail
 router.post('/quotes/:id/send', requireRole(...SALES), (req, res) => {
   const q = getQ(req.params.id);
@@ -134,6 +140,7 @@ router.post('/quotes/:id/send', requireRole(...SALES), (req, res) => {
   if (!Q.editable(q)) { flash(req, 'error', 'Tilbuddet er allerede besvaret.'); return res.redirect('/quotes/' + q.id); }
   if (Q.needsApproval(q)) { flash(req, 'error', 'Avancen er under grænsen. Tilbuddet skal godkendes internt først.'); return res.redirect(`/quotes/${q.id}#godkend`); }
   db.prepare("UPDATE quotes SET status='sent', sent_at=datetime('now') WHERE id=?").run(q.id);
+  DD.lockTerms(q.id);
   audit(req.user.id, 'quote.sent', q.customer_id, `#${q.id}`, req.ip);
   Q.notifySent(q).catch((e) => console.error('Tilbudsmail:', e.message));
   flash(req, 'ok', 'Tilbuddet er sendt. Kunden kan se og godkende det i kundeportalen.');

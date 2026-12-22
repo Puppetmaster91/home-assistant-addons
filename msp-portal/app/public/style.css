@@ -45,7 +45,7 @@ details summary{cursor:pointer;color:var(--brand)}
 .wrap{max-width:1100px;margin:0 auto;padding:2.5rem 2rem}.price{font-size:1.8rem;font-weight:700}
 .loginbox{max-width:380px;margin:8vh auto}
 
-@media print{.side,.noprint{display:none!important}.main{padding:0}.card{border:0}body{background:#fff}}
+@media print{.side,.noprint,.flash{display:none!important}.main{padding:0}.card{border:0}body{background:#fff}}
 
 .ini{display:inline-block;font:700 .78rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;padding:.2rem .35rem;border:1.5px solid currentColor;border-radius:4px}
 h1 .ini{font-size:.7em;vertical-align:middle;padding:.25rem .45rem}
@@ -167,6 +167,8 @@ details.cc{border-top:1px solid var(--line);padding:.5rem 0}.ccren{display:flex;
 .setnav .sec{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:1rem .7rem .3rem}.setmain .card{scroll-margin-top:1rem}.sth{margin:.2rem 0 .75rem}
 .setlink{display:flex;flex-direction:column;color:var(--ink)}.sethit{background:#fff4d6;color:var(--ink);border-radius:4px}
 @media (max-width:900px){.setwrap{grid-template-columns:minmax(0,1fr)}.setnav{position:static;flex-direction:row;flex-wrap:wrap}.setnav .sec{display:none}.setsearch{flex:1 1 100%}}
+/* Tilbud og faktura på skærmen: farven kommer fra designet (settings doc_color) */
+.doc{border-top:5px solid var(--doc,var(--brand));padding:1.75rem}.doc>table th{border-bottom:2px solid var(--doc,var(--brand))}.doc>h2{font-size:1.35rem}
 /* UniFi-priser: faner med ikoner, underfaner og varekort som i butikken */
 .uistore{padding:.5rem 1.25rem 1rem}.uitabs{display:flex;gap:.25rem;overflow-x:auto;justify-content:safe center;border-bottom:1px solid var(--line);margin:0 -1.25rem;padding:0 1rem}
 .uitabs a{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:.25rem;padding:.7rem 1rem .6rem;color:var(--muted);font-size:.88rem;border-bottom:2px solid transparent;margin-bottom:-1px}.uitabs a:hover{color:var(--ink);text-decoration:none}.uitabs a.on{color:var(--brand);border-color:var(--brand);font-weight:600}

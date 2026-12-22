@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const DOCS = require('../docdesign');
 const { db, audit, setSetting } = require('../db');
 const billing = require('../billing');
 const { requireRole, requirePerm, is, flash } = require('../auth');
@@ -157,6 +158,11 @@ router.post('/billing/:id/reminder', requirePerm('billing'), async (req, res) =>
   res.redirect('/billing/' + id);
 });
 
+router.get('/billing/:id/pdf', requirePerm('billing'), async (req, res) => {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(req.params.id);
+  if (!inv) return res.status(404).end();
+  DOCS.send(res, await DOCS.invoicePdf(inv), `faktura-${inv.id}.pdf`);
+});
 router.get('/billing/:id', requirePerm('billing'), (req, res) => {
   const inv = db.prepare('SELECT i.*, c.name cname, c.address, c.cvr, c.email, c.private_no, c.person FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?').get(req.params.id);
   if (!inv) return res.status(404).end();

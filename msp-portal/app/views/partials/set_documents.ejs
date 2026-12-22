@@ -1,0 +1,18 @@
+<% const DD = locals.DOCS, dd = DD.design(settings), opt = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join(''); %>
+<form class="card" id="documents" method="post" action="/settings/documents" data-k="pdf design layout farve skabelon betingelser vilkår udskrift"><%- include('csrf') %><h2>Tilbud og fakturaer</h2>
+<p class="small muted">Sådan ser tilbud og fakturaer ud som PDF. Logo og firmaoplysninger kommer fra kortet Firmaoplysninger. Fakturaer, som Numina eller Dinero sender, bruger det design, der er valgt dér.</p>
+<div class="row"><div><label for="dc-style">Layout</label><select id="dc-style" name="style"><%- opt(DD.STYLES, dd.style) %></select></div><div style="max-width:110px"><label for="dc-color">Farve</label><input id="dc-color" type="color" name="color" value="<%= dd.color %>" style="height:2.5rem;padding:.2rem"></div><div><label for="dc-font">Skrift</label><select id="dc-font" name="font"><%- opt(DD.FONTS, dd.font) %></select></div></div>
+<div class="row"><div><label for="dc-side">Logoets placering</label><select id="dc-side" name="logo_side"><%- opt(DD.SIDES, dd.logo_side) %></select></div><div><label for="dc-size">Logoets størrelse</label><select id="dc-size" name="logo_size"><%- opt(DD.SIZES, dd.logo_size) %></select></div></div>
+<h3>Tilbud</h3>
+<label for="dc-intro">Indledning på alle tilbud</label><textarea id="dc-intro" name="quote_intro" rows="2" maxlength="1500" placeholder="Fx: Tak for snakken. Her er vores tilbud."><%= dd.quote_intro %></textarea>
+<label for="dc-terms">Betingelser</label><textarea id="dc-terms" name="quote_terms" rows="4" maxlength="6000" placeholder="Fx leveringstid, betaling og garanti"><%= dd.quote_terms %></textarea>
+<p class="small muted">Betingelserne vises også for kunden i portalen og låses på tilbuddet, når det sendes.</p>
+<input type="hidden" name="prices" value="0"><label><input type="checkbox" name="prices" value="1" style="width:auto" <%= dd.prices === '1' ? 'checked' : '' %>> Vis pris på hver linje i PDF'en (ellers kun totalen)</label>
+<input type="hidden" name="sign" value="0"><label><input type="checkbox" name="sign" value="1" style="width:auto" <%= dd.sign === '1' ? 'checked' : '' %>> Felt til dato, navn og underskrift</label>
+<input type="hidden" name="mail_pdf" value="0"><label><input type="checkbox" name="mail_pdf" value="1" style="width:auto" <%= dd.mail_pdf === '1' ? 'checked' : '' %>> Vedhæft PDF'en i mailen til kunden</label>
+<h3>Faktura</h3>
+<label for="dc-inv">Tekst nederst på fakturaen</label><textarea id="dc-inv" name="invoice_text" rows="2" maxlength="1500" placeholder="Fx: Tak for samarbejdet."><%= dd.invoice_text %></textarea>
+<h3>Begge</h3>
+<label for="dc-foot">Bundlinje</label><input id="dc-foot" name="footer" maxlength="200" value="<%= dd.footer %>" placeholder="Tom = firmanavn, CVR og kontakt">
+<p><button class="btn">Gem</button> <button class="btn sec" formaction="/settings/documents/preview?kind=quote" formtarget="_blank">Se eksempel på tilbud</button> <button class="btn sec" formaction="/settings/documents/preview?kind=invoice" formtarget="_blank">Se eksempel på faktura</button></p>
+<p class="small muted">Eksemplerne åbner i en ny fane med det, du har valgt her, også før du gemmer.</p></form>

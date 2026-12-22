@@ -206,8 +206,8 @@ const unbilledOnce = (q) => lines(q.id).some((l) => !l.billed && (l.kind === 'on
 function accept(q, { userId = null, name, via, note = null }) {
   const created = !q.customer_id;
   ensureCustomer(q);
-  db.prepare("UPDATE quotes SET status='accepted', decided_at=datetime('now'), decided_by=?, decided_name=?, decided_via=?, decision_note=? WHERE id=?")
-    .run(userId, name || null, via || null, note || null, q.id);
+  db.prepare("UPDATE quotes SET status='accepted', terms=COALESCE(CASE WHEN status='draft' THEN NULL ELSE terms END, ?), decided_at=datetime('now'), decided_by=?, decided_name=?, decided_via=?, decision_note=? WHERE id=?")
+    .run(require('./docdesign').design().quote_terms, userId, name || null, via || null, note || null, q.id);
   const done = q.customer_id ? bill(q, { once: (q.bill_once || 'accept') === 'accept' }) : [];
   return { created, done };
 }
@@ -225,8 +225,10 @@ function customerEmails(cid) {
 }
 async function notifySent(q) {
   const mail = require('./mail'); if (!mail.on()) return;
-  const t = totals(lines(q.id)), s = getSettings();
-  await mail.send({ to: customerEmails(q.customer_id), subject: `Tilbud #${q.id}: ${q.title}`,
+  const t = totals(lines(q.id)), s = getSettings(), DD = require('./docdesign');
+  let attachments; // kan PDF'en ikke laves, sendes mailen med linket alene
+  if (DD.design(s).mail_pdf === '1') try { attachments = [{ filename: `tilbud-${q.id}.pdf`, content: await DD.quotePdf(db.prepare('SELECT * FROM quotes WHERE id=?').get(q.id)), contentType: 'application/pdf' }]; } catch (e) { console.error('Tilbuds-PDF:', e.message); }
+  await mail.send({ to: customerEmails(q.customer_id), subject: `Tilbud #${q.id}: ${q.title}`, attachments,
     text: [`Vi har sendt jer et tilbud: ${q.title}`, `Engangsbeløb ${lib.kr(t.once)}${lib.exVat()}${t.monthly ? `, ${lib.kr(t.monthly)} pr. måned` : ''}.`,
       q.valid_until ? `Tilbuddet gælder til ${lib.fmtDate(q.valid_until)}.` : '', 'Se tilbuddet, og godkend eller afvis det i portalen:', portalLink(`/portal/quotes/${q.id}`), `--\n${s.company_name || ''}`].filter(Boolean).join('\n\n') });
 }

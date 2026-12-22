@@ -94,6 +94,6 @@ if (!customer) tabs.splice(2, 0, `<button type="button" class="plus" data-sheet=
 <a href="/app?f=time"><i><%- svg('time') %></i><span>Tid</span></a><a href="/app?f=km"><i><%- svg('car') %></i><span>Kørsel</span></a><a href="/app?f=ot"><i><%- svg('late') %></i><span>Overarbejde</span></a><% if (can('director','support')) { %><a href="/tickets#new-case"><i><%- svg('cases') %></i><span>Ny sag</span></a><% } %></div><% } %>
 <nav class="mtabs noprint" aria-label="Genveje"><%- tabs.join('') %><button type="button" class="<%= TABS.some((t) => isOn(t[0])) ? '' : 'on' %>" data-sheet="side" aria-controls="side" aria-expanded="false"><i><%- svg('menu') %></i><span>Menu</span><% if (more) { %><b class="mdot"></b><% } %></button></nav>
 <main class="main">
-<% if (flash) { %><div class="flash <%= flash.type %>"><%= flash.msg %></div><% } %>
-<% if (locals.backupBad?.length && path !== '/settings') { %><div class="flash error small"><strong>Backup:</strong> <% backupBad.forEach(p => { %><span><%= p[1] %></span> <% }) %><a href="/settings#backup">Se backup</a></div><% } %>
-<% if (user.role !== 'customer' && !user.totp_enabled) { %><div class="flash error small">Du har ikke slået to-faktor til. <a href="/profile">Slå det til nu</a> – det anbefales for alle interne brugere.</div><% } %>
+<% if (flash) { %><div class="flash noprint <%= flash.type %>"><%= flash.msg %></div><% } %>
+<% if (locals.backupBad?.length && path !== '/settings') { %><div class="flash error small noprint"><strong>Backup:</strong> <% backupBad.forEach(p => { %><span><%= p[1] %></span> <% }) %><a href="/settings#backup">Se backup</a></div><% } %>
+<% if (user.role !== 'customer' && !user.totp_enabled) { %><div class="flash error small noprint">Du har ikke slået to-faktor til. <a href="/profile">Slå det til nu</a> – det anbefales for alle interne brugere.</div><% } %>

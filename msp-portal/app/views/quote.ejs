@@ -2,15 +2,17 @@
 <% const st = Q.STATUS[q.status] || ['', q.status], ed = Q.editable(q); %>
 <div class="head noprint"><div><h1>Tilbud #<%= q.id %> <span class="pill <%= st[0] %>"><%= st[1] %></span></h1>
 <div class="small muted"><%= q.sent_at ? 'Sendt ' + fmtDate(q.sent_at) : 'Ikke sendt til kunden' %><%= q.decided_at ? ' · ' + (q.status === 'accepted' ? 'godkendt' : 'afvist') + ' af ' + (q.decided_name || (decider && decider.name) || 'kunden') + ' den ' + fmtDate(q.decided_at) + (q.decided_via ? ' (' + q.decided_via + ')' : '') : '' %></div></div>
-<div><button class="btn sec" onclick="print()">Udskriv / PDF</button></div></div>
+<div><a class="btn sec" href="/quotes/<%= q.id %>/pdf" target="_blank" rel="noopener">Hent PDF</a></div></div>
 <% if (q.decision_note) { %><div class="card noprint"><p class="small"><strong>Kundens kommentar:</strong> <%= q.decision_note %></p></div><% } %>
-<div class="card">
+<div class="card doc" style="--doc:<%= DOCS.design(settings).color %>">
 <%- include('partials/sender') %>
 <h2><%= q.title %></h2>
 <% if (Q.needsApproval(q)) { %><p class="bad-text"><strong>Kladde: ikke godkendt internt endnu</strong></p><% } %>
 <p>Til: <strong><%= q.cname || q.prospect_name %></strong><br><span class="small muted"><%= fmtDate(q.created_at) %><%= q.valid_until ? ' · gyldigt til ' + fmtDate(q.valid_until) : '' %></span></p>
+<% if (DOCS.design(settings).quote_intro) { %><p style="white-space:pre-line" translate="no"><%= DOCS.design(settings).quote_intro %></p><% } %>
 <% if (q.notes) { %><p style="white-space:pre-line"><%= q.notes %></p><% } %>
 <%- include('partials/quotelines', { edit: ed }) %>
+<% const DT = DOCS.termsOf(q); if (DT) { %><h3>Betingelser</h3><p class="small" style="white-space:pre-line" translate="no"><%= DT %></p><% } %>
 <% if (ed) { %><form class="noprint" method="post" action="/quotes/<%= q.id %>/lines" style="margin-top:1rem"><%- include('partials/csrf') %><h3>Tilføj fra prislisten</h3>
 <% if (services.length) { %><div class="row"><div><label>Ydelse</label><select name="service_id" required><% services.forEach(s => { %><option value="<%= s.id %>"><%= s.name %> (<%= SV.priceLabel(s) %>)</option><% }) %></select></div>
 <div style="max-width:120px"><label>Antal (valgfri)</label><input name="qty" inputmode="decimal" placeholder="Som ydelsen"></div><div><label>Tekst (valgfri)</label><input name="description" placeholder="Som ydelsen"></div><button class="btn shrink">Tilføj</button></div>

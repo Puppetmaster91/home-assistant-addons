@@ -19,6 +19,7 @@ const sec = (k) => `<section class="settopic" data-topic="${k}"${topic === k ? '
 
 <%- sec('company') %>
 <%- include('partials/set_company') %>
+<%- include('partials/set_documents') %>
 <form class="card" id="portal" method="post" action="/settings" data-k="sprog engelsk url link language"><%- include('partials/csrf') %><input type="hidden" name="back" value="portal"><h2>Portalen</h2>
 <label>Standardsprog (hver bruger kan selv skifte nederst i menuen)</label><select name="default_lang" translate="no"><% Object.keys(LANGS).forEach(l => { %><option value="<%= l %>" <%= (settings.default_lang || 'da') === l ? 'selected' : '' %>><%= LANGS[l] %></option><% }) %></select>
 <label>Portalens offentlige adresse (bruges i links i mails og kalenderabonnementer)</label><input name="public_url" type="url" value="<%= settings.public_url || '' %>" placeholder="https://portal.dit-domæne.dk">
