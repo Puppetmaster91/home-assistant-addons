@@ -17,7 +17,7 @@ router.get('/ui-prices', SALES, (req, res) => {
   let cat = String(req.query.cat || '');
   if (!cat && !q && show === 'all' && cats.length) cat = cats[0][0];
   const tabs = cats.map(([m, subs]) => ({ name: m, n: count(m), subs: subs.map((x) => ({ name: x, key: `${m} › ${x}`, n: count(`${m} › ${x}`) })) }));
-  res.render('uiprices', { title: 'UniFi-priser', q, cat, show, view: req.session.uiView || 'cards', tabs, items: cat ? all.filter((p) => (p.cats || '').includes(`|${cat}|`)) : all, state: UI.state(), UI, Q: require('../quotes'), watched: new Set(PW.forUser(req.user.id).map((w) => w.product_id)) });
+  res.render('uiprices', { title: 'UniFi-priser', news: new Set(UI.newest(UI.list()).map((p) => p.url)).size, q, cat, show, view: req.session.uiView || 'cards', tabs, items: cat === 'nyheder' ? UI.newest(all) : cat ? all.filter((p) => (p.cats || '').includes(`|${cat}|`)) : all, state: UI.state(), UI, Q: require('../quotes'), watched: new Set(PW.forUser(req.user.id).map((w) => w.product_id)) });
 });
 // Prisrobotter: hver bruger ser og retter kun sine egne
 router.get('/ui-prices/robots', SALES, (req, res) => res.render('uirobots', { title: 'Prisrobotter', robots: PW.forUser(req.user.id), navOn: '/ui-prices' }));

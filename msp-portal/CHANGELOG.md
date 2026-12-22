@@ -1,3 +1,6 @@
+## 0.76.0
+- UniFi-priser: ny fane Nyheder med butikkens op til 20 nyeste produkter, nyeste først. Den bygger på What's New på butikkens forside og på nye produkter, som portalen selv opdager.
+
 ## 0.75.1
 - UniFi-priser: varer, der er kommet i butikken inden for de seneste 30 dage, har mærket "ny" og kan vælges under Vis → Nye varer. Varerne fra portalens første hentning regnes ikke som nye.
 
