@@ -121,6 +121,14 @@ Er du momsfritaget (Indstillinger → Fakturering og moms), så vælg en salgsko
 
 Kunden findes i Dinero ud fra CVR, e-mail eller navn og oprettes, hvis den ikke findes. Portalen henter fakturanummer og betalingsstatus fra Dinero hver 6. time (eller med Hent betalingsstatus). Betalte fakturaer markeres som betalt, og forfaldne vises øverst under Fakturering. Uden API-adgang kan de godkendte fakturaer eksporteres som CSV.
 
+Numina i stedet for Dinero (API er med i Numinas gratis plan):
+
+1. Opret en API-nøgle i Numina under Settings → API & apps. Den skal kunne læse og skrive kontakter og fakturaer. Skal portalen også bogføre, skal nøglen kunne bogføre fakturaer.
+2. Indsæt nøglen under Indstillinger → Integrationer → Numina i portalen, og tryk Test forbindelsen.
+3. Vælg salgskonto (standard 1000), og om fakturaerne skal bogføres med det samme. Start med kladder, og se den første igennem i Numina.
+
+Nye fakturaer går derefter til Numina. Fakturaer, der allerede er sendt til Dinero, følger stadig Dinero. Kunden findes i Numina ud fra CVR eller navn og oprettes, hvis den ikke findes. Momsen følger salgskontoen i Numina; er du momsfritaget i portalen, sendes linjerne uden moms. Rabat i kr. findes ikke i Numina, så linjen sendes med prisen efter rabat. Portalen sender ikke fakturaen til kunden: det gør du i Numina. En faktura, der er sendt til en testvirksomhed (sandbox), kan ikke sendes igen, så brug en testfaktura.
+
 Udskyd små regninger: tryk Udskyd ved kunden under Ikke-faktureret tid, materialer og kørsel, eller Udskyd til senere faktura på en kladde. Kunden skylder så beløbet, og det kommer med i den næste fakturakørsel, hvor kunden har andet at blive faktureret for, fx ny tid, et abonnement eller den faste aftale. Fakturér nu laver en kladde med det samme. Under Indstillinger → Fakturering og moms kan du sætte et mindste fakturabeløb, så alle regninger under beløbet automatisk venter, til der er mere. Klippekort er trukket fra, før beløbet sammenlignes. Udskudt tid giver en advarsel, når den er over 180 dage gammel.
 
 Glemt tid: Fakturering viser fakturerbar tid, der er over 45 dage gammel, eller som ligger i en tidligere måned, kunden allerede har fået en faktura for. Lav kladder for den aktuelle måned, så kommer tiden med. Beløbene er regnet som i fakturakørslen, så tid på et klippekort koster 0 kr.

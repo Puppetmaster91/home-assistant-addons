@@ -13,7 +13,7 @@ const AREAS = {
 // Rettigheder: følsomme handlinger, som ikke følger med et område
 const PERMS = {
   settings: ['Indstillinger og integrationer', 'Firma, moms, pakker, SLA, UniFi, e-mail, AI, webshop og fridage'],
-  billing: ['Fakturering', 'Fakturakladder og eksport til Dinero'],
+  billing: ['Fakturering', 'Fakturakladder og eksport til Dinero eller Numina'],
   audit: ['Aktivitetslog', 'Se hvem der har gjort hvad'],
   roles: ['Roller og LDAP', 'Oprette og rette roller, tildele alle roller og opsætte AD/LDAP'],
   'users.admin': ['Slette brugere', 'Slette medarbejdere og kundelogins permanent og GDPR-eksport'],

@@ -1,3 +1,7 @@
+## 0.65.0
+- Ny integration: Numina. Godkendte fakturaer kan sendes til Numina i stedet for Dinero, med kunden som kontakt. Fakturanummer og betalingsstatus hentes tilbage. API er med i Numinas gratis plan. Udfyld API-nøglen under Indstillinger → Integrationer → Numina.
+- Fakturaer, der allerede er sendt til Dinero, følger stadig Dinero. En faktura, der fejler, når betalingsstatus hentes, stopper ikke længere resten.
+
 ## 0.64.1
 - Import af gamle fakturaer læser flere udgaver af Dineros posteringer: linjer uden bilagsnummer, konti skrevet med navn og andre bilagstyper. Finder portalen ingen fakturaer, viser siden, hvilke konti og bilagstyper filen har.
 

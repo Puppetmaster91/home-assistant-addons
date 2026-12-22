@@ -1,5 +1,5 @@
 <table><tr><th>Faktura</th><th>Kunde</th><th>Forfald</th><th>Rykket</th><th class="right">At betale</th><th></th></tr>
-<% list.forEach(i => { %><tr><td class="nowrap"><a href="/billing/<%= i.id %>">#<%= i.id %></a><%= i.dinero_ref ? ' · Dinero ' + i.dinero_ref : '' %></td><td><%= i.cname %></td>
+<% list.forEach(i => { %><tr><td class="nowrap"><a href="/billing/<%= i.id %>">#<%= i.id %></a><%= i.dinero_ref ? ` · ${i.ext === 'numina' ? 'Numina' : 'Dinero'} ${i.dinero_ref}` : '' %></td><td><%= i.cname %></td>
 <td class="nowrap"><%= i.due_date ? fmtDate(i.due_date) : '–' %><% if (i.days) { %> <span class="pill bad"><%= i.days === 1 ? '1 dag over' : i.days + ' dage over' %></span><% } %></td>
 <td class="small"><%= i.rem.length ? fmtDate(i.rem[i.rem.length - 1].created_at.slice(0, 10)) : 'Nej' %><% if (i.rem.length > 1) { %> (<%= i.rem.length %>)<% } %></td>
 <td class="right nowrap"><%= kr(i.gross) %></td><td class="right"><a class="btn sm" href="/billing/<%= i.id %>/reminder">Skriv rykker</a></td></tr><% }) %></table>

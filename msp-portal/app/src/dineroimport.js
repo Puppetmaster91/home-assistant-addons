@@ -109,7 +109,7 @@ function stage(buf) {
   if (!p) throw new Error('Filen kan ikke genkendes. Brug posteringerne fra Dinero som CSV eller en liste med kolonnerne Fakturanr., Dato, Kunde og Beløb ekskl. moms.');
   const customers = db.prepare('SELECT id, name, cvr FROM customers').all().map((c) => ({ ...c, n: norm(c.name) })), res = { added: 0, known: 0, other: p.other, bad: p.bad };
   if (!p.list.length) res.diag = p.diag || { lines: p.bad, bad: p.bad, sample: null, accounts: [] };
-  const refs = db.prepare("SELECT id, dinero_ref FROM invoices WHERE source IS NULL AND dinero_ref IS NOT NULL").all();
+  const refs = db.prepare("SELECT id, dinero_ref FROM invoices WHERE source IS NULL AND ext IS NULL AND dinero_ref IS NOT NULL").all();
   db.transaction(() => {
     for (const x of p.list) {
       const key = [x.number, x.date, x.total < 0 ? 'k' : 'f'].join('|'), old = db.prepare('SELECT * FROM dinero_import WHERE key=?').get(key), cust = guess(x, customers);

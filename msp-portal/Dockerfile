@@ -27,4 +27,4 @@ COPY ha-start.js ./
 ENV NODE_ENV=production DATA_DIR=/data PORT=8742 TZ=Europe/Copenhagen
 EXPOSE 8742
 CMD ["node", "ha-start.js"]
-LABEL io.hass.type="app" io.hass.version="0.64.1"
+LABEL io.hass.type="app" io.hass.version="0.65.0"

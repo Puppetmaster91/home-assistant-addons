@@ -164,7 +164,7 @@ async function sendWithInvoice(invoiceId) {
   if (!c || c.report_mail !== 2 || !c.email || !mail.on()) return null;
   db.prepare("UPDATE invoices SET report_sent_at=datetime('now') WHERE id=?").run(inv.id); // før afsendelse, så to klik ikke giver to mails
   let invPdf = null;
-  if (inv.dinero_guid && inv.dinero_ref) { try { invPdf = await require('./billing').dineroPdf(inv.dinero_guid); } catch (e) { console.error('Faktura-PDF fra Dinero:', e.message); } }
+  if (inv.dinero_guid && inv.dinero_ref) { try { invPdf = await require('./billing').pdfOf(inv); } catch (e) { console.error('Faktura-PDF:', e.message); } }
   const att = [{ filename: fileName(c, inv.period), content: await pdf(data(c, inv.period)), contentType: 'application/pdf' }];
   if (invPdf) att.unshift({ filename: `faktura-${inv.dinero_ref && inv.dinero_ref !== 'bogført' ? inv.dinero_ref : inv.id}.pdf`, content: invPdf, contentType: 'application/pdf' });
   const label = monthLabel(inv.period);

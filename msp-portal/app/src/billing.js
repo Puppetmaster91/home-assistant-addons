@@ -1,4 +1,4 @@
-// Fakturering: generér månedlige fakturakladder og eksportér til Dinero.
+// Fakturering: generér månedlige fakturakladder og send til Dinero eller Numina (numina.js).
 const { db, getSettings } = require('./db');
 const { driftPrice, hourlyRate, PKG } = require('./lib');
 
@@ -29,6 +29,7 @@ for (const t of ['time_entries', 'materials', 'mileage']) if (!has(t, 'deferred'
 for (const c of ['time_entry_id', 'mileage_id']) if (!has('invoice_lines', c)) db.exec(`ALTER TABLE invoice_lines ADD COLUMN ${c} INTEGER`);
 if (!has('invoices', 'dinero_total')) db.exec('ALTER TABLE invoices ADD COLUMN dinero_total REAL'); // beløb inkl. moms fra Dinero
 if (!has('invoices', 'source')) db.exec('ALTER TABLE invoices ADD COLUMN source TEXT'); // 'dinero' = gammel faktura fra dineroimport.js, tæller kun i statistikken
+if (!has('invoices', 'ext')) db.exec('ALTER TABLE invoices ADD COLUMN ext TEXT'); // hvilket program dinero_guid/-ref/-status hører til: NULL = Dinero, 'numina' = Numina
 const r2 = (n) => Math.round(n * 100) / 100;
 const gross = (l) => r2(l.qty * l.unit_price);
 const discountOf = (l) => !l.discount ? 0 : l.discount_type === 'kr' ? r2(Math.min(l.discount, gross(l))) : r2(gross(l) * Math.min(l.discount, 100) / 100);
@@ -199,9 +200,6 @@ const UNIT = { 'mdr.': 'month', timer: 'hours', 'stk.': 'parts', km: 'km' };
 async function pushToDinero(id) {
   if (!dineroConfigured()) throw new Error('Dinero API er ikke sat op endnu. Brug CSV-eksport.');
   const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(id);
-  if (!inv) throw new Error('Fakturaen findes ikke.');
-  if (inv.dinero_guid) throw new Error(`Faktura #${id} er allerede sendt til Dinero.`);
-  if (inv.status !== 'approved') throw new Error(`Faktura #${id} skal godkendes, før den sendes.`);
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id);
   const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(id);
   const account = Number(C().cfg('dinero_account')) || 1000;
@@ -237,19 +235,38 @@ async function syncOne(inv) {
     .run(number != null && number !== 0 ? String(number) : null, pay || st || null, pick(r, 'PaymentDate') || null, total > 0 ? total : null, isPaid ? 'paid' : inv.status, inv.id);
   return isPaid;
 }
-async function syncDinero() {
-  if (!dineroConfigured()) return { checked: 0, paid: 0 };
-  const list = db.prepare("SELECT * FROM invoices WHERE dinero_guid IS NOT NULL AND status!='paid' ORDER BY id").all();
-  let paid = 0;
-  for (const inv of list) if (await syncOne(inv)) paid++;
-  return { checked: list.length, paid };
+
+// ---------- Valg af regnskabsprogram ----------
+// Nye fakturaer går til Numina, når nøglen er udfyldt og valgt, ellers til Dinero. Sendte fakturaer følger det program, de er sendt til (ext).
+const NU = require('./numina');
+const useNumina = () => NU.configured() && C().cfg('numina_use') === '1';
+const system = () => (useNumina() ? 'Numina' : 'Dinero');
+const systemOf = (inv) => (inv.ext === 'numina' ? 'Numina' : inv.dinero_guid || inv.source ? 'Dinero' : system());
+const configured = () => useNumina() || dineroConfigured();
+const canSync = (inv) => !!inv.dinero_guid && (inv.ext === 'numina' ? NU.configured() : dineroConfigured());
+async function push(id) {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id=?').get(id);
+  if (!inv) throw new Error('Fakturaen findes ikke.');
+  if (inv.dinero_guid) throw new Error(`Faktura #${id} er allerede sendt til ${systemOf(inv)}.`);
+  if (inv.status !== 'approved') throw new Error(`Faktura #${id} skal godkendes, før den sendes.`);
+  if (!useNumina()) return pushToDinero(id);
+  return NU.push(inv, db.prepare('SELECT * FROM customers WHERE id=?').get(inv.customer_id), db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=? ORDER BY id').all(id));
 }
-// Hver 6. time, når Dinero er sat op
+const syncInvoice = (inv) => (inv.ext === 'numina' ? NU.sync(inv) : syncOne(inv));
+const pdfOf = (inv) => (!canSync(inv) ? null : inv.ext === 'numina' ? NU.pdf(inv.dinero_guid) : dineroPdf(inv.dinero_guid));
+// Én faktura, der fejler (fx slettet i regnskabsprogrammet), må ikke stoppe resten
+async function syncAll() {
+  const list = db.prepare("SELECT * FROM invoices WHERE dinero_guid IS NOT NULL AND status!='paid' ORDER BY id").all().filter(canSync), errors = [];
+  let paid = 0;
+  for (const inv of list) try { if (await syncInvoice(inv)) paid++; } catch (e) { errors.push(`#${inv.id}: ${e.message}`); if (/login|for mange/.test(e.message)) break; }
+  return { checked: list.length - errors.length, paid, errors };
+}
+// Hver 6. time, når Dinero eller Numina er sat op
 let lastSync = 0;
 function tick() {
-  if (!dineroConfigured() || Date.now() - lastSync < 6 * 3600e3) return;
+  if ((!dineroConfigured() && !NU.configured()) || Date.now() - lastSync < 6 * 3600e3) return;
   lastSync = Date.now();
-  syncDinero().catch((e) => console.error('Dinero-status:', e.message));
+  syncAll().then((r) => r.errors.forEach((e) => console.error('Fakturastatus:', e))).catch((e) => console.error('Fakturastatus:', e.message));
 }
 async function testDinero() {
   if (!dineroConfigured()) throw new Error('Udfyld Client ID, secret, API-nøgle og organisations-ID.');
@@ -258,9 +275,9 @@ async function testDinero() {
   return r.Pagination?.Result ?? r.Pagination?.ResultWithoutFilter ?? (r.Collection || []).length;
 }
 
-const cfgBook = () => C().cfg('dinero_book') === '1';
+const cfgBook = () => (useNumina() ? NU.book() : C().cfg('dinero_book') === '1');
 const STATUS = { draft: 'kladde', approved: 'godkendt', exported: 'sendt', paid: 'betalt' };
 // Dineros betalingsstatus på dansk
-const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', draft: 'kladde i Dinero', partiallypaid: 'delvist betalt' };
-const payLabel = (s) => (s ? PAY[String(s).toLowerCase()] || s : '');
-module.exports = { STATUS, payLabel, syncDinero, syncOne, minInvoice, defer, canDefer, discard, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, dineroConfigured, pushToDinero, dineroPdf, testDinero, cfgBook };
+const PAY = { paid: 'betalt', overpaid: 'overbetalt', overdue: 'forfalden', booked: 'bogført', partiallypaid: 'delvist betalt', credited: 'krediteret', covered: 'betalt, ikke afstemt' };
+const payLabel = (s, inv = {}) => (!s ? '' : /^draft$/i.test(s) ? `kladde i ${systemOf(inv)}` : PAY[String(s).toLowerCase()] || s);
+module.exports = { STATUS, payLabel, system, systemOf, configured, canSync, push, syncInvoice, syncAll, pdfOf, minInvoice, defer, canDefer, discard, rateOf, tick, generate, recalc, gross, discountOf, net, discountLabel, toCsv, testDinero, cfgBook };

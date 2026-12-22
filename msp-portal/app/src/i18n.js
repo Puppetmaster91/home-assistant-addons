@@ -24,7 +24,9 @@ let dict = null, pats = null;
 function load() {
   dict = new Map(); pats = [];
   const f = path.join(__dirname, 'i18n', 'en.txt');
-  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+  const lines = fs.readFileSync(f, 'utf8').split('\n');
+  // Tekster om Dinero findes også med Numina (samme sætning, andet regnskabsprogram); egne linjer med Numina vinder
+  for (const line of [...lines.filter((l) => /Dinero/.test(l) && !/Numina/.test(l)).map((l) => l.replace(/Dinero/g, 'Numina')), ...lines]) {
     if (!line || line.startsWith('#')) continue;
     const i = line.indexOf(' => '); if (i < 1) continue;
     const da = norm(decode(line.slice(0, i))), en = line.slice(i + 4).trim();

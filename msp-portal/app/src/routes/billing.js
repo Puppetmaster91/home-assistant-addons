@@ -20,7 +20,7 @@ router.get('/billing', requirePerm('billing'), (req, res) => {
   const subs = SUBS.all();
   const cards = require('../hourcards').overview();
   const overdue = E.overdue(), unbilled = E.unbilled();
-  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, E, B: billing, S: SUBS, dinero: billing.dineroConfigured(), book: billing.cfgBook(),
+  res.render('billing', { title: 'Fakturering', invoices, unbilled, run, runStats, subs, cards, overdue, E, B: billing, S: SUBS, dinero: billing.configured(), system: billing.system(), book: billing.cfgBook(),
     toSend: db.prepare("SELECT COUNT(*) n FROM invoices WHERE status='approved' AND dinero_guid IS NULL").get().n, period });
 });
 
@@ -66,7 +66,7 @@ router.post('/billing/approve', requirePerm('billing'), (req, res) => {
   res.redirect('/billing?p=' + (period || ''));
 });
 router.post('/billing/sync', requirePerm('billing'), async (req, res) => {
-  try { const r = await billing.syncDinero(); flash(req, 'ok', `Status hentet fra Dinero for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.`); }
+  try { const r = await billing.syncAll(); flash(req, r.errors.length ? 'error' : 'ok', `Status hentet fra ${billing.system()} for ${r.checked} ${r.checked === 1 ? 'faktura' : 'fakturaer'}; ${r.paid} er betalt.${r.errors.length ? ' Fejl: ' + r.errors.slice(0, 5).join(' · ') : ''}`); }
   catch (e) { flash(req, 'error', e.message); }
   res.redirect('/billing' + (isPeriod(req.body.period) ? '?p=' + req.body.period : ''));
 });
@@ -143,10 +143,11 @@ router.post('/billing/:id/reminder', requirePerm('billing'), async (req, res) =>
     const subject = String(b.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200), text = String(b.body || '').trim().slice(0, 10000);
     if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to) || !subject || !text) { flash(req, 'error', 'Udfyld modtager, emne og tekst.'); return res.redirect(back); }
     // Er den betalt siden sidste synk, skal kunden ikke rykkes
-    if (inv.dinero_guid && billing.dineroConfigured()) {
-      try { await billing.syncOne(inv); } catch (e) { flash(req, 'error', `Rykkeren er ikke sendt, fordi betalingen ikke kunne tjekkes i Dinero: ${e.message}`); return res.redirect(back); }
+    if (billing.canSync(inv)) {
+      const sys = billing.systemOf(inv);
+      try { await billing.syncInvoice(inv); } catch (e) { flash(req, 'error', `Rykkeren er ikke sendt, fordi betalingen ikke kunne tjekkes i ${billing.systemOf(inv)}: ${e.message}`); return res.redirect(back); }
       inv = E.overdue(id)[0];
-      if (!inv) { flash(req, 'ok', 'Rykkeren er ikke sendt: fakturaen er ikke længere forfalden i Dinero.'); return res.redirect('/billing/' + id); }
+      if (!inv) { flash(req, 'ok', `Rykkeren er ikke sendt: fakturaen er ikke længere forfalden i ${sys}.`); return res.redirect('/billing/' + id); }
     }
     if (!(await require('../mail').send({ to, subject, text }))) { flash(req, 'error', 'Mailen kunne ikke sendes. Se E-mail under Indstillinger.'); return res.redirect(back); }
   }
@@ -161,7 +162,7 @@ router.get('/billing/:id', requirePerm('billing'), (req, res) => {
   if (!inv) return res.status(404).end();
   inv.approver = inv.approved_by ? db.prepare('SELECT name FROM users WHERE id=?').get(inv.approved_by)?.name : null;
   const lines = db.prepare('SELECT * FROM invoice_lines WHERE invoice_id=?').all(inv.id);
-  res.render('invoice', { title: `Faktura #${inv.id}`, inv, rem: E.reminders(inv.id), isOverdue: E.overdue(inv.id).length > 0, E, dinero: billing.dineroConfigured(), lines, canDefer: billing.canDefer(inv, lines), B: billing });
+  res.render('invoice', { title: `Faktura #${inv.id}`, inv, rem: E.reminders(inv.id), isOverdue: E.overdue(inv.id).length > 0, E, dinero: billing.configured(), system: billing.systemOf(inv), lines, canDefer: billing.canDefer(inv, lines), B: billing });
 });
 // Ret stykpris og rabat på en linje, så længe fakturaen er en kladde i portalen
 router.post('/billing/:id/lines/:lid', requirePerm('billing'), (req, res) => {
@@ -201,9 +202,10 @@ router.post('/billing/:id/approve', requirePerm('billing'), (req, res) => {
   res.redirect('/billing/' + req.params.id);
 });
 router.post('/billing/:id/reopen', requirePerm('billing'), (req, res) => {
+  const sys = billing.systemOf(db.prepare('SELECT * FROM invoices WHERE id=?').get(req.params.id) || {});
   const r = db.prepare("UPDATE invoices SET status='draft', approved_at=NULL, approved_by=NULL WHERE id=? AND status IN ('approved','exported') AND dinero_guid IS NULL AND source IS NULL").run(req.params.id);
   if (r.changes) audit(req.user.id, 'billing.reopened', null, `#${req.params.id}`, req.ip);
-  flash(req, r.changes ? 'ok' : 'error', r.changes ? 'Fakturaen er åbnet igen som kladde.' : 'En faktura, der er sendt til Dinero, kan ikke åbnes igen. Kreditér den i Dinero.');
+  flash(req, r.changes ? 'ok' : 'error', r.changes ? 'Fakturaen er åbnet igen som kladde.' : `En faktura, der er sendt til ${sys}, kan ikke åbnes igen. Kreditér den i ${sys}.`);
   res.redirect('/billing/' + req.params.id);
 });
 // Manuel status: kun sendt/betalt for låste fakturaer (kladde og godkendt styres af knapperne ovenfor)
@@ -217,10 +219,10 @@ router.post('/billing/:id/status', requirePerm('billing'), (req, res) => {
 async function push(req, ids) {
   let ok = 0; const errs = [];
   for (const id of ids) {
-    try { const r = await billing.pushToDinero(id); ok++; withReport([id]); audit(req.user.id, 'billing.dinero', null, `#${id}${r.booked != null ? ' bogført ' + r.booked : ''}`, req.ip); }
+    try { const r = await billing.push(id); ok++; withReport([id]); audit(req.user.id, billing.system() === 'Numina' ? 'billing.numina' : 'billing.dinero', null, `#${id}${r.booked != null ? ' bogført ' + r.booked : ''}`, req.ip); }
     catch (e) { errs.push(`#${id}: ${e.message}`); if (/login|sat op|for mange/.test(e.message)) break; }
   }
-  flash(req, errs.length ? 'error' : 'ok', `${ok} ${ok === 1 ? 'faktura' : 'fakturaer'} sendt til Dinero${billing.cfgBook() ? ' og bogført' : ' som kladde'}.${errs.length ? ' Fejl: ' + errs.join(' · ') : ''}`);
+  flash(req, errs.length ? 'error' : 'ok', `${ok} ${ok === 1 ? 'faktura' : 'fakturaer'} sendt til ${billing.system()}${billing.cfgBook() ? ' og bogført' : ' som kladde'}.${errs.length ? ' Fejl: ' + errs.join(' · ') : ''}`);
 }
 router.post('/billing/dinero', requirePerm('billing'), async (req, res) => {
   const period = isPeriod(req.body.period) ? req.body.period : null;

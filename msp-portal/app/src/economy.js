@@ -71,7 +71,7 @@ const badCount = () => overdue().length + db.prepare(`SELECT COUNT(DISTINCT t.cu
 
 // ---------- Forfaldne fakturaer og rykkere ----------
 // Forfalden ifølge Dinero, eller sendt med en forfaldsdato, der er passeret. Kladder i Dinero er ikke sendt til kunden.
-const OVERDUE = "i.status='exported' AND lower(COALESCE(i.dinero_status,''))!='draft' AND (lower(COALESCE(i.dinero_status,''))='overdue' OR substr(i.due_date,1,10)<@d)";
+const OVERDUE = "i.status='exported' AND lower(COALESCE(i.dinero_status,'')) NOT IN ('draft','credited','covered') AND (lower(COALESCE(i.dinero_status,''))='overdue' OR substr(i.due_date,1,10)<@d)";
 const LEVELS = { 1: 'Venlig påmindelse', 2: 'Rykker', 3: 'Sidste rykker før inkasso' };
 const reminders = (id) => db.prepare('SELECT r.*, u.name uname FROM invoice_reminders r LEFT JOIN users u ON u.id=r.user_id WHERE r.invoice_id=? ORDER BY r.id').all(id);
 // Beløbet, kunden skal betale: Dineros eget tal, ellers fakturaens total med moms
@@ -164,8 +164,8 @@ function customer(c, { brief = false } = {}) {
   const s = getSettings(), free = lib.PKG.billing(c.package) === 'free';
   const od = new Map(overdue().filter((i) => i.customer_id === c.id).map((i) => [i.id, i]));
   const invoices = db.prepare('SELECT * FROM invoices WHERE customer_id=? ORDER BY period DESC, id DESC').all(c.id)
-    .map((i) => ({ ...i, gross: gross(i, s), overdue: od.has(i.id), sent: i.status === 'exported' && !/^draft$/i.test(i.dinero_status || '') }));
-  const unpaid = invoices.filter((i) => i.sent), ready = invoices.filter((i) => i.status !== 'paid' && !i.sent);
+    .map((i) => ({ ...i, gross: gross(i, s), overdue: od.has(i.id), sent: i.status === 'exported' && !/^(draft|credited|covered)$/i.test(i.dinero_status || ''), settled: /^(credited|covered)$/.test(i.dinero_status || '') }));
+  const unpaid = invoices.filter((i) => i.sent), ready = invoices.filter((i) => i.status !== 'paid' && !i.sent && !i.settled);
   const out = { free, pend: free ? null : summary(c, s), unpaid: r2(sum(unpaid, (i) => i.gross)), unpaidN: unpaid.length, overdueN: od.size, overdueSum: r2(sum([...od.values()], (i) => i.gross)), ready: r2(sum(ready, (i) => i.total)), readyN: ready.length };
   if (out.pend) out.pend.total = r2(out.pend.timeValue + out.pend.mat + out.pend.kmValue);
   if (brief) return out;

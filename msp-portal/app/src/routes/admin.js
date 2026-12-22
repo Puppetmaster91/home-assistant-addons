@@ -726,6 +726,9 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
       flash(req, st.errors.length ? 'error' : 'ok', `Forbindelsen til NetBox ${st.version} virker. ${st.customers} ${st.customers === 1 ? 'kunde' : 'kunder'} synkroniseret: ${st.created} oprettet og ${st.updated} opdateret i NetBox, ${st.imported.devices} enheder og ${st.imported.scopes} prefixes hentet ind.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}${C.cfg('netbox_enabled') !== '1' ? ' Slå synkroniseringen til, så det sker automatisk.' : ''}`);
     } else if (k === 'notify') {
       flash(req, 'ok', await require('../notify').test());
+    } else if (k === 'numina') {
+      const name = await require('../numina').test();
+      flash(req, 'ok', `Forbindelsen til Numina virker. Virksomhed: ${name || 'ukendt'}.`);
     } else if (k === 'dinero') {
       const n = await require('../billing').testDinero();
       flash(req, 'ok', `Forbindelsen til Dinero virker. Organisationen har ${n} ${n === 1 ? 'kontakt' : 'kontakter'}.`);

@@ -10,24 +10,24 @@
 <p class="small"><a href="/customers/<%= u.id %>?tab=time">Se kundens tid</a></p></details><% }) %></div><% } %>
 <div class="grid g2">
 <div class="card"><h2>Fakturakørsel</h2>
-<p class="small muted">Kørslen samler månedens fakturerbare tid (med sagens nummer), materialer, godkendt kørsel, faste abonnementer, driftsaftaler og licenser, der skal fornyes, i én kladde pr. kunde. Se kladderne igennem, godkend dem (så låses de), og send dem til Dinero. Kører du den igen, kommer kun det nye med, og intet faktureres to gange. Pilotkunder faktureres ikke.</p>
+<p class="small muted">Kørslen samler månedens fakturerbare tid (med sagens nummer), materialer, godkendt kørsel, faste abonnementer, driftsaftaler og licenser, der skal fornyes, i én kladde pr. kunde. Se kladderne igennem, godkend dem (så låses de), og send dem til <%= system %>. Kører du den igen, kommer kun det nye med, og intet faktureres to gange. Pilotkunder faktureres ikke.</p>
 <form method="post" action="/billing/generate" class="row"><%- include('partials/csrf') %><div><label>Periode</label><input type="month" name="period" value="<%= period %>"></div><button class="btn shrink">Lav kladder</button></form>
 <form method="get" action="/billing" class="row"><div><label>Vis kørsel for</label><input type="month" name="p" value="<%= period %>"></div><button class="btn sec shrink">Vis</button></form></div>
-<div class="card"><h2>Dinero</h2>
-<% if (dinero) { %><p class="small">Dinero API er sat op. Godkendte fakturaer sendes til Dinero med kunden som kontakt<%= book ? ' og bogføres med det samme' : ' og lægges som kladder i Dinero, hvor du bogfører dem' %>. Kunden oprettes i Dinero, hvis den ikke findes (ud fra CVR, e-mail eller navn). Betalingsstatus hentes fra Dinero hver 6. time.</p>
-<form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><button class="btn" <%= toSend ? '' : 'disabled' %>>Send <%= toSend %> <%= toSend === 1 ? 'godkendt faktura' : 'godkendte fakturaer' %> til Dinero</button></form>
+<div class="card"><h2><%= system %></h2>
+<% if (dinero) { %><p class="small"><%= system %> API er sat op. Godkendte fakturaer sendes til <%= system %> med kunden som kontakt<%= book ? ' og bogføres med det samme' : ` og lægges som kladder i ${system}, hvor du bogfører dem` %>. Kunden oprettes i <%= system %>, hvis den ikke findes (ud fra CVR, e-mail eller navn). Betalingsstatus hentes fra <%= system %> hver 6. time.</p>
+<form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><button class="btn" <%= toSend ? '' : 'disabled' %>>Send <%= toSend %> <%= toSend === 1 ? 'godkendt faktura' : 'godkendte fakturaer' %> til <%= system %></button></form>
 <form method="post" action="/billing/sync" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn sec">Hent betalingsstatus</button></form>
 <a class="btn sec" href="/billing/export.csv">CSV</a>
 <% } else { %>
-<p class="small">Dinero API er ikke sat op. Eksportér de godkendte fakturaer som CSV og opret dem i Dinero, eller udfyld Dinero under <a href="/settings?edit=dinero#integ-dinero">Indstillinger → Integrationer</a>, når du har adgang til Dineros API.</p>
+<p class="small">Der er ingen forbindelse til et regnskabsprogram. Eksportér de godkendte fakturaer som CSV og opret dem i dit regnskabsprogram, eller udfyld <a href="/settings?edit=numina#integ-numina">Numina</a> eller <a href="/settings?edit=dinero#integ-dinero">Dinero</a> under Indstillinger → Integrationer.</p>
 <a class="btn" href="/billing/export.csv?mark=1">Eksportér godkendte fakturaer (CSV)</a><% } %></div></div>
 
 <div class="card"><div class="head"><h2>Kørsel for <%= period %></h2>
 <span class="small muted">I alt <%= kr(runStats.total) %> · kladder <%= kr(runStats.open) %> · låst <%= kr(runStats.locked) %></span></div>
 <% if (run.length) { %><table><tr><th>#</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
-<% run.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a></td><td><%= i.cname %></td><td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %></table>
+<% run.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a></td><td><%= i.cname %></td><td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status, i) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %></table>
 <p><% if (runStats.drafts) { %><form method="post" action="/billing/approve" style="display:inline" onsubmit="return confirm(this.dataset.confirm)" data-confirm="Godkend og lås alle kladder for perioden?"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn">Godkend <%= runStats.drafts %> <%= runStats.drafts === 1 ? 'kladde' : 'kladder' %></button></form><% } %>
-<% if (dinero && runStats.approved) { %> <form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn">Send <%= runStats.approved %> til Dinero</button></form><% } %>
+<% if (dinero && runStats.approved) { %> <form method="post" action="/billing/dinero" style="display:inline"><%- include('partials/csrf') %><input type="hidden" name="period" value="<%= period %>"><button class="btn">Send <%= runStats.approved %> til <%= system %></button></form><% } %>
 <a class="btn sec" href="/billing/export.csv?period=<%= period %>">CSV for perioden</a></p>
 <% } else { %><p class="muted">Ingen fakturaer for perioden endnu. Tryk "Lav kladder".</p><% } %></div>
 
@@ -45,6 +45,6 @@
 <p class="small muted">Udskyd lader kunden skylde beløbet. Det lægges på, næste gang kunden har andet at blive faktureret for. Du kan også holde alle små regninger tilbage med et <a href="/settings#mininvoice">mindste fakturabeløb</a><% if (B.minInvoice(settings)) { %> (nu <%= kr(B.minInvoice(settings)) %>)<% } %>. Efter <%= E.HOLD_DAYS %> dage får du en advarsel om udskudt tid.</p></div><% } %>
 <div class="card"><h2>Alle fakturaer</h2><table><tr><th>#</th><th>Periode</th><th>Kunde</th><th>Status</th><th class="right">Beløb<%= exVat(settings) %></th></tr>
 <% invoices.forEach(i => { %><tr><td><a href="/billing/<%= i.id %>">#<%= i.id %></a><% if (i.source) { %> <span class="small muted">Dinero <%= i.dinero_ref %></span><% } %></td><td><%= i.period %></td><td><%= i.cname %></td>
-<td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %>
+<td><span class="pill <%= pill(i) %>"><%= B.STATUS[i.status] || i.status %></span><% if (i.dinero_status && i.status !== 'paid') { %> <span class="small muted"><%= B.payLabel(i.dinero_status, i) %></span><% } %></td><td class="right"><%= kr(i.total) %></td></tr><% }) %>
 <% if (!invoices.length) { %><tr><td class="muted" colspan="5">Ingen fakturaer endnu.</td></tr><% } %></table></div>
 <%- include('partials/footer') %>
