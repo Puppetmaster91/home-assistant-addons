@@ -268,6 +268,7 @@ async function refresh() {
     r.pulled = await require('./dineroimport').pullNumina();
     if (r.pulled.added) require('./db').audit(null, 'billing.pulled', null, `${r.pulled.added} fakturaer fra Numina`);
   } catch (e) { r.errors.push(e.message); }
+  if (NU.customersOn()) r.errors.push(...((await NU.syncCustomers())?.errors || []));
   return r;
 }
 // Hver time med Numina, hver 6. time med Dinero

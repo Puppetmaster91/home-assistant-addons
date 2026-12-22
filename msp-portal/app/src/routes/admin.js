@@ -162,6 +162,7 @@ router.post('/customers', requireRole('director', 'sales'), (req, res) => {
   f.code = cc.code;
   const cols = Object.keys(f);
   const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
+  require('../numina').touch(id);
   audit(req.user.id, 'customer.created', id, f.name, req.ip);
   NB.soon(id);
   flash(req, 'ok', 'Kunden er oprettet.');
@@ -176,6 +177,7 @@ router.post('/customers/:id', requireRole('director', 'sales'), (req, res) => {
   }
   const before = getCustomer(req.params.id);
   db.prepare(`UPDATE customers SET ${Object.keys(f).map((k) => `${k}=@${k}`).join(',')} WHERE id=@id`).run({ ...f, id: req.params.id });
+  require('../numina').touch(req.params.id);
   audit(req.user.id, 'customer.updated', req.params.id, before && diff(CUST_LABELS, before, f), req.ip);
   NB.soon(req.params.id);
   if (f.no_sla !== undefined && before && f.no_sla !== before.no_sla) {
@@ -653,7 +655,7 @@ router.get('/users', requireRole('director'), (req, res) => res.redirect('/staff
 router.get('/settings', requirePerm('settings'), (req, res) => {
   const C = require('../config');
   const MI = require('../mileage');
-  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), calState: require('../calsync').state(), backups: BK.list(), backupLast: BK.last(), backupHealth: BK.health(), backupTest: BK.lastTest(),
+  res.render('settings', { kmRates: MI.allRates(), extState: require('../extalerts').state(), nbState: require('../netbox').state(), nuState: require('../numina').state(), nuMissing: require('../numina').missing(), calState: require('../calsync').state(), backups: BK.list(), backupLast: BK.last(), backupHealth: BK.health(), backupTest: BK.lastTest(),
     ...db.prepare("SELECT SUM(role!='customer') no2fa, SUM(role='customer') no2faCust FROM users WHERE deleted_at IS NULL AND active=1 AND totp_enabled=0").get(), mailLog: (require('../mail'), db.prepare('SELECT * FROM mail_log ORDER BY id DESC LIMIT 25').all()),  title: 'Indstillinger', C, CC: CODES, open: req.query.edit || '', counts: {
     staff: db.prepare("SELECT COUNT(*) n FROM users WHERE role!='customer' AND deleted_at IS NULL").get().n,
     logins: db.prepare("SELECT COUNT(*) n FROM users WHERE role='customer' AND deleted_at IS NULL").get().n } });
@@ -735,6 +737,17 @@ router.post('/settings/integrations/:k/test', requirePerm('settings'), async (re
     } else throw new Error('Der er ingen test for denne integration.');
   } catch (e) { flash(req, 'error', 'Testen fejlede: ' + e.message); }
   res.redirect(`/settings?edit=${k}#integ-${k}`);
+});
+// Opret alle aktive, betalende kunder i Numina (dem, der mangler) og send ændringer
+router.post('/settings/numina/customers', requirePerm('settings'), async (req, res) => {
+  const C = require('../config'), NU = require('../numina'); saveInteg(req, C.INTEG.numina);
+  if (!NU.customersOn()) flash(req, 'error', 'Udfyld API-nøglen, og slå kunderne til først.');
+  else {
+    const st = await NU.touchAll().catch((e) => ({ created: 0, updated: 0, errors: [e.message] }));
+    audit(req.user.id, 'settings.integration', null, `Numina: kunder sendt, ${st.created} oprettet, ${st.updated} opdateret`, req.ip);
+    flash(req, st.errors.length ? 'error' : 'ok', `Kunder i Numina: ${st.created} oprettet og ${st.updated} opdateret.${st.errors.length ? ' Fejl: ' + st.errors.slice(0, 5).join(' · ') : ''}`);
+  }
+  res.redirect('/settings?edit=numina#integ-numina');
 });
 // Fuld synkronisering med NetBox (overskriver også felter, der er rettet i NetBox)
 router.post('/settings/netbox/sync', requirePerm('settings'), async (req, res) => {

@@ -81,6 +81,7 @@ function ensureCustomer(q) {
   if (q.customer_id) return q.customer_id;
   if (!q.prospect_name) return null;
   const cid = db.prepare('INSERT INTO customers(name,package) VALUES (?,?)').run(q.prospect_name, lib.PACKAGES[q.package] ? q.package : lib.PKG.defaultKey()).lastInsertRowid;
+  setImmediate(() => require('./numina').touch(cid)); // når kontaktoplysningerne er skrevet
   require('./custcode').fill();
   db.prepare('UPDATE quotes SET customer_id=? WHERE id=?').run(cid, q.id);
   q.customer_id = cid;

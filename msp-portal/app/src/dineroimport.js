@@ -206,7 +206,7 @@ const clear = () => db.prepare('DELETE FROM dinero_import WHERE guid IS NULL AND
 // Fortryd én importeret faktura; den kommer tilbage på listen, så en anden kunde kan vælges
 const undo = (id) => db.transaction(() => {
   const x = db.prepare('SELECT * FROM dinero_import WHERE invoice_id=?').get(id);
-  if (x?.contact) db.prepare('UPDATE customers SET numina_contact=NULL WHERE id=? AND numina_contact=?').run(x.customer_id, x.contact);
+  if (x?.contact) db.prepare('UPDATE customers SET numina_contact=NULL, numina_sent=NULL WHERE id=? AND numina_contact=?').run(x.customer_id, x.contact);
   if (x) db.prepare('UPDATE dinero_import SET customer_id=NULL WHERE id=?').run(x.id);
   return db.prepare("DELETE FROM invoices WHERE id=? AND source IN ('dinero','numina')").run(id).changes;
 })();

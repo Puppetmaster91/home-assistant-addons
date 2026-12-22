@@ -55,6 +55,7 @@ router.post('/sites/create', requireRole('director'), async (req, res) => {
     const f = { name, vendor: 'unifi', package: PKG.get(b.package) ? b.package : PKG.defaultKey(), network_size: 'small', distance_km: 0, unifi_host_id: b.hostId, unifi_site_id: b.siteId || null, ...keyFields(b.src) };
     const cols = Object.keys(f);
     const id = db.prepare(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((k) => '@' + k).join(',')})`).run(f).lastInsertRowid;
+    require('../numina').touch(id);
     require('../custcode').fill();
     audit(req.user.id, 'customer.created_from_site', id, `${name} · host ${b.hostId}`, req.ip);
     const n = await afterLink(req, id);

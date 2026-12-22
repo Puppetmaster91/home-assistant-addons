@@ -1,3 +1,6 @@
+## 0.67.0
+- Numina: portalen holder kunderne ved lige. Opretter eller retter du en kunde i portalen, følger navn, CVR, kontaktperson, mail, telefon og adresse med til Numina. Tryk Send alle kunder til Numina under Indstillinger → Integrationer → Numina for at oprette dem, der mangler. Portalen sletter aldrig noget i Numina. Pilotkunder og ophørte kunder sendes ikke.
+
 ## 0.66.1
 - Numina: Test forbindelsen viser dine salgskonti med nummer og moms og siger til, hvis den valgte salgskonto ikke findes. API-nøglen skal kunne læse kontoplanen.
 

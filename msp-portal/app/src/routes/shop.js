@@ -121,6 +121,7 @@ router.post('/webshop/orders/:id/quote', requireRole(...SALES), (req, res) => {
 router.post('/webshop/orders/:id/customer', requireRole(...SALES), (req, res) => {
   const o = getOrder(req.params.id); if (!o || o.customer_id) return res.redirect('/webshop/orders/' + req.params.id);
   const cid = db.prepare("INSERT INTO customers(name,contact_name,email,phone,address,package) VALUES (?,?,?,?,?,?)").run(o.company || o.name, o.name, o.email, o.phone, o.address, PKG.defaultKey('usage')).lastInsertRowid;
+  require('../numina').touch(cid);
   require('../custcode').fill();
   db.prepare('UPDATE orders SET customer_id=? WHERE id=?').run(cid, o.id);
   audit(req.user.id, 'customer.created', cid, `fra webshop-ordre #${o.id}`, req.ip);
