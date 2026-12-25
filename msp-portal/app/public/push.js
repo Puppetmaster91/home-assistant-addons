@@ -11,7 +11,13 @@
   };
   const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  const current = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  // Telefonens svar kan udeblive helt (skjult spørgsmål om tilladelse, Google Play-tjenester), så hvert trin har en tidsgrænse
+  const limit = (p, ms) => Promise.race([p, new Promise((ok, no) => { setTimeout(() => no(new Error('timeout')), ms); })]);
+  const worker = async () => {
+    const reg = await limit(navigator.serviceWorker.register('/sw.js'), 15e3);
+    return reg.active ? reg : limit(navigator.serviceWorker.ready, 15e3);
+  };
+  const current = async () => (await worker()).pushManager.getSubscription();
   // Fortæl portalen, at enheden stadig er i brug (højst hvert 10. minut uden for kortet)
   const check = async () => {
     if (Notification.permission === 'denied') { show('denied'); return; }
@@ -21,20 +27,43 @@
     const r = await post('seen', { endpoint: s.endpoint }); sessionStorage.setItem('push-seen', Date.now());
     show(r.on ? 'on' : 'off');
   };
-  const fail = () => { $('fail').hidden = false; };
+  let step = '';
+  const at = (k) => { step = k; card.querySelectorAll('[data-step]').forEach((e) => { e.hidden = e.dataset.step !== k; }); };
+  // Forklaring til trinnet på skærmen; årsagen vises også i aktivitetsloggen
+  const fail = (e) => {
+    const k = step, why = `${e?.name && e.name !== 'Error' ? e.name + ': ' : ''}${e?.message || e || ''}`.slice(0, 200);
+    at(''); const f = $('fail'); f.hidden = false;
+    f.querySelectorAll('[data-why]').forEach((x) => { x.hidden = x.dataset.why !== (['ask', 'worker', 'phone'].includes(k) ? k : 'save'); });
+    $('detail').textContent = why;
+    post('problem', { step: k, error: why, permission: Notification.permission }).catch(() => {});
+  };
+  // Svaret kan også komme fra Androids indstillinger, mens spørgsmålet står åbent
+  const ask = async () => {
+    if (Notification.permission !== 'default') return Notification.permission;
+    let t; const changed = new Promise((ok) => { t = setInterval(() => { if (Notification.permission !== 'default') ok(); }, 500); });
+    try { await limit(Promise.race([Notification.requestPermission(), changed]), 45e3); } finally { clearInterval(t); }
+    return Notification.permission;
+  };
+  const join = async (reg) => {
+    const key = card.dataset.key; let s = await limit(reg.pushManager.getSubscription(), 10e3);
+    if (s && (!s.options.applicationServerKey || b64(s.options.applicationServerKey) !== key)) { await s.unsubscribe(); s = null; } // portalen har fået en ny nøgle
+    return s || limit(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }), 25e3);
+  };
   $('on')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true; $('fail').hidden = true;
     try {
-      if (await Notification.requestPermission() !== 'granted') { show(Notification.permission === 'denied' ? 'denied' : 'off'); return; }
-      const reg = await navigator.serviceWorker.ready, key = card.dataset.key; let s = await reg.pushManager.getSubscription();
-      if (s && (!s.options.applicationServerKey || b64(s.options.applicationServerKey) !== key)) { await s.unsubscribe(); s = null; } // portalen har fået en ny nøgle
-      s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
-      await post('on', s.toJSON());
+      at('ask'); const p = await ask();
+      if (p === 'denied') { at(''); show('denied'); return; }
+      if (p !== 'granted') throw new Error('dismissed');
+      at('worker'); let reg = await worker(), s;
+      at('phone');
+      try { s = await join(reg); } catch { await reg.unregister(); reg = await worker(); s = await join(reg); } // én gang til med en frisk service worker
+      at('save'); await limit(post('on', s.toJSON()), 20e3);
       if (card.dataset.hide) location.href = '/profile#push'; else location.reload();
-    } catch { fail(); } finally { btn.disabled = false; }
+    } catch (err) { fail(err); } finally { btn.disabled = false; }
   });
   $('off')?.addEventListener('click', async () => {
-    try { const s = await current(); if (s) { await post('off', { endpoint: s.endpoint }); await s.unsubscribe(); } location.reload(); } catch { fail(); }
+    try { at('save'); const s = await current(); if (s) { await post('off', { endpoint: s.endpoint }); await s.unsubscribe(); } location.reload(); } catch (err) { fail(err); }
   });
   check().catch(() => { if (card) show('off'); });
 })();

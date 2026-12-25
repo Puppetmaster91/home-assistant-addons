@@ -1,3 +1,7 @@
+## 0.81.1
+- Rettet: knappen Slå til på denne enhed kunne blive grå og hænge, når telefonen ikke svarede. Nu vises det, hvilket trin der er i gang, og hvert trin har en tidsgrænse. Svarer telefonens push-tjeneste ikke, prøves der én gang til automatisk.
+- Går det galt, står årsagen og hvad du kan gøre på skærmen, og fejlen skrives i Aktivitetsloggen.
+
 ## 0.81.0
 - Notifikationer i appen: få besked på telefonen, når der kommer en ny sag, eller noget udstyr går ned. Slå det til på appens startside eller under Min profil → Notifikationer. Tryk på beskeden for at åbne sagen.
 - Vælg selv, om du vil have besked om nye sager, alarmer og løste alarmer, og om det skal være altid, i kontortiden eller når du har vagt. Under Min profil ses dine enheder, og du kan sende en test.

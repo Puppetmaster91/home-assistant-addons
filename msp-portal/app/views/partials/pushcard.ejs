@@ -2,11 +2,17 @@
 <% const full = !!locals.pushFull, pp = PUSH.prefs(user.id), pd = full ? PUSH.devices(user.id) : []; %>
 <div class="card" id="push" data-key="<%= PUSH.publicKey() %>" <%- full ? '' : 'data-hide="1" hidden' %>><h2>Notifikationer</h2>
 <p class="small">Få besked på telefonen, når der kommer en ny sag, eller noget udstyr går ned. Også uden VPN, og når appen er lukket.</p>
-<div data-s="off" hidden><p><button type="button" class="btn" data-p="on">Slå til på denne enhed</button></p></div>
+<div data-s="off" hidden><p><button type="button" class="btn" data-p="on">Slå til på denne enhed</button></p>
+<p class="small muted" role="status"><span data-step="ask" hidden>1 af 4: Venter på, at du tillader notifikationer …</span><span data-step="worker" hidden>2 af 4: Gør appen klar …</span><span data-step="phone" hidden>3 af 4: Tilmelder telefonen (kan tage op til et minut) …</span><span data-step="save" hidden>4 af 4: Gemmer i portalen …</span></p></div>
 <div data-s="on" hidden><p><span class="pill ok">Slået til på denne enhed</span> <button type="button" class="btn sm sec" data-p="off">Slå fra</button></p></div>
 <p class="small flash error" data-s="denied" hidden>Notifikationer er blokeret for portalen. Tillad dem i telefonens eller browserens indstillinger, og åbn siden igen.</p>
 <p class="small flash info" data-s="no" hidden>Denne browser kan ikke få notifikationer. På iPhone og iPad skal portalen først lægges på hjemmeskærmen (iOS 16.4 eller nyere) og åbnes derfra. Adressen skal være HTTPS.</p>
-<p class="small flash error" data-p="fail" hidden>Det lykkedes ikke. Tjek forbindelsen, og prøv igen.</p>
+<div class="small flash error" data-p="fail" hidden>
+<span data-why="ask" hidden>Telefonen gav ikke svar på, om portalen må sende notifikationer. Kig efter et spørgsmål nederst på skærmen eller en klokke ved adressen. Ellers: åbn portalen i Chrome, tryk på ikonet til venstre for adressen, vælg Tilladelser, og slå Notifikationer til. Prøv så igen.</span>
+<span data-why="worker" hidden>Appen kunne ikke gøres klar på telefonen. Luk appen helt, åbn den igen, og prøv en gang til.</span>
+<span data-why="phone" hidden>Telefonen kunne ikke tilmeldes hos push-tjenesten (på Android Google Play-tjenester). Tjek, at telefonen er på internettet uden for en VPN eller et filter, der blokerer Google, og at browseren er opdateret. I Brave skal Google-tjenester til push slås til i indstillingerne.</span>
+<span data-why="save" hidden>Portalen kunne ikke gemme ændringen. Tjek forbindelsen, og prøv igen.</span>
+<div class="muted"><span>Teknisk besked:</span> <span data-p="detail" translate="no"></span></div></div>
 <% if (full) { %>
 <form method="post" action="/push/prefs"><%- include('csrf') %>
 <label><input type="checkbox" name="cases" value="1" style="width:auto" <%= pp.cases ? 'checked' : '' %>> Nye sager</label>
