@@ -8,7 +8,7 @@ db.function('lc', { deterministic: true }, (s) => (s == null ? null : String(s).
 // Områder i filteret: navn og handlingernes præfiks
 const AREAS = {
   login: ['Login', ['login', '2fa', 'password', 'ical']],
-  users: ['Brugere og roller', ['user', 'role', 'department']],
+  users: ['Brugere og roller', ['user', 'role', 'department', 'push']],
   settings: ['Indstillinger og backup', ['settings', 'backup', 'audit', 'website', 'package', 'service']],
   customers: ['Kunder og udstyr', ['customer', 'device', 'doc', 'scope', 'product', 'topology', 'renewal', 'contacts', 'report']],
   network: ['Netværksadgang', ['network', 'access', 'protect', 'mtr']],
@@ -19,7 +19,7 @@ const AREAS = {
   hr: ['Personale', ['leave', 'overtime', 'payout', 'payroll', 'vacation', 'oncall', 'mileage', 'hr_request']],
 };
 const WHAT = {
-  login: 'Login', '2fa': 'To-faktor', password: 'Adgangskode', ical: 'Kalenderlink', user: 'Bruger', role: 'Rolle', department: 'Afdeling', settings: 'Indstillinger', backup: 'Backup', audit: 'Aktivitetslog',
+  login: 'Login', '2fa': 'To-faktor', password: 'Adgangskode', ical: 'Kalenderlink', user: 'Bruger', push: 'Notifikationer i appen', role: 'Rolle', department: 'Afdeling', settings: 'Indstillinger', backup: 'Backup', audit: 'Aktivitetslog',
   website: 'Hjemmeside', package: 'Pakke', service: 'Ydelse', customer: 'Kunde', device: 'Enhed', doc: 'Dokument', scope: 'IP-scope', product: 'Produkt', topology: 'Topologi', renewal: 'Fornyelse', contacts: 'Henvendelser',
   report: 'Rapport', network: 'Netværk', access: 'Adgangsvindue', protect: 'Kamera', mtr: 'Internetmåling', vault: 'Adgangskoder', incident: 'Incident', change: 'Change', project: 'Projekt', problem: 'Problem',
   time: 'Tid', material: 'Materiale', file: 'Fil', kb: 'Vidensbase', recurring: 'Gentagende opgave', maintenance: 'PME', mail: 'Mail', template: 'Svarskabelon', monitor: 'Check', probe: 'Probe', status: 'Statusbesked', quote: 'Tilbud',

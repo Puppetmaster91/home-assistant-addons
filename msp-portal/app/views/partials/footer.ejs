@@ -73,4 +73,5 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 </script>
 <div class="flash error" id="sess-warn" hidden style="position:fixed;bottom:1rem;right:1rem;max-width:420px;z-index:50">Du er blevet logget ud. <a href="/login" target="_blank" rel="noopener">Log ind i en ny fane</a> og kom tilbage hertil, så kan du gemme uden at miste det, du har skrevet.</div>
 <div class="flash error" id="off-warn" hidden style="position:fixed;bottom:1rem;right:1rem;max-width:420px;z-index:51">Du er offline. Intet er sendt, og det, du har skrevet, står her stadig. Prøv igen, når der er forbindelse.</div>
+<% if (can('director','support')) { %><script src="/static/push.js?v=<%= ASSET_V %>"></script><% } %>
 </main></div></body></html>

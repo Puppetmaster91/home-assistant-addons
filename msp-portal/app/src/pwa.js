@@ -7,7 +7,7 @@ const { getSettings } = require('./db');
 const PUB = path.join(__dirname, '..', 'public');
 const read = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
 // Skifter, når filerne ændres, så hverken telefonen eller proxyen bruger en gammel udgave
-const VERSION = crypto.createHash('sha256').update(read('style.css') + read('sw.js') + read('offline.html')).digest('hex').slice(0, 10);
+const VERSION = crypto.createHash('sha256').update(read('style.css') + read('push.js') + read('sw.js') + read('offline.html')).digest('hex').slice(0, 10);
 const SW = read('sw.js').replace('__VERSION__', VERSION);
 
 const router = require('express').Router();

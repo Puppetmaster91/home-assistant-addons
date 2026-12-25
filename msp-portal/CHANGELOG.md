@@ -1,3 +1,9 @@
+## 0.81.0
+- Notifikationer i appen: få besked på telefonen, når der kommer en ny sag, eller noget udstyr går ned. Slå det til på appens startside eller under Min profil → Notifikationer. Tryk på beskeden for at åbne sagen.
+- Vælg selv, om du vil have besked om nye sager, alarmer og løste alarmer, og om det skal være altid, i kontortiden eller når du har vagt. Under Min profil ses dine enheder, og du kan sende en test.
+- Enheder bag en nedlagt switch og udstyr i planlagt vedligehold giver ikke hver sin besked, og sker der meget på én gang, samles det i én.
+- Kun support og ledelse kan slå det til. Beskeden er krypteret til telefonen, og notifikationerne stopper på enheden, når du logger ud.
+
 ## 0.80.0
 - Tilbud: søgningen efter udstyr er hurtig igen. Den venter, til du holder en pause i tastningen, og viser de bedste 20 fund med pris. Tilbudssiden åbner også hurtigere, fordi hele produktlisten ikke længere hentes med.
 - Menupunktet UniFi-priser hedder nu Produkter og har to faner: UniFi-priser og Egne produkter.

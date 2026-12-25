@@ -1,0 +1,21 @@
+<%# Notifikationer i appen. full: valg, enheder og test (profilen); ellers kun Slå til (startsiden), skjult når det er slået til %>
+<% const full = !!locals.pushFull, pp = PUSH.prefs(user.id), pd = full ? PUSH.devices(user.id) : []; %>
+<div class="card" id="push" data-key="<%= PUSH.publicKey() %>" <%- full ? '' : 'data-hide="1" hidden' %>><h2>Notifikationer</h2>
+<p class="small">Få besked på telefonen, når der kommer en ny sag, eller noget udstyr går ned. Også uden VPN, og når appen er lukket.</p>
+<div data-s="off" hidden><p><button type="button" class="btn" data-p="on">Slå til på denne enhed</button></p></div>
+<div data-s="on" hidden><p><span class="pill ok">Slået til på denne enhed</span> <button type="button" class="btn sm sec" data-p="off">Slå fra</button></p></div>
+<p class="small flash error" data-s="denied" hidden>Notifikationer er blokeret for portalen. Tillad dem i telefonens eller browserens indstillinger, og åbn siden igen.</p>
+<p class="small flash info" data-s="no" hidden>Denne browser kan ikke få notifikationer. På iPhone og iPad skal portalen først lægges på hjemmeskærmen (iOS 16.4 eller nyere) og åbnes derfra. Adressen skal være HTTPS.</p>
+<p class="small flash error" data-p="fail" hidden>Det lykkedes ikke. Tjek forbindelsen, og prøv igen.</p>
+<% if (full) { %>
+<form method="post" action="/push/prefs"><%- include('csrf') %>
+<label><input type="checkbox" name="cases" value="1" style="width:auto" <%= pp.cases ? 'checked' : '' %>> Nye sager</label>
+<label><input type="checkbox" name="alarms" value="1" style="width:auto" <%= pp.alarms ? 'checked' : '' %>> Udstyr nede og andre alarmer</label>
+<label><input type="checkbox" name="up" value="1" style="width:auto" <%= pp.up ? 'checked' : '' %>> Når alarmen er løst igen</label>
+<label for="push-h">Hvornår</label><select id="push-h" name="hours"><% for (const [k, v] of Object.entries(PUSH.HOURS)) { %><option value="<%= k %>" <%= pp.hours === k ? 'selected' : '' %>><%= v %></option><% } %></select>
+<p class="small muted">Kontortiden er den, der står under Integrationer → Notifikationer. Valgene gælder alle dine enheder. Sager, du selv opretter, giver ikke besked.</p>
+<p><button class="btn">Gem</button></p></form>
+<% if (pd.length) { %><h3>Mine enheder</h3><table class="small"><% pd.forEach(d => { %><tr><td><strong translate="no"><%= d.name %></strong><div class="muted"><% if (!d.active || d.sv !== user.session_version) { %><span>På pause, til du åbner appen og logger ind</span><% } else if (d.sent_at) { %><span>Seneste besked</span> <%= fmtDate(d.sent_at) %><% } else { %><span>Ingen beskeder endnu</span><% } %></div><% if (d.error) { %><div class="bad-text"><%= d.error %></div><% } %></td>
+<td class="right"><form method="post" action="/push/devices/<%= d.id %>/delete"><%- include('csrf') %><button class="btn sm sec">Fjern</button></form></td></tr><% }) %></table>
+<form method="post" action="/push/test"><%- include('csrf') %><p><button class="btn sec">Send test</button></p></form><% } %>
+<p class="small muted">Logger du ud, holder notifikationerne pause på enheden. De starter igen, når du logger ind.</p><% } %></div>

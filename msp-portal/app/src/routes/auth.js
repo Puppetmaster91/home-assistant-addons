@@ -85,6 +85,7 @@ router.post('/login/2fa', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
+  require('../webpush').loggedOut(req); // ingen kundenavne på en telefon, der er logget ud
   req.session.destroy(() => res.redirect('/login'));
 });
 

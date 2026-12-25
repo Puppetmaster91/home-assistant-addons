@@ -82,6 +82,13 @@ docker run -d --name msp-probe --restart unless-stopped --network host \
 
 Bag Nginx Proxy Manager kræver appen ingen ekstra opsætning. Er adgangen begrænset til bestemte netværk (Access List), gælder det også appen: installér og brug den på netværket eller via VPN. Afviser proxyen telefonen, viser appen "Portalen kan ikke nås". Appen gemmer ingen kundedata på telefonen, så registreringer kræver forbindelse.
 
+### Notifikationer i appen
+Support og ledelse kan få besked på telefonen om nye sager og alarmer. Tryk Slå til på denne enhed på appens startside eller under Min profil → Notifikationer, og brug Send test. Dér vælges også, hvilke beskeder du vil have, og hvornår.
+- På iPhone og iPad kræver det iOS 16.4 eller nyere, og at portalen er lagt på hjemmeskærmen og åbnet derfra.
+- Beskeden kommer frem uden VPN, men er portalen begrænset til bestemte netværk, skal du på nettet eller VPN for at åbne sagen.
+- Portalen skal kunne nå internettet: beskeden sendes krypteret via `fcm.googleapis.com` (Android og Chrome), `web.push.apple.com`, Mozilla eller Microsoft. Der skal ingen konto eller nøgle til.
+- SMS, ntfy og Pushover under Integrationer → Notifikationer fungerer som før og er uafhængige af appen.
+
 ## Kørsel og overarbejde
 
 Kørsel registreres under Personale → Kørsel eller på appens startside. Nærmeste leder godkender; har medarbejderen ingen leder, er turen godkendt med det samme. Kørsel i egen bil eller på cykel giver godtgørelse, firmabil gør ikke. Satserne står pr. år under Indstillinger → Fakturering og moms → Kørsel og er udfyldt med statens takster for 2026 og 2027. Tilføj det nye år, når Skatterådet har meldt taksterne ud. Bil og motorcykel får høj sats op til 20.000 km pr. kalenderår og derefter lav sats.

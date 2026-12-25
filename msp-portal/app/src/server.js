@@ -10,6 +10,7 @@ require('./status');
 require('./recurring');
 require('./templates'); // svarbiblioteket til sager
 require('./notify');
+require('./webpush');
 require('./monitors');
 require('./kb');
 require('./omada');
@@ -94,7 +95,7 @@ app.use((req, res, next) => {
     user: req.user, settings: getSettings(), path: req.path, flash: req.session.flash, query: req.query,
     unifiLive: unifi.isLive(), consoleUrl: unifi.consoleUrl, unifiAccess: unifi.accessState,
     can: (...roles) => is(req.user, ...roles), may: (p) => may(req.user, p), RB: rbac,
-    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), SLA: require('./sla'), siteNav: require('./website').nav(),
+    aiFeature: ai.on(), ldapOn: require('./ldap').on(), shopOn: shop.on(), DAYS_OFF: hr.DAYS_OFF, DEVTYPES: DEV.TYPES, RNK: require('./renewals'), SLA: require('./sla'), PUSH: require('./webpush'), siteNav: require('./website').nav(),
   });
   delete req.session.flash;
   // Kræv 2FA, når det er slået til under Indstillinger: 1 = medarbejdere, all = også kundelogins
@@ -160,6 +161,7 @@ app.use(require('./routes/kb'));
 app.use(require('./routes/status'));
 app.use(require('./routes/monitors').router);
 app.use(require('./routes/audit'));
+app.use(require('./routes/push'));
 app.use(require('./routes/admin'));
 app.use(require('./routes/tickets'));
 app.use(require('./routes/sales'));
@@ -208,6 +210,8 @@ setInterval(tick, 60e3);
 setInterval(() => { try { require('./monitors').tick(); } catch (e) { console.error('Overvågnings-fejl:', e.message); } }, 10e3);
 // Kritiske incidents giver besked på SMS/push (tjekkes hvert 15. sekund)
 setInterval(() => require('./notify').tick(), 15e3);
+// Notifikationer i appen: nye sager og alarmer
+setInterval(() => { try { require('./webpush').tick(); } catch (e) { console.error('Push-fejl:', e.message); } }, 10e3);
 setTimeout(tick, 5000);
 
 const PORT = process.env.PORT || 3000;

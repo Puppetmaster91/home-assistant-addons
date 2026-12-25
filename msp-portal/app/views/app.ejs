@@ -14,5 +14,6 @@
 <% cases.forEach(t => { %><tr><td><span class="pill k-<%= CASES.kindOf(t) %>"><%= CASES.ref(t) %></span> <a href="/tickets/<%= t.id %>"><strong><%= t.subject %></strong></a><div class="small muted"><%= t.cname %><% if (!t.assigned_to) { %> · <span>ledig</span><% } %></div></td>
 <td class="right"><span class="pill <%= ['warning','breached'].includes(t.sla) ? t.sla : CASES.statusPill(t.status) %>"><%= t.sla === 'warning' ? 'SLA snart' : t.sla === 'breached' ? 'SLA overskredet' : CASES.statusLabel(t) %></span></td></tr><% }) %>
 <% if (!cases.length) { %><tr><td class="muted">Ingen åbne sager.</td></tr><% } %></table></div><% } %>
+<% if (can('director','support')) { %><%- include('partials/pushcard') %><% } %>
 <%- include('partials/install') %>
 <%- include('partials/footer') %>
