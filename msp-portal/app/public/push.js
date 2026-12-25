@@ -21,28 +21,34 @@
   // Fortæl portalen, at enheden stadig er i brug (højst hvert 10. minut uden for kortet)
   const check = async () => {
     if (Notification.permission === 'denied') { show('denied'); return; }
-    const s = Notification.permission === 'granted' ? await current() : null;
+    const s = await limit(current(), 10e3); // også ved 'default': siden får ikke altid at vide, at Android har givet lov
     if (!s) { show('off'); return; }
     if (!card && Date.now() - Number(sessionStorage.getItem('push-seen') || 0) < 6e5) return;
     const r = await post('seen', { endpoint: s.endpoint }); sessionStorage.setItem('push-seen', Date.now());
     show(r.on ? 'on' : 'off');
   };
   let step = '';
+  const standalone = matchMedia('(display-mode: standalone)').matches;
   const at = (k) => { step = k; card.querySelectorAll('[data-step]').forEach((e) => { e.hidden = e.dataset.step !== k; }); };
   // Forklaring til trinnet på skærmen; årsagen vises også i aktivitetsloggen
   const fail = (e) => {
     const k = step, why = `${e?.name && e.name !== 'Error' ? e.name + ': ' : ''}${e?.message || e || ''}`.slice(0, 200);
     at(''); const f = $('fail'); f.hidden = false;
-    f.querySelectorAll('[data-why]').forEach((x) => { x.hidden = x.dataset.why !== (['ask', 'worker', 'phone'].includes(k) ? k : 'save'); });
-    $('detail').textContent = why;
-    post('problem', { step: k, error: why, permission: Notification.permission }).catch(() => {});
+    f.querySelectorAll('[data-why]').forEach((x) => { x.hidden = x.dataset.why !== (k === 'ask' ? (standalone ? 'app' : 'ask') : ['worker', 'phone'].includes(k) ? k : 'save'); });
+    $('detail').textContent = `${why} · ${Notification.permission} · ${standalone ? 'app' : 'browser'}`;
+    post('problem', { step: k, error: why, permission: `${Notification.permission}, ${standalone ? 'app' : 'browser'}` }).catch(() => {});
   };
-  // Svaret kan også komme fra Androids indstillinger, mens spørgsmålet står åbent
-  const ask = async () => {
+  // Som installeret app på Android bruger Chrome appens egen tilladelse, og de to måder at spørge på kan være uenige.
+  // Svaret kan også komme fra indstillingerne, mens spørgsmålet står åbent
+  const state = async () => {
     if (Notification.permission !== 'default') return Notification.permission;
-    let t; const changed = new Promise((ok) => { t = setInterval(() => { if (Notification.permission !== 'default') ok(); }, 500); });
+    try { const q = (await limit(navigator.permissions.query({ name: 'notifications' }), 2e3)).state; return q === 'prompt' ? 'default' : q; } catch { return 'default'; }
+  };
+  const ask = async () => {
+    const p = await state(); if (p !== 'default') return p;
+    let t; const changed = new Promise((ok) => { t = setInterval(async () => { if (await state() !== 'default') ok(); }, 500); });
     try { await limit(Promise.race([Notification.requestPermission(), changed]), 45e3); } finally { clearInterval(t); }
-    return Notification.permission;
+    return state();
   };
   const join = async (reg) => {
     const key = card.dataset.key; let s = await limit(reg.pushManager.getSubscription(), 10e3);
@@ -52,8 +58,11 @@
   $('on')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true; $('fail').hidden = true;
     try {
-      at('ask'); const p = await ask();
+      at('ask'); let p = null, first = null;
+      try { p = await ask(); } catch (err) { first = err; }
       if (p === 'denied') { at(''); show('denied'); return; }
+      // Intet svar: prøv at tilmelde alligevel, for tilladelsen kan være givet i Android, uden at siden har fået det at vide
+      if (first) { try { await join(await worker()); p = 'granted'; } catch { throw first; } }
       if (p !== 'granted') throw new Error('dismissed');
       at('worker'); let reg = await worker(), s;
       at('phone');

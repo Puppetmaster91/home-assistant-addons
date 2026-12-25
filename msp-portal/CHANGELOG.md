@@ -1,3 +1,6 @@
+## 0.81.2
+- Notifikationer i appen: svarer Android ikke på spørgsmålet om tilladelse, prøver portalen nu at tilmelde telefonen alligevel, da tilladelsen kan være givet i Androids indstillinger. Vejledningen er forskellig i appen og i browseren.
+
 ## 0.81.1
 - Rettet: knappen Slå til på denne enhed kunne blive grå og hænge, når telefonen ikke svarede. Nu vises det, hvilket trin der er i gang, og hvert trin har en tidsgrænse. Svarer telefonens push-tjeneste ikke, prøves der én gang til automatisk.
 - Går det galt, står årsagen og hvad du kan gøre på skærmen, og fejlen skrives i Aktivitetsloggen.
