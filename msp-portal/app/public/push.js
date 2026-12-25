@@ -28,14 +28,15 @@
     show(r.on ? 'on' : 'off');
   };
   let step = '';
+  const samsung = /SamsungBrowser/.test(navigator.userAgent); // appen fra Samsung Internet kan mangle spørgsmålet om tilladelse
   const standalone = matchMedia('(display-mode: standalone)').matches;
   const at = (k) => { step = k; card.querySelectorAll('[data-step]').forEach((e) => { e.hidden = e.dataset.step !== k; }); };
   // Forklaring til trinnet på skærmen; årsagen vises også i aktivitetsloggen
   const fail = (e) => {
     const k = step, why = `${e?.name && e.name !== 'Error' ? e.name + ': ' : ''}${e?.message || e || ''}`.slice(0, 200);
     at(''); const f = $('fail'); f.hidden = false;
-    f.querySelectorAll('[data-why]').forEach((x) => { x.hidden = x.dataset.why !== (k === 'ask' ? (standalone ? 'app' : 'ask') : ['worker', 'phone'].includes(k) ? k : 'save'); });
-    $('detail').textContent = `${why} · ${Notification.permission} · ${standalone ? 'app' : 'browser'}`;
+    f.querySelectorAll('[data-why]').forEach((x) => { x.hidden = x.dataset.why !== (['ask', 'phone'].includes(k) && samsung ? 'samsung' : k === 'ask' ? (standalone ? 'app' : 'ask') : ['worker', 'phone'].includes(k) ? k : 'save'); });
+    $('detail').textContent = `${why} · ${Notification.permission} · ${standalone ? 'app' : 'browser'}${samsung ? ' · Samsung Internet' : ''}`;
     post('problem', { step: k, error: why, permission: `${Notification.permission}, ${standalone ? 'app' : 'browser'}` }).catch(() => {});
   };
   // Som installeret app på Android bruger Chrome appens egen tilladelse, og de to måder at spørge på kan være uenige.

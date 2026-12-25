@@ -1,3 +1,6 @@
+## 0.81.3
+- Notifikationer i appen: kan telefonen ikke tilmeldes i Samsung Internet, står der nu, at appen skal installeres fra Chrome. Det samme råd står ved installationen.
+
 ## 0.81.2
 - Notifikationer i appen: svarer Android ikke på spørgsmålet om tilladelse, prøver portalen nu at tilmelde telefonen alligevel, da tilladelsen kan være givet i Androids indstillinger. Vejledningen er forskellig i appen og i browseren.
 

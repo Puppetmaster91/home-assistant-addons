@@ -4074,3 +4074,5 @@ Testen er sendt til {0} af {1} enheder. => The test was sent to {0} of {1} devic
 Testen kunne ikke sendes. Se fejlen ved enheden. => The test could not be sent. See the error next to the device.
 Ingen enheder er slået til. Tryk Slå til på telefonen først. => No devices are turned on. Tap Turn on on the phone first.
 Notifikationer i appen => App notifications
+Du bruger Samsung Internet, hvor spørgsmålet om notifikationer kan udeblive. Afinstallér appen, åbn portalen i Chrome, log ind, og installér den derfra. Slå så notifikationer til igen. => You are using Samsung Internet, where the notification question may never appear. Uninstall the app, open the portal in Chrome, log in and install it from there. Then turn notifications on again.
+Samsung-telefon: brug Chrome og ikke Samsung Internet, hvis du vil have notifikationer. => Samsung phone: use Chrome, not Samsung Internet, if you want notifications.

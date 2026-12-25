@@ -85,6 +85,7 @@ Bag Nginx Proxy Manager kræver appen ingen ekstra opsætning. Er adgangen begr�
 ### Notifikationer i appen
 Support og ledelse kan få besked på telefonen om nye sager og alarmer. Tryk Slå til på denne enhed på appens startside eller under Min profil → Notifikationer, og brug Send test. Dér vælges også, hvilke beskeder du vil have, og hvornår.
 - På iPhone og iPad kræver det iOS 16.4 eller nyere, og at portalen er lagt på hjemmeskærmen og åbnet derfra.
+- På Samsung-telefoner anbefales det at installere appen fra Chrome. Installeret fra Samsung Internet kan spørgsmålet om tilladelse udeblive.
 - Beskeden kommer frem uden VPN, men er portalen begrænset til bestemte netværk, skal du på nettet eller VPN for at åbne sagen.
 - Portalen skal kunne nå internettet: beskeden sendes krypteret via `fcm.googleapis.com` (Android og Chrome), `web.push.apple.com`, Mozilla eller Microsoft. Der skal ingen konto eller nøgle til.
 - SMS, ntfy og Pushover under Integrationer → Notifikationer fungerer som før og er uafhængige af appen.
